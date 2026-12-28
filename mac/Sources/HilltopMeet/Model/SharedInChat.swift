@@ -89,6 +89,15 @@ protocol Destination: Sendable {
 }
 extension Message: Destination {}
 extension FoundMessage: Destination { var showsInChat: Bool { inChat } }
+/// The question that waits for you in a chat.
+struct WaitingQuestion: Destination {
+    let chat: Chat.ID, id: Message.ID, pos: Int64?, thread: Message.ID?
+    var showsInChat: Bool { thread == nil }
+    init?(in c: Chat) {
+        guard c.isActive, let asks = c.asks else { return nil }
+        chat = c.id; id = asks.message; pos = asks.pos; thread = asks.thread
+    }
+}
 
 extension ChatStore {
     /// Reads it again when the chat has changed since.

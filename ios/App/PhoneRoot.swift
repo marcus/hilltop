@@ -203,7 +203,7 @@ private struct ChatList: View {
                     .listRowInsets(EdgeInsets(top: line.id == lines.first?.id ? 0 : 8, leading: 16, bottom: 0, trailing: 0))
               } else if let chat = line.chat {
                 let selected = isWide && chat.id == store.selection
-                Button { store.show(chat.id) } label: { if case .inGroup = line { GroupedChatRow(chat: chat, behind: selected ? Color(theme.selection) : ground).contentShape(Rectangle()) } else { ChatRow(chat: chat, group: store.group(of: chat)?.title, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) } }
+                Button { store.openFromList(chat.id) } label: { if case .inGroup = line { GroupedChatRow(chat: chat, behind: selected ? Color(theme.selection) : ground).contentShape(Rectangle()) } else { ChatRow(chat: chat, group: store.group(of: chat)?.title, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) } }
                     .contextMenu { ChatChoices(store: store, chat: chat) { if store.wayBack(to: chat) == nil { Task { await store.leave(chat.id) } } else { leaving = chat } } }
                     .swipeActions(edge: .leading) {
                         if chat.isActive {

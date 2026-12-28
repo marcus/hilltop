@@ -210,7 +210,9 @@ struct Transcript: View {
             // Someone may go while it still scrolls, or have come here with VoiceOver, or have opened a long block.
             .onDisappear { if rows.moves || follows || growsDown != nil, goesOn == nil, let screen = rows.screen { store.readingAt[place] = !hasLater && Self.isAtEnd(screen) ? nil : reading(screen) } }
             .onChange(of: atBottom && !hasLater, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
-            .onChange(of: store.landing) { _, landing in
+            .onChange(of: store.landing) { was, landing in
+                // The question you went to shows at the end, so that is where you are.
+                if landing == nil, was?.asked == true, was?.place == place, atBottom { goesOn = nil; follows = true }
                 guard let landing, landing.place == place else { return }
                 goesOn = landing.reading; follows = false; growsDown = nil
                 proxy.scrollTo(landing.reading.message, anchor: UnitPoint(x: 0, y: landing.reading.at))

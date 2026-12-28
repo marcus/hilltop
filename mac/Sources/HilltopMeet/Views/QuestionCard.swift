@@ -86,14 +86,13 @@ struct QuestionCard: View {
                 Button(ready && nothing ? "Take Back" : "Answer", action: send).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)).disabled(!ready)
             }
         }
-        .lineLimit(1).fixedSize()
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) { all }.frame(minHeight: Self.target)
+            HStack(spacing: 14) { all }.lineLimit(1).fixedSize().frame(minHeight: Self.target)
             VStack(alignment: .leading, spacing: 4) { all }
         }
     }
     private func link(_ title: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(title).font(theme.type.button).foregroundStyle(Color(theme.accent)).frame(minHeight: Self.target).contentShape(Rectangle()) }.buttonStyle(.plain)
+        Button(action: act) { Text(title).font(theme.type.button).multilineTextAlignment(.leading).foregroundStyle(Color(theme.accent)).frame(minHeight: Self.target).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 }
 
@@ -479,7 +478,7 @@ struct ChoosePicture: View {
             store.choose(choice, on: message, in: store.viewing?.thread)
             if !isOn, message.question?.takesSeveral == false { done() }
         } label: { if isOn { Label("Chosen", systemImage: "checkmark") } else { Text(name.count > 28 ? "Choose This" : "Choose \(name)") } }
-            .modifier(FloatingButton(primary: !isOn)).accessibilityLabel(isOn ? "Chosen, \(name)" : "Choose \(name)").accessibilityAddTraits(isOn ? .isSelected : [])
+            .modifier(FloatingButton(primary: !isOn)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityLabel(isOn ? "Chosen, \(name)" : "Choose \(name)").accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

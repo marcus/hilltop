@@ -92,6 +92,9 @@ public struct Question: Codable, Equatable, Sendable {
 /// The newest question that waits for you in a chat, and how many do.
 public struct Asks: Codable, Equatable, Sendable {
     public var message: Message.ID
+    public var pos: Int64?
+    /// The thread it is in, if the chat doesn't show it.
+    public var thread: Message.ID?
     public var title: String
     public var from: Author
     public var count: Int

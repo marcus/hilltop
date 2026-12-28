@@ -89,7 +89,7 @@ extension Sample {
         let message = Message(id: "ask", chat: "kart", pos: 2, at: at(9, 42).milliseconds, kind: "message", from: person(asker), text: text, question: q, files: files.isEmpty ? nil : files, summary: Message.summary(files))
         var chat = kart
         chat.last = message; chat.head = 2; chat.lastAt = message.at
-        chat.asks = q.waiting == true ? Asks(message: "ask", title: q.title, from: person(asker), count: 1) : nil
+        chat.asks = q.waiting == true ? Asks(message: "ask", pos: 2, title: q.title, from: person(asker), count: 1) : nil
         for i in chat.members.indices { chat.members[i].readTo = 2 }
         var before = first; before.pos = 1; before.at = at(9, 38).milliseconds; before.replies = nil
         return SampleSource(name: "Sam", chats: [chat] + others, messages: Dictionary(uniqueKeysWithValues: [("kart", [before, message])] + others.map { ($0.id, [$0.last!]) }), files: urls, now: { now })
@@ -101,6 +101,12 @@ extension ChatStore {
     public func answer(_ message: Message.ID, with words: String?, choices: [Int]?) {
         guard let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) else { return }
         keep.answering[message] = Answering(chat: m.chat, choices: choices, text: words)
+    }
+    /// It was asked a while ago, and you have read all that was said since.
+    public func openAfterMore(_ source: SampleSource) async throws {
+        for n in 0..<8 { try await source.say(["The menu works with a controller now.", "Nice. Does it wrap around at the end?", "It does, and the sound follows.", "I’ll try it on the old phone tonight."][n % 4], as: Sample.room.first { $0.name == (n % 2 == 0 ? "Lee" : "Robin") }!, in: "kart") }
+        _ = try await source.read("kart", to: nil)
+        show("Mika"); await load(); openFromList("kart")
     }
     /// Wren asks something in a chat that isn't open.
     public func ask(_ title: String, in chat: Chat.ID) async {

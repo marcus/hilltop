@@ -167,7 +167,7 @@ public actor SampleSource: ShareSource {
         guard q.isOpen else { throw ChatProblem(code: "closed", message: "This question is closed. Reply to it to say something.") }
         talk[chat]![k].question = edit(q)
         let waiting = talk[chat]!.filter { $0.question?.waiting == true }
-        list[i].asks = waiting.last.map { Asks(message: $0.id, title: $0.question!.title, from: $0.from!, count: waiting.count) }
+        list[i].asks = waiting.last.map { Asks(message: $0.id, pos: $0.pos, thread: $0.showsInChat ? nil : $0.thread, title: $0.question!.title, from: $0.from!, count: waiting.count) }
         if list[i].last?.id == message { list[i].last = talk[chat]![k] }
         let after = summed(talk[chat]![k])
         emit(.reacted(after)); _ = changed(i)

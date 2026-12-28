@@ -145,7 +145,7 @@ import XCTest
         sam.choose(0, on: message(sam)); XCTAssertEqual(who(sam, 0), ["You"])
         await wait("Robin sees it") { who(robin, 0) == ["Sam"] && question(robin)?.answered == 1 }
         await wait("the list no longer asks Sam") { sam.selected?.asks == nil && question(sam)?.pending != true }
-        XCTAssertNotNil(robin.selected?.asks)
+        XCTAssertEqual(robin.selected?.asks?.message, message(robin).id); XCTAssertEqual(robin.selected?.asks?.pos, message(robin).pos); XCTAssertNil(robin.selected?.asks?.thread)
         robin.write(on: message(robin)); robin.write("But keep the *sun*", on: message(robin)); robin.choose(1, on: message(robin))
         await wait("Sam sees Robin's note") { question(sam)?.answers?.last?.words == "But keep the *sun*" && who(sam, 1) == ["Robin"] && question(sam)?.answered == 2 }
 

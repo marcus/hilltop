@@ -48,7 +48,11 @@ public final class ChatStore {
     struct Turned: Equatable { let way: Turn, count: Int }
     private(set) var turns: [String: Turned] = [:]
     /// The message you last went to, for its conversation to put on screen, and the part of it you were looking for.
-    struct Landing: Equatable { let place: String, reading: Reading, spot: SoughtPart?, count: Int, at = ContinuousClock.now }
+    struct Landing: Equatable {
+        let place: String, reading: Reading, spot: SoughtPart?, count: Int, at = ContinuousClock.now
+        /// It is a question that waits for you. If the end shows it too, the chat is just at its end.
+        var asked = false
+    }
     private(set) var landing: Landing?
     func turn(_ way: Turn, in place: String) { turns[place] = Turned(way: way, count: (turns[place]?.count ?? 0) + 1) }
     /// The first messages of threads with something new for you, in chats you have looked at.
@@ -750,17 +754,20 @@ public final class ChatStore {
     /// Some of a conversation, and whether there is more on either side.
     private struct Part { var messages: [Message], earlier: Bool, later: Bool }
     @ObservationIgnored private var going: Task<Void, Never>?
+    /// The chat that opens in a moment.
+    @ObservationIgnored private var goingTo: Chat.ID?
     /// Opens the chat at a message, or the thread it is in. One that isn't loaded comes with what was said around it, and only then does the chat open.
-    func go(to m: any Destination, spot: @escaping @MainActor (Message) -> SoughtPart? = { _ in nil }) {
+    func go(to m: any Destination, asked: Bool = false, browsing: Bool = false, spot: @escaping @MainActor (Message) -> SoughtPart? = { _ in nil }) {
         guard chats.contains(where: { $0.id == m.chat }) else { return }
         going?.cancel()
+        goingTo = m.chat
         let thread = m.showsInChat ? nil : m.thread, place = Self.place(m.chat, thread)
         if let here = messages[place], here.contains(where: { $0.id == m.id }) {
-            return land(on: m, spot, in: thread, Part(messages: here, earlier: hasEarlier[place] == true, later: hasLater[place] == true))
+            return land(on: m, asked, browsing, spot, in: thread, Part(messages: here, earlier: hasEarlier[place] == true, later: hasLater[place] == true))
         }
         going = Task {
             let part = try? await around(m, in: thread)
-            if !Task.isCancelled { land(on: m, spot, in: thread, part) }
+            if !Task.isCancelled { land(on: m, asked, browsing, spot, in: thread, part) }
         }
     }
     private func around(_ m: any Destination, in thread: Message.ID?) async throws -> Part {
@@ -773,15 +780,16 @@ public final class ChatStore {
         let (lead, up, down) = try await (first, before, after)
         return Part(messages: lead + (up + down).filter { $0.id != lead.first?.id }, earlier: up.count >= half, later: down.count >= half)
     }
-    private func land(on m: any Destination, _ spot: (Message) -> SoughtPart?, in thread: Message.ID?, _ part: Part?) {
+    private func land(on m: any Destination, _ asked: Bool, _ browsing: Bool, _ spot: (Message) -> SoughtPart?, in thread: Message.ID?, _ part: Part?) {
         let place = Self.place(m.chat, thread), it = part?.messages.first { $0.id == m.id }
         // A Mac has the list of what was shared beside the chat, for the next one. An iPhone's list covers it.
-        if restsOnList || thread != nil || sharedPage == nil || m.chat != selection { showsInfo = false }
+        if restsOnList || thread != nil || !asked && (sharedPage == nil || m.chat != selection) { showsInfo = false }
         adding = nil; viewing = nil
         // Said before it opens, or it would count as read to the end.
         if it != nil { scrolledUp.insert(place) }
-        show(m.chat)
-        if let thread { openThread(thread) } else { closeThread() }
+        show(m.chat, browsing: browsing)
+        // From the list, a chat comes with the thread you had open beside it.
+        if let thread { openThread(thread); self.browsing = browsing } else if !asked || restsOnList { closeThread() }
         guard let it, let part else { return }
         let spot = spot(it)
         if let code = spot?.folded { unfolded.insert(code) }
@@ -792,13 +800,13 @@ public final class ChatStore {
         let reading = Reading(message: m.id, at: 0.2)
         #endif
         readingAt[place] = reading
-        landing = Landing(place: place, reading: reading, spot: spot, count: (landing?.count ?? 0) + 1)
+        landing = Landing(place: place, reading: reading, spot: spot, count: (landing?.count ?? 0) + 1, asked: asked)
     }
 
     private func opened() {
         if restsOnList { writing = nil }
         problem = nil; adding = nil; viewing = nil; choosing = nil; sharedPage = nil
-        going?.cancel(); pendingNotice = nil
+        going?.cancel(); goingTo = nil; pendingNotice = nil
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
         if let id = looking?.id, id != selection { looking = nil; drop(id) }
@@ -869,7 +877,7 @@ public final class ChatStore {
         guard phase == .ready, let at = pendingNotice, chats.contains(where: { $0.id == at.chat }) else { return }
         open(notified: at.chat, thread: at.thread)
     }
-    func show(_ id: Chat.ID) { move { browsing = false; selection = id }; unmark(id) }
+    func show(_ id: Chat.ID, browsing: Bool = false) { move { self.browsing = browsing; selection = id }; unmark(id) }
     /// Opens a chat from the list with its Chat Info, or with the ways to add someone.
     func showInfo(of id: Chat.ID) {
         guard chat(id) != nil else { return }
@@ -885,11 +893,10 @@ public final class ChatStore {
     /// Opens the chat above or below in the list.
     public func step(_ by: Int, browsing: Bool = false) {
         self.browsing = browsing
-        let list = visibleChats
+        let list = visibleChats, from = goingTo ?? selection
         guard !list.isEmpty else { return }
-        let i = list.firstIndex { $0.id == selection } ?? (by > 0 ? -1 : list.count)
-        move { selection = list[min(max(i + by, 0), list.count - 1)].id }
-        if let selection { unmark(selection) }
+        let i = list.firstIndex { $0.id == from } ?? (by > 0 ? -1 : list.count)
+        openFromList(list[min(max(i + by, 0), list.count - 1)].id, browsing: browsing)
     }
 
     // MARK: Reading
@@ -898,6 +905,7 @@ public final class ChatStore {
     func scrolled(toBottom: Bool, in place: String) {
         guard toBottom else { scrolledUp.insert(place); return }
         scrolledUp.remove(place)
+        if let landing, landing.asked, landing.place == place { self.landing = nil; readingAt[place] = nil }
         if place == selection { markRead() } else if place == openPlace { markThreadRead() }
     }
 

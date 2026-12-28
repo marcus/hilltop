@@ -145,7 +145,7 @@ struct Sidebar: View {
     }
 
     private var finds: Bool { store.isSearching && !collapsed }
-    private func open(_ chat: Chat) { if finds { store.openFound(chat: chat.id) } else { store.show(chat.id) } }
+    private func open(_ chat: Chat) { if finds { store.openFound(chat: chat.id) } else { store.openFromList(chat.id) } }
     private func heading(_ text: String) -> some View {
         Text(text).font(theme.type.detail.weight(.medium)).foregroundStyle(Color(theme.secondary))
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
@@ -258,7 +258,7 @@ struct GroupTileChats: View {
                 }.padding(.leading, 12)
                 ForEach(store.chats(in: group)) { chat in
                     let selected = chat.id == store.selection
-                    Button { close(); store.show(chat.id) } label: {
+                    Button { close(); store.openFromList(chat.id) } label: {
                         GroupedChatRow(chat: chat, behind: .clear)
                             .background(selected || pointed == chat.id ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
                     }

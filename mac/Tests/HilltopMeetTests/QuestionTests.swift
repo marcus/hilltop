@@ -136,6 +136,27 @@ private actor Recorder: CommandRunner {
         store.choose(1, on: message(store)); XCTAssertNil(question(store).mine); XCTAssertFalse(message(store).canPass(in: chat)); XCTAssertNil(store.selected?.asks)
     }
 
+    /// The list says that something is asked, so that is where the chat opens. With something new in it, it opens where it always does.
+    func testAChatThatAsksOpensAtTheQuestion() async throws {
+        let (store, source) = await open(.asked), robin = member("Robin")
+        for n in 0..<60 { try await source.say("More \(n)", as: robin, in: "kart") }
+        store.show("Mika"); await store.load(); XCTAssertTrue(store.chats.first { $0.id == "kart" }!.isUnread)
+        store.openFromList("kart"); XCTAssertEqual(store.selection, "kart"); XCTAssertNil(store.landing)
+        _ = try await source.read("kart", to: nil); store.show("Mika"); await store.load()
+        await wait("all is read") { store.chats.first { $0.id == "kart" }?.isUnread == false }
+
+        // It is further back than what is loaded, and comes with what was said around it.
+        store.openFromList("kart"); await wait("it opens there") { store.selection == "kart" && store.landing?.reading.message == "ask" }
+        XCTAssertEqual(store.readingAt["kart"]?.message, "ask"); XCTAssertTrue(store.messages["kart"]!.contains { $0.id == "ask" }); XCTAssertEqual(store.landing?.asked, true)
+        store.show(store.visibleChats[1].id); store.step(-1, browsing: true)
+        await wait("and again, with the arrow keys") { store.selection == "kart" && store.landing?.count == 2 }; XCTAssertTrue(store.browsing, "the keyboard stays in the list")
+        // It can be seen at the end, so the chat is at its end.
+        store.scrolled(toBottom: true, in: "kart"); XCTAssertNil(store.landing); XCTAssertNil(store.readingAt["kart"])
+
+        store.choose(0, on: message(store)); await wait("it is answered") { store.selected?.asks == nil }
+        store.show("Mika"); store.openFromList("kart"); XCTAssertNil(store.landing)
+    }
+
     func testWhatYouHaveWrittenIsKept() throws {
         var keep = Keepsake(); keep.answering["ask"] = Answering(chat: "kart", choices: [1], text: "Half a thou")
         let back = try JSONDecoder().decode(Keepsake.self, from: JSONEncoder().encode(keep))
