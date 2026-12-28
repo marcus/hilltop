@@ -115,11 +115,11 @@ struct PhoneComposer: View {
     }
     private var editing: some View {
         HStack(spacing: 0) {
-            Text("Edit Message").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
+            Text("Edit Message").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
             Spacer(minLength: 0)
             Button { store.cancelEdit(in: place) } label: { Image(systemName: "xmark").font(.toolSymbol).foregroundStyle(Color(theme.secondary)).dynamicTypeSize(...DynamicTypeSize.large).frame(width: 46, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(PressFeedback()).accessibilityLabel("Cancel Edit")
-        }.padding(.leading, 16).padding(.bottom, -8)
+        }.padding(.leading, 16).frame(height: 36)
     }
 
     /// An iPad draws the box again when its window gets another layout. The new one takes the keyboard if this one had it.

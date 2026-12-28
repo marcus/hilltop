@@ -585,13 +585,14 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing", "editing", "agents-answer"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
             // The keyboard is Apple's, and covers part of ours.
             if app.keyboards.firstMatch.exists {
-                let top = app.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.3))
+                // From the page. A message being edited has a taller box above the keyboard.
+                let top = scene == "editing" ? app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)) : app.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.3))
                 top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(scene): the keyboard goes away")
             }
