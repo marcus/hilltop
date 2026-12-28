@@ -217,6 +217,8 @@ import Testing
         await source.fail(with: ChatProblem(code: "offline", message: "You’re not connected."))
         store.visit(.init(chat: "trailer", title: "Trailer"), from: "kart"); await store.reload("trailer")
         #expect(store.messages["trailer"] == nil && store.problem == "You’re not connected.")
+        await source.fail(with: ChatProblem(code: "no_chat", message: "There is no chat by that name or ID here. Run `chats` to list them.")); await store.reload("trailer")
+        #expect(store.problem == "This chat has ended.")
         await source.fail(with: nil)
         await store.apply(.connection(server: "https://chat.example.org", online: true))
         #expect(store.messages["trailer"]?.count == 2 && store.problem == nil)

@@ -652,7 +652,7 @@ public final class ChatStore {
                     newFrom[place] = replies.isUnread ? replies.readTo : nil; setLine(in: place)
                 }
             } catch {
-                if looking?.id == id, messages[place] == nil { problem = ChatProblem.of(error).message }
+                if looking?.id == id, messages[place] == nil { problem = whyNotInside(error) }
                 // A thread that is no longer here, as after being let back in.
                 if thread != nil, keep.threads[id] == thread, ChatProblem.of(error).code == "no_message" { if id == selection { closeThread() } else { keep.threads[id] = nil } }
             }

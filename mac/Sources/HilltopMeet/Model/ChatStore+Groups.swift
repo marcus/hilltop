@@ -138,7 +138,12 @@ extension ChatStore {
     @discardableResult func joinOpen() async -> Bool {
         guard let chat = looking, chat.id == selection else { return false }
         problem = nil
-        do { let mine = try await source.enter(chat.id); looking = nil; update(mine); await reload(chat.id); return true } catch { problem = ChatProblem.of(error).message; return false }
+        do { let mine = try await source.enter(chat.id); looking = nil; update(mine); await reload(chat.id); return true } catch { problem = whyNotInside(error); return false }
+    }
+    /// The line that says someone started a chat stays when everyone has left that.
+    func whyNotInside(_ error: any Error) -> String {
+        let problem = ChatProblem.of(error)
+        return ["no_chat", "not_open"].contains(problem.code) ? "This chat has ended." : problem.message
     }
 
     // MARK: The group itself
