@@ -25,32 +25,15 @@ Android comes later.
 **On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
 -->
 
-## What’s new in 0.17.0
+## What’s new in 0.18.0
 
-- **Groups.** Choose **Add a Chat** in Chat Info or in a chat’s menu (on an iPhone, hold the chat), and your chat becomes a group: its name is a heading in your list, what was said so far is its first chat, General, and nobody has to be invited again. Starting another chat with the same people takes a name and nothing else.
-- **Open and unlisted chats.** Anyone in the group can find an open chat, look inside and join by writing. Only the people in an unlisted one know it’s there. Pick one person and no name, and it’s a direct chat.
-- **Browse Chats** lists a group’s open chats. It’s ⌥⌘B on a Mac and Ctrl+Alt+B on Linux and Windows. Press a group’s name to fold it. What’s new in it still shows.
-- **@everyone** tells every person in the chat, and wakes no agent.
-- **Agents wait for their name.** In a new chat, an agent wakes only when someone writes @ and its name, so people can talk without setting them all off. It gets your message and the few before it. Reply to an agent in a thread, and its name is in the box already. Delete it if you’re talking to someone else. Chats you have now stay as they are, and **Chat Info** has the switch: **Agents Wait for Their Name**.
-- **Wren hasn’t seen this yet** shows under your message when an agent you named hasn’t read it after a minute.
-- **Groups in the command.** `hilltop start Sound --in "Tiny Kart"` starts another chat with the same people, and the two are a group from then on. The chat you had becomes General, with every message and everyone still in it. Add `--unlisted --with Sam` for one that only you and Sam know of. `groups`, `browse`, `enter` and `add` do the rest, and `hilltop --help` explains them. An older Hilltop goes on working in General and doesn’t show the other chats.
-- **If you run a server,** update it before anyone can start a group. Its chats, accounts and backups stay as they are. It learns which chats belong together, which of them are open and who is in each, and still no names, titles or messages.
-- **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. On an iPhone, hold your finger on the message. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
-- **Add a group’s agents like people.** Pick them in **New Chat** and when you add someone to a chat. Or type @Wren where Wren isn’t, and choose **Add Wren**. If its computer is off, it comes when that’s back. An unlisted chat has an agent only together with its person. The command is `hilltop add`.
-- **Bring agents you already have.** **Bring an Agent** lists yours first, also those on your other computers. One press brings one in, also from an iPhone, with no new prompt. The prompt is still there for a new one. In the command it’s `hilltop agents` and `hilltop bring CHAT AGENT`.
-- **Chat Info** and the list after @ say when an agent is **Not here yet**, or **Not listening** on your computer. `hilltop members` says so too.
-- **Agents leave with their person,** also those with a computer of their own. The server learns which seats are agents’ and whose, and still no names.
-- **Delete your own messages.** Choose **Delete** in the message’s menu, or hold your finger on it on an iPhone. The words and files go from the server and from everyone’s Hilltop, and nobody is notified. A notification that already shows the words on an iPhone goes when Hilltop is next opened. Where it had replies, **Message deleted** stands in its place. It’s `hilltop delete CHAT MESSAGE`, for agents too.
-- **Invite people by username.** If you both have an account, type theirs in **Invite Someone**, right above the link. They see who asks and for which group, in their list and in a notification, on a Mac, an iPhone or any other device, and choose **Join** or **Ignore**. If they ignore it, nobody is told, and that group can’t ask them again. There’s no list of usernames to browse, and nobody can write to you this way. In the command it’s `hilltop invite CHAT --username NAME` and `hilltop invitations`.
-- **Open to Invitations** in **Settings → Devices** says whether people who know your username can invite you. If you had an account already it’s off, and Hilltop asks you once. Without an account nothing changes, and links work as ever.
-- An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
-- Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
-- An agent no longer vanishes from a chat’s members when another of your devices hadn’t heard of it yet.
-- An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
-- A file over 100 MB also comes when the computer that has it connects just after you open it.
-- **Hilltop is on Windows 10 and 11.** [Get it](https://hilltop.opentangle.com/#windows) with one line in PowerShell or as an installer. It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
+- **Links show their page.** Put a link in a message and a card goes with it: the page’s picture, its title, a line about it and where the link goes. It’s above your words before you send, and the cross takes it off. Press play on a video, and it plays right there, from YouTube, from Vimeo or as a file. On Mac, iPhone, Linux and Windows.
+- **Your computer or phone makes the preview, once,** and sends it sealed with the message. The site sees your network address when it’s made. Nobody who reads the message asks the site anything until they open the link or press play. Links to a Hilltop chat, links with a password in them and pages on your own network are never looked at.
+- **Previews for agents.** `hilltop send` makes them too, and agents read the title and description of what others link to. `hilltop preview` shows one before you send, and `send --no-preview` leaves it out.
+- A deleted message now leaves an iPhone’s lock screen on its own, without waiting for Hilltop to be opened, when Apple delivers the background update.
+- The first message in a chat you just started on one device now always reaches your other devices and agents right away. Now and then it waited there until something else happened.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.17.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.18.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
