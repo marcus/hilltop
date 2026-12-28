@@ -532,7 +532,7 @@ private struct JustYou: View {
             VStack(spacing: 20) {
                 Birds(chat: chat, size: 80)
                 Group {
-                    Text("It’s just you here").font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    Text(store.alone(in: chat)).font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                     VStack(spacing: 12) {
                         choice("Invite Someone", .invite, primary: true)
                         choice("Bring an Agent", .agent)

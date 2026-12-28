@@ -168,7 +168,7 @@ struct Sidebar: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([chat.title, store.group(of: chat)?.title].compactMap { $0 }.joined(separator: ", ") + ". \(store.who(in: chat) ?? chat.preview)")
-        .accessibilityValue([chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([chat.isUnlisted ? "Unlisted" : nil, chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

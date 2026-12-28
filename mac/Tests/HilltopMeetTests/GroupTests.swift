@@ -181,4 +181,12 @@ import Testing
         let read = try JSONDecoder().decode(Keepsake.self, from: JSONSerialization.data(withJSONObject: old))
         #expect(read.name == "Sam" && read.folded.isEmpty && read.newChats.isEmpty)
     }
+
+    @Test func anEmptyOpenChatSaysWhoCanJoin() async throws {
+        let store = await loaded(Sample.groups())
+        func chat(_ id: String) throws -> Chat { try #require(store.chat(id)) }
+        #expect(store.alone(in: try chat("sound")) == "Anyone in Tiny Kart can join")
+        #expect(store.alone(in: try chat("tracks")) == "It’s just you here")
+        #expect(try chat("tracks").isUnlisted); #expect(try !chat("robin").isUnlisted); #expect(try !chat("sound").isUnlisted)
+    }
 }

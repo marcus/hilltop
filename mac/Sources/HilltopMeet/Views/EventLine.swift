@@ -9,7 +9,7 @@ struct EventLine: View {
     var body: some View {
         if let opened = message.opened, let name = message.text.range(of: opened.title, options: .backwards), name.upperBound == message.text.endIndex {
             Button { visit(opened) } label: {
-                (Text(message.text[..<name.lowerBound]).foregroundStyle(Color(theme.secondary)) + Text(opened.title).fontWeight(.medium).foregroundStyle(Color(theme.accent)))
+                Text("\(Text(message.text[..<name.lowerBound]).foregroundStyle(Color(theme.secondary)))\(Text(opened.title).fontWeight(.medium).foregroundStyle(Color(theme.accent)))")
                     .font(theme.type.secondaryText).multilineTextAlignment(.leading)
                     #if os(iOS)
                     .padding(.vertical, 12)

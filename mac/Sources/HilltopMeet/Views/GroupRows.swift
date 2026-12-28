@@ -34,7 +34,7 @@ struct GroupHeading: View {
             .buttonStyle(.plain)
             .accessibilityLabel(group.title).accessibilityValue(isFolded ? "Folded" : "Open").accessibilityAddTraits(.isHeader)
             Menu { GroupChoices(store: store, group: group, askToLeave: askToLeave) } label: {
-                Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: Self.button, height: Self.height).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(theme.type.toolSymbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.secondary)).frame(width: Self.button, height: Self.height).contentShape(Rectangle())
             }
             #if os(macOS)
             .menuStyle(.button).menuIndicator(.hidden).fixedSize()
@@ -94,7 +94,7 @@ struct GroupedChatRow: View {
         HStack(spacing: Self.gap) {
             Group {
                 if chat.isDirect { ChatIcon(chat: chat, behind: behind, size: Self.column) } else {
-                    Image(systemName: chat.listed == true ? "number" : "lock").font(theme.type.control).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    Image(systemName: chat.listed == true ? "number" : "lock").font(theme.type.control).dynamicTypeSize(...DynamicTypeSize.accessibility1).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
                 }
             }.frame(width: Self.column).accessibilityHidden(true)
             Text(chat.title).font(theme.type.control.weight(unread ? .semibold : .regular)).foregroundStyle(Color(theme.ink)).lineLimit(1)
@@ -121,7 +121,16 @@ struct AsksToLeaveGroup: ViewModifier {
     }
 }
 
+extension Chat {
+    /// The lock, said aloud.
+    var isUnlisted: Bool { group != nil && listed != true && direct != true }
+}
+
 extension ChatStore {
+    /// Above the first things to do in a chat nobody else is in. An open one is there for everyone in its group.
+    func alone(in chat: Chat) -> String {
+        if chat.listed == true, let group = group(of: chat) { "Anyone in \(group.title) can join" } else { "It’s just you here" }
+    }
     /// How to come back to a chat you leave. Nil for an open one, where leaving takes nothing away.
     func wayBack(to chat: Chat) -> String? {
         group(of: chat) == nil ? "You’ll need a new link to come back." : chat.listed == true ? nil : "Someone in it will have to add you again."

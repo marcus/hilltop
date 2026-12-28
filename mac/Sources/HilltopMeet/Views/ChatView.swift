@@ -436,7 +436,7 @@ private struct JustYou: View {
         VStack(spacing: 20) {
             Birds(chat: chat, size: 72)
             Group {
-                Text("It’s just you here").font(theme.type.panelTitle).multilineTextAlignment(.center)
+                Text(store.alone(in: chat)).font(theme.type.panelTitle).multilineTextAlignment(.center)
                     .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { actions }
