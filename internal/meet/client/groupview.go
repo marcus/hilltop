@@ -361,7 +361,7 @@ func (c *Client) Browse(ctx context.Context, ref string) ([]OpenChat, error) {
 		return nil, err
 	}
 	if !c.Local && c.syncChat(ctx, first.ID, -1) == nil {
-		c.syncGroup(ctx, first.ID)
+		c.syncGroup(ctx, first.ID, true)
 	}
 	out := []OpenChat{}
 	return out, c.Store.View(func(tx *sql.Tx) error {

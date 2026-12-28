@@ -162,7 +162,7 @@ func TestPushFollowsWhatNotifiesYou(t *testing.T) {
 	}
 	must(robin.Wake(chat, "", "nothing", -1))
 	robin.PushChanged(ctx, chat)
-	if p.pushed(chat) != "" || p.pushed(second) == "" {
+	if p.pushed(chat) != fmt.Sprint("aa 32 ", forever) || p.pushed(second) != "aa 32 0" {
 		t.Fatalf("nothing: %q, %q", p.pushed(chat), p.pushed(second))
 	}
 	if v := must(robin.SyncPush(ctx)); v.Chats != 1 || v.Off != 1 {
@@ -339,6 +339,40 @@ func TestPushWake(t *testing.T) {
 	p.down.Store(false)
 	if v := must(robin.PushWake(ctx, tag)); !v.ShouldNotify || texts(v.Wake.Messages) != "are you there" {
 		t.Fatalf("back online: %+v", v)
+	}
+}
+
+// A phone in a pocket hears of a chat someone started with its person, though it
+// has told the server nothing about that chat, and muted the group's first one.
+func TestAPushForANewChat(t *testing.T) {
+	p := pushPlace(t)
+	general, all := p.meet("Robin", "Sam", "Lee")
+	robin, sam, lee := all[0], all[1], all[2]
+	must(robin.StartIn(ctx, general, Starting{Title: "Sound"}))
+	must(sam.RegisterPush(ctx, phoneToken, "production"))
+	must(sam.Wake(general, "", "nothing", 0))
+	sam.Sync(ctx, "")
+	tag := tagOf(t, sam, general)
+
+	with := must(robin.StartIn(ctx, general, Starting{With: []string{"Sam"}})).ID
+	must(robin.Send(ctx, with, "", "Lunch?", ""))
+	must(robin.Send(ctx, general, "", "Lunch, all of you?", ""))
+	v := must(sam.PushWake(ctx, tag))
+	if v.Chat != with || v.Title != "Robin" || v.Group != "Tiny Kart" || !v.ShouldNotify || v.Wake == nil || texts(v.Wake.Messages) != "Lunch?" {
+		t.Fatalf("a new chat: %+v", v)
+	}
+	// From here on that chat has a tag of its own.
+	if p.pushed(with) != "aa 32 0" || tagOf(t, sam, with) == tag {
+		t.Fatalf("not registered: %q", p.pushed(with))
+	}
+	if v := must(sam.PushWake(ctx, tag)); v.Chat != general || v.ShouldNotify {
+		t.Fatalf("the same push again: %+v", v)
+	}
+	// Lee is not in it, so nothing says so to them.
+	must(lee.RegisterPush(ctx, otherToken, "production"))
+	must(robin.Send(ctx, with, "", "At one", ""))
+	if v := must(lee.PushWake(ctx, tagOf(t, lee, general))); v.Chat != general || v.Wake != nil && texts(v.Wake.Messages) != "Lunch, all of you?" {
+		t.Fatalf("Lee: %+v", v)
 	}
 }
 

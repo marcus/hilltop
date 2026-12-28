@@ -41,9 +41,9 @@ type StartChat struct {
 	KeyID   string `json:"key_id"`
 	// About is an open chat's key and title, sealed with the group's key by
 	// whoever sends this.
-	About  *Sealed `json:"about,omitempty"`
-	Card   *Sealed `json:"card,omitempty"`   // the starter's, there
-	Places []Place `json:"places,omitempty"` // the starter's own first
+	About *Sealed `json:"about,omitempty"`
+	Card  *Sealed `json:"card,omitempty"`  // the starter's, there
+	Place *Place  `json:"place,omitempty"` // the starter's own
 }
 
 type PlacesRequest struct {

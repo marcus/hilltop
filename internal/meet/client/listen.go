@@ -888,6 +888,14 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil) != nil {
 			return nil
 		}
+		if cursor == fromJoining {
+			if tx.QueryRow(`SELECT joined FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&cursor); cursor == 0 {
+				return nil // where that is has yet to arrive
+			}
+			if _, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=?`, cursor, ch.ID, name); err != nil {
+				return err
+			}
+		}
 		next, key := "catch-up "+ch.ID, ch.ID+" "+name
 		if name != "" {
 			next += " --as " + quote(name)

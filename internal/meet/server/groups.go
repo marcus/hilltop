@@ -40,6 +40,8 @@ func migrateGroups(db *sql.DB) error {
 		`ALTER TABLE seats ADD COLUMN placed INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE seats ADD COLUMN since INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE seats ADD COLUMN box BLOB`,
+		// Places given while it had one, so that asking again isn't giving another.
+		`ALTER TABLE seats ADD COLUMN also TEXT NOT NULL DEFAULT ''`,
 		// Goes up, in the group's first chat, when the chats this seat may know change.
 		`ALTER TABLE seats ADD COLUMN chats INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE log ADD COLUMN since INTEGER NOT NULL DEFAULT 0`,
@@ -215,7 +217,7 @@ func (d *DB) StartChat(group, cred string, r proto.StartChat, now int64) (c Chan
 		if err != nil {
 			return err
 		}
-		if inGroup(tx, group).group != "" || r.Group != group || r.Starter != s.id || len(r.Places) == 0 || r.Places[0].ID != r.Chat ||
+		if inGroup(tx, group).group != "" || r.Group != group || r.Starter != s.id || r.Place == nil || r.Place.ID != r.Chat ||
 			r.Card == nil || !validSealed(*r.Card, CardBytes) || !proto.Signed(*r.Card, proto.ForCard, r.Chat, s.id, "") {
 			return refuse(proto.ErrBadRequest)
 		}
@@ -227,7 +229,7 @@ func (d *DB) StartChat(group, cred string, r proto.StartChat, now int64) (c Chan
 		if err != nil {
 			return err
 		}
-		if err := give(tx, x, s.id, 0, r.Places, now); err != nil {
+		if err := give(tx, x, s.id, 0, []proto.Place{*r.Place}, nextAt(tx, group, now)); err != nil {
 			return err
 		}
 		card, _ := json.Marshal(r.Card)
@@ -235,19 +237,15 @@ func (d *DB) StartChat(group, cred string, r proto.StartChat, now int64) (c Chan
 			return err
 		}
 		c = heads(tx, x.id)
-		more, err := tell(tx, group, told(x, r.Places)...)
+		whom := []string{s.id}
+		if x.open {
+			whom = nil // everyone can look inside
+		}
+		more, err := tell(tx, group, whom...)
 		c.More = []Change{more}
 		return err
 	})
 	return
-}
-
-// told are the seats to tell about a new chat: everyone, unless it is unlisted.
-func told(x groupChat, places []proto.Place) (seats []string) {
-	if x.open {
-		return nil
-	}
-	return placed(places)
 }
 
 func placed(places []proto.Place) (seats []string) {
@@ -267,17 +265,23 @@ func give(tx *sql.Tx, x groupChat, by string, from int64, places []proto.Place, 
 		if p.By != by || p.Since > now || !placeGood(x, p, from) {
 			return refuse(proto.ErrBadRequest)
 		}
-		var member, in bool
+		var member, in, given bool
 		tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM seats WHERE chat=? AND id=? AND state='in')`, x.group, p.Seat).Scan(&member)
-		tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM seats WHERE chat=? AND id=? AND state='in')`, x.id, p.Seat).Scan(&in)
+		tx.QueryRow(`SELECT state='in', instr(also, ?)>0 FROM seats WHERE chat=? AND id=?`, p.ID, x.id, p.Seat).Scan(&in, &given)
+		given = given || taken(tx, x.id, p.ID)
 		if !member {
 			return refuse(proto.ErrBadRequest)
 		}
 		if in {
+			if !given {
+				if _, err := tx.Exec(`UPDATE seats SET also=also||?||' ' WHERE chat=? AND id=?`, p.ID, x.id, p.Seat); err != nil {
+					return err
+				}
+			}
 			continue
 		}
-		if taken(tx, x.id, p.ID) {
-			return refuse(proto.ErrConflict)
+		if given {
+			return refuse(proto.ErrConflict) // it was, and has ended
 		}
 		if _, err := place(tx, x, p, now); err != nil {
 			return err
@@ -431,7 +435,7 @@ func placeAgain(tx *sql.Tx, x groupChat, e proto.Entry, boxes map[string][]byte,
 	if b := boxes[p.Seat]; !x.open && len(b) <= NoteBytes {
 		p.Box = b
 	}
-	return place(tx, x, p, min(e.At, now))
+	return place(tx, x, p, min(e.At, nextAt(tx, x.id, now)))
 }
 
 // endAgain takes back the end of a place, signed by whoever ended it. It goes
@@ -447,7 +451,7 @@ func endAgain(tx *sql.Tx, x groupChat, e proto.Entry, now int64) (c Change, err 
 	if !known || !proto.ValidID(e.Place, 16) || !proto.EndPlaceSigned(e.Sig, x.id, by, e.Seat, e.Place) || placeEnded(tx, x.id, e.Place) {
 		return heads(tx, x.id), nil
 	}
-	at := min(e.At, now)
+	at := min(e.At, nextAt(tx, x.id, now))
 	var state, has string
 	tx.QueryRow(`SELECT state, place FROM seats WHERE chat=? AND id=?`, x.id, e.Seat).Scan(&state, &has)
 	if state != "in" || has != e.Place {

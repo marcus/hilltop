@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/marcus/hilltop/internal/meet/proto"
+	"github.com/marcus/hilltop/internal/meet/server"
 )
 
 func init() { stalled = time.Second }
@@ -56,7 +57,7 @@ func (w *watched) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func TestALargeFileGoesStraight(t *testing.T) {
 	p := newPlace(t)
-	p.s.TakeTime = 3 * time.Second // a busy computer may need some of it
+	p.s.TakeTime = time.Second
 	robin, sam, chat := p.two()
 	path, sum := p.huge("chicken.ply")
 	m := must(robin.SendFiles(ctx, chat, "", "Scanned it", "", []string{path}))
@@ -72,6 +73,7 @@ func TestALargeFileGoesStraight(t *testing.T) {
 	if _, err := sam.Fetch(ctx, chat, got.ID, "", "", nil); code(err) != "nobody" || err.Error() != "Robin isn’t connected. Try again later." {
 		t.Fatalf("with Robin away: %v", err)
 	}
+	p.s.TakeTime = server.TakeTime // a busy computer may need some of it
 
 	l := p.listen(robin, "")
 	var told []Progress

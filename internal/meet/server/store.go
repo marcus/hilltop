@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS seats(chat TEXT NOT NULL, id TEXT NOT NULL, cred_hash
 CREATE UNIQUE INDEX IF NOT EXISTS seats_cred ON seats(chat, cred_hash);
 CREATE TABLE IF NOT EXISTS log(chat TEXT NOT NULL, pos INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, seat TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, body BLOB, sig BLOB, PRIMARY KEY(chat, pos));
 CREATE UNIQUE INDEX IF NOT EXISTS log_id ON log(chat, id);
+CREATE INDEX IF NOT EXISTS log_at ON log(chat, at);
 CREATE TABLE IF NOT EXISTS links(id TEXT PRIMARY KEY, chat TEXT NOT NULL, proof_hash TEXT NOT NULL, note BLOB, made_by TEXT NOT NULL, history TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS links_chat ON links(chat);
 `
@@ -268,11 +269,13 @@ func appendLog(tx *sql.Tx, chat string, e proto.Entry, bumpRev bool) (int64, err
 	return pos, err
 }
 
-// nextAt is the time for what happens in a chat now. In a chat of a group a place
-// can begin at a time, so there no two things have the same.
+// nextAt is the time for what happens in a chat now. It is later than all that
+// has happened in the chat and in those of the same group, whatever the clock
+// says, because "from now on" is a time and holds in all of them.
 func nextAt(tx *sql.Tx, chat string, now int64) int64 {
 	var last int64
-	tx.QueryRow(`SELECT l.at FROM log l JOIN chats c ON c.id=l.chat WHERE l.chat=? AND c.grp<>'' ORDER BY l.pos DESC LIMIT 1`, chat).Scan(&last)
+	tx.QueryRow(`WITH g(first) AS (SELECT CASE WHEN grp<>'' THEN grp ELSE id END FROM chats WHERE id=?)
+		SELECT COALESCE(MAX((SELECT MAX(at) FROM log WHERE chat=x.id)), 0) FROM (SELECT first AS id FROM g UNION ALL SELECT c.id FROM g JOIN chats c ON c.grp=first AND c.grp<>'') x`, chat).Scan(&last)
 	return max(now, last+1)
 }
 
@@ -528,7 +531,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 		if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND (id=? OR cred_hash=?)`, l.chat, r.Seat, r.CredentialHash).Scan(&n); n > 0 {
 			return refuse(proto.ErrConflict)
 		}
-		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: now}, true)
+		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: nextAt(tx, l.chat, now)}, true)
 		if err != nil {
 			return err
 		}
@@ -812,10 +815,10 @@ func endingID(tx *sql.Tx, chat, target string) string {
 // end closes target's seat. Its open links close with it, since nobody could
 // revoke them afterwards. When no seat is left the chat's data is deleted. In
 // the first chat of a group it closes the seat's place in each of the others.
-func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, err error) {
+func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, err error) {
 	x := inGroup(tx, chat)
 	var more []Change
-	e := proto.Entry{Kind: proto.Left, Seat: target, At: now, Sig: sig}
+	e := proto.Entry{Kind: proto.Left, Seat: target, At: at, Sig: sig}
 	if x.group != "" {
 		e.ID = cryptokit.ID() // it can come back, so an ending goes by its place
 		tx.QueryRow(`SELECT place FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&e.Place)
@@ -838,7 +841,7 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 			return c, err
 		}
 		for _, id := range chats {
-			ch, err := end(tx, id, target, by, sig, now)
+			ch, err := end(tx, id, target, by, sig, at)
 			if err != nil {
 				return c, err
 			}
@@ -922,7 +925,7 @@ func (d *DB) EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (
 		} else if !proto.EndSigned(r.Sig, chat, s.id, target) {
 			return refuse(proto.ErrBadRequest)
 		}
-		c, err = end(tx, chat, target, s.id, r.Sig, now)
+		c, err = end(tx, chat, target, s.id, r.Sig, nextAt(tx, chat, now))
 		return err
 	})
 	d.ended(c, err)
@@ -1008,7 +1011,7 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 			if !proto.ValidID(e.ID, 16) || !proto.ValidID(e.Seat, 32) {
 				continue
 			}
-			at := min(e.At, now)
+			at := min(e.At, nextAt(tx, chat, now))
 			var ch Change
 			switch {
 			case e.Kind == proto.Post:
@@ -1133,7 +1136,7 @@ func endAll(tx *sql.Tx, chat string, rows *sql.Rows, err error, c Change, now in
 	}
 	ended, more := c.Ended, c.More
 	for _, x := range all {
-		if c, err = end(tx, chat, x[0], x[1], nil, now); err != nil {
+		if c, err = end(tx, chat, x[0], x[1], nil, nextAt(tx, chat, now)); err != nil {
 			return c, err
 		}
 		if c.Ended, c.More = append(ended, c.Ended...), append(more, c.More...); c.Deleted {
