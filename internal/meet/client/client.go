@@ -210,15 +210,15 @@ func cleanTitle(s string, optional bool) (string, error) {
 // stands for its first chat, which everyone in it is in.
 func (c *Client) Find(ref string) (*chatRow, error) {
 	ch, _, err := c.find(ref)
+	if err == errNoChat && c.nearby(ref) != nil {
+		err = fail("not_in_chat", "You aren't in this chat. Join it with `enter`, or write in it.")
+	}
 	return ch, err
 }
 
 func (c *Client) active(ref string) (*chatRow, error) {
 	ch, err := c.Find(ref)
 	if err != nil {
-		if err == errNoChat && c.nearby(ref) != nil {
-			return nil, fail("not_in_chat", "You aren't in this chat. Join it with `enter`, or write in it.")
-		}
 		return nil, err
 	}
 	if ch.State != Active {

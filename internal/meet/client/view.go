@@ -849,11 +849,14 @@ func (c *Client) ChatsByUse() ([]ChatView, error) {
 
 // Forget deletes this installation's copy of a chat or group it is no longer in.
 func (c *Client) Forget(ref string) error {
-	ch, _, err := c.whole(ref, "Delete the group instead.")
+	ch, group, err := c.whole(ref, "Delete the group instead.")
 	if err != nil {
 		return err
 	}
 	if ch.State == Active || ch.State == Leaving {
+		if group {
+			return fail("still_here", "You are still in this group. Leave it first.")
+		}
 		return fail("still_here", "You are still in this chat. Leave it first.")
 	}
 	var folders []string
@@ -875,11 +878,8 @@ func (c *Client) Forget(ref string) error {
 // Links lists a chat's open links, and the finished ones made here. A chat in a
 // group has the group's.
 func (c *Client) Links(ref string) (out []LinkView, err error) {
-	ch, err := c.Find(ref)
+	ch, err := c.first(ref)
 	if err != nil {
-		return nil, err
-	}
-	if ch, err = c.ofGroup(ch); err != nil {
 		return nil, err
 	}
 	out = []LinkView{}

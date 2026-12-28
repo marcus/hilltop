@@ -119,6 +119,13 @@ func (c *Client) wholeActive(ref, instead string) (ch *chatRow, group bool, err 
 	return
 }
 
+// Unheard says whether a name or an ID means nothing here yet. Others can start
+// a chat with this person in it, so it may be news to this profile.
+func (c *Client) Unheard(ref string) bool {
+	_, _, err := c.find(ref)
+	return err == errNoChat && c.nearby(ref) == nil
+}
+
 // IsGroup says whether this names a group and not one of its chats.
 func (c *Client) IsGroup(ref string) bool {
 	_, group, err := c.find(ref)
@@ -131,6 +138,21 @@ func (c *Client) ofGroup(ch *chatRow) (*chatRow, error) {
 		return ch, nil
 	}
 	return c.Store.Chat(ch.Group)
+}
+
+// first finds the first chat of a group by the group or any chat in it, also an
+// open one this profile isn't in.
+func (c *Client) first(ref string) (*chatRow, error) {
+	ch, _, err := c.find(ref)
+	if err == errNoChat {
+		if o := c.nearby(ref); o != nil {
+			return c.Store.Chat(o.Group)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.ofGroup(ch)
 }
 
 // groupTitle is what a group is called, by its first chat.
@@ -148,16 +170,12 @@ func (c *Client) groupTitle(tx *sql.Tx, first string) string {
 
 // Group describes one group, by its ID, its title or any chat in it.
 func (c *Client) Group(ref string) (*GroupView, error) {
-	ch, group, err := c.find(ref)
+	ch, err := c.first(ref)
 	if err != nil {
 		return nil, err
 	}
-	if ch, err = c.ofGroup(ch); err != nil {
-		return nil, err
-	}
-	if !group {
-		c.Store.View(func(tx *sql.Tx) error { group = hasOthers(tx, ch.ID); return nil })
-	}
+	group := false
+	c.Store.View(func(tx *sql.Tx) error { group = hasOthers(tx, ch.ID); return nil })
 	if !group {
 		return nil, fail("no_group", "This chat isn't in a group. Starting another one beside it makes them one.")
 	}
@@ -496,7 +514,7 @@ func (c *Client) lookInside(ctx context.Context, o *nearby) (*Client, error) {
 }
 
 // writable is active for whoever is about to write. Writing in an open chat
-// joins it first.
+// joins it first, also for an agent whose person is in it already.
 func (c *Client) writable(ctx context.Context, ref, as string) (*chatRow, error) {
 	if o := c.nearby(ref); o != nil {
 		if _, err := c.Enter(ctx, o.ID, as); err != nil {
@@ -504,7 +522,13 @@ func (c *Client) writable(ctx context.Context, ref, as string) (*chatRow, error)
 		}
 		ref = o.ID
 	}
-	return c.active(ref)
+	ch, err := c.active(ref)
+	if err == nil && ch.Open && as != "" {
+		if _, err := c.withAgent(ctx, ch, as); err != nil {
+			return nil, err
+		}
+	}
+	return ch, err
 }
 
 // flushBeside sends what waits in the chats of a group before the group is left.
