@@ -351,8 +351,10 @@
   /* On a phone nothing appears beside a message, so its words go to the edge. Up and down scrolls, and anything to the side is for the message. */
   :global(.phone) {
     .box { touch-action: pan-y; overscroll-behavior: contain; } .inside > :global(article) { padding-right: 0; }
-    .holder::before { right: 0; } .holder::after { right: 0; }
+    .holder::before { right: 0; background: linear-gradient(var(--page) calc(100% - 14px), transparent); } .holder::after { right: 0; }
     .latest { left: auto; right: 12px; bottom: 12px; width: 48px; height: 48px; }
+    /* Very large words above the keyboard can leave no room for it. */
+    .holder { container: talk / size; } @container talk (max-height: 180px) { .latest { display: none; } }
     .earlier { min-height: 48px; } .divider { margin-top: 20px; }
   }
   :global(.phone.large) :is(.event, .seen, .news) { padding-left: 0; }

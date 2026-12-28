@@ -89,7 +89,9 @@
   }
   // On a phone it is a sheet, and Back goes from what is in it to where that was opened.
   $effect(() => { if (page) return closes(() => (page = undefined), 4) })
-  $effect(() => { if (ofGroup) return closes(() => (info.showsGroup = false), 4) })
+  // The page of a group opened from the list is by itself.
+  const alone = $derived(!!info.of?.group)
+  $effect(() => { if (ofGroup && !alone) return closes(() => (info.showsGroup = false), 4) })
   const slides = (el: Element) => { if (phone) return rises(el); const { duration } = slide(); return { duration: narrow ? 0 : duration, easing: cubicOut, css: (_: number, u: number) => `transform: translateX(${u * 100}%)` } }
   const leaves = (el: Element) => phone ? rises(el) : { duration: 0 }
   const whole = $derived(!ofGroup && isWholeGroup(chat, group))
@@ -117,8 +119,8 @@
   </header>
   <Shared {chat} bind:kind={page} />
   {:else}
-  <header class={{ back: !!ofGroup }}>
-    {#if ofGroup}<button class="tool" onclick={() => { info.showsGroup = false; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>{/if}
+  <header class={{ back: !!ofGroup && !alone }}>
+    {#if ofGroup && !alone}<button class="tool" onclick={() => { info.showsGroup = false; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>{/if}
     {#if !ofGroup && (chat.direct || isGeneral(chat, group))}
       <h2 class="plain">{chat.title}</h2>
     {:else if active}
@@ -244,7 +246,7 @@
   :global(.phone) {
     aside { position: fixed; z-index: 21; min-height: min(70%, 560px); --panel-color: var(--page); }
     header { align-items: center; padding: 8px 4px 0 var(--side); } header.back, .over { padding-left: 4px; } .over { margin-bottom: 0; }
-    .name { align-items: center; } h2 { padding: 6px 0; } input { height: 44px; margin: 0; padding: 0 12px; }
+    .name { align-items: center; } h2, h2.head { padding: 6px 0; } h2.head { font-size: var(--t-title); color: inherit; } input { height: 44px; margin: 0; padding: 0 12px; }
     .tool { width: 48px; height: 48px; } .member .tool { margin: -4px -8px -4px 0; }
     .glink { min-height: 48px; margin: -8px var(--side) 0; }
     .people { height: auto; flex: none; min-height: 0; overflow: visible; gap: 12px; padding: 12px var(--side) 16px; } .people::before, .people::after { display: none; }
