@@ -368,11 +368,17 @@ import XCTest
         robin.show(chat); robin.setPinned(chat, false)
         await wait("both gone") { robin.selected?.isPinned == false && robin.selected?.isUnread == false }
 
-        // Anyone pauses agents and anyone resumes them, and the window stays current.
-        sam.setPaused(chat, true)
-        await wait("Robin sees agents are paused") { robin.selected?.agentsPaused == true && self.talk(robin).last?.text == "Sam paused agents" }
-        robin.setPaused(chat, false)
-        await wait("Sam sees them resumed") { sam.selected?.agentsPaused != true && self.talk(sam).last?.text == "Robin resumed agents" }
+        // In a new chat agents wait for their name. Anyone can change that, and the window stays current.
+        XCTAssertEqual(robin.selected?.agentsPaused, true); XCTAssertEqual(sam.selected?.agentsPaused, true)
+        sam.setPaused(chat, false)
+        await wait("Robin sees that they don't wait") { robin.selected?.agentsPaused != true && self.talk(robin).last?.text == "Sam let agents answer without their name" }
+        robin.setPaused(chat, true)
+        await wait("Sam sees that they do") { sam.selected?.agentsPaused == true && self.talk(sam).last?.text == "Robin asked agents to wait for their name" }
+
+        // Robin changes the words of a message, and Sam sees them.
+        robin.edit(try XCTUnwrap(talk(robin).last { $0.text == "Sent from the train" })); robin.keep.edits[chat]?.text = "Sent from the bus"; robin.saveEdit(in: chat)
+        await wait("Sam sees the new words") { self.talk(sam).contains { $0.text == "Sent from the bus" && $0.edited == true } }
+        XCTAssertNil(robin.problem)
 
         // Revoke an invitation.
         let second = await robin.makeLink(sharingEverything: true)

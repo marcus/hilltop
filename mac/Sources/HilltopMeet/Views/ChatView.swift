@@ -81,6 +81,8 @@ struct Transcript: View {
     var underHeader: Binding<Bool>? = nil
     @Environment(\.motion) private var motion
     @State private var list: TalkPlace
+    /// Goes up when a message has waited a minute for an agent it names.
+    @State private var looks = 0
     private var place: String { ChatStore.place(chat.id, thread) }
     private var talk: [Message] { store.messages[place] ?? [] }
     /// The newest few threads with something new. Their messages may be a long way up. The last message says so itself.
@@ -104,15 +106,18 @@ struct Transcript: View {
         let hasLater = store.hasLater[place] == true, replying = hasLater ? [] : replying, seen = hasLater ? [] : seenBy ?? [], newReplies = hasLater ? [] : newReplies
         let hasEarlier = store.hasEarlier[place] == true, newFrom = store.newFrom[place]
         let lead: [TalkLine.What] = topInset > 0 ? [.top(topInset)] : []
+        let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, at: now), editing = store.keep.edits[place]?.message
         let still = chat.still, today = Calendar.current.startOfDay(for: store.now())
         TalkList(rows: lead.map(\.id) + talk.map(\.id) + ["end"],
                  loose: ["top", "end"], fromTop: thread != nil, goesOn: hasLater,
-                 glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id) + talk.suffix(1).map(\.id).filter { $0 == store.arrival?.id }, topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
+                 glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id) + [overlooked?.words].compactMap { $0 } + talk.suffix(1).map(\.id).filter { $0 == store.arrival?.id }, topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
             let i = row - lead.count
-            let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, newFrom)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
+            let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, newFrom, overlooked, editing)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
             return TalkLine(store: store, thread: thread, what: what)
         }
         .background { Surroundings(place: list) }
+        .modifier(LooksAgain(next: chat.looksAgain(in: talk, at: now), now: store.now, looks: $looks))
+        .onChange(of: editing) { _, id in if let id { list.show(id) } }
         // Earlier messages come before you get to them. Each page has another first one, so this goes on for as long as you're near.
         .onChange(of: hasEarlier ? list.nearStart : nil) { _, first in
             if first != nil { Task { await store.loadEarlier(place) } }
@@ -157,12 +162,13 @@ struct Transcript: View {
 
     private func toEnd() { if store.hasLater[place] == true { Task { await store.toNewest(place); list.toEnd() } } else { list.toEnd() } }
 
-    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> TalkLine.Said {
+    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?, _ overlooked: Overlooked?, _ editing: Message.ID?) -> TalkLine.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
         // Under the message that started the thread: how many replies there are.
         let sent = thread != nil && i == 1 ? max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty }) : 0
         return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent,
-                     firstNew: isFirstNew(message, before, newFrom) && (thread == nil || i > 1), today: today)
+                     firstNew: isFirstNew(message, before, newFrom) && (thread == nil || i > 1), today: today,
+                     unseen: overlooked?.message == message.id ? overlooked?.words : nil, editing: editing == message.id)
     }
 
     private func isFirstNew(_ m: Message, _ before: Message?, _ from: Int64?) -> Bool {
@@ -191,6 +197,7 @@ struct TalkLine: View {
     struct Said: Equatable, Sendable {
         let chat: Chat, message: Message, before: Message?
         let second: Bool, sent: Int, firstNew: Bool, today: Date
+        let unseen: String?, editing: Bool
     }
 
     @Environment(\.theme) private var theme
@@ -249,7 +256,7 @@ struct TalkLine: View {
             // Someone going on keeps their name, unless it is the reply under the message that started the thread.
             let apart = thread == nil ? message.replyTo != nil || before?.replies != nil : said.second
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.edited != true && message.at - $0.at < 300_000 } ?? false
-            MessageRow(chat: said.chat, message: message, continues: continues, repliesToPrevious: before?.id == message.replyTo?.id, iconSize: icon, now: said.today,
+            MessageRow(chat: said.chat, message: message, continues: continues, repliesToPrevious: before?.id == message.replyTo?.id, iconSize: icon, now: said.today, editing: said.editing, unseen: said.unseen,
                        onReply: thread == nil ? { store.reply(to: message.id) } : nil)
                 .modifier(Landed(store: store, message: message.id, place: ChatStore.place(said.chat.id, thread)))
                 .padding(.top, before == nil ? 8 : !continues ? 15 : message.files == nil && before?.files == nil ? 4 : 12)

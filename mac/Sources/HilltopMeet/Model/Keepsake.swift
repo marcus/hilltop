@@ -6,10 +6,17 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var selection: Chat.ID?
     /// By chat, or by `ChatStore.place` for a thread.
     public var drafts: [String: String] = [:] {
-        didSet { for (place, at) in lists where drafts[place] != oldValue[place] { lists[place] = NumberedList.moved(at, from: oldValue[place], to: drafts[place]) } }
+        didSet {
+            for (place, at) in lists where drafts[place] != oldValue[place] { lists[place] = NumberedList.moved(at, from: oldValue[place], to: drafts[place]) }
+            for (place, name) in named where !name.isEmpty && drafts[place]?.hasPrefix(name) != true { named[place] = "" }
+        }
     }
     /// The line in a draft where the list that goes with its pictures begins. It is forgotten as soon as it could be someone's own.
     var lists: [String: Int] = [:]
+    /// The agent's name a thread's box began with. Empty once you've taken it out, and gone once you've sent something.
+    var named: [String: String] = [:]
+    /// New words for messages you have sent, not saved yet.
+    public var edits: [String: Edit] = [:]
     /// The same way, files that wait with those words.
     public var files: [String: [WaitingFile]] = [:]
     /// Written in a notification and not sent yet.
@@ -42,7 +49,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
-        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; files = read(.files) ?? [:]
+        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; named = read(.named) ?? [:]; edits = read(.edits) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
         sidebarCollapsed = read(.sidebarCollapsed) ?? false; textStep = read(.textStep) ?? 0
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []

@@ -73,6 +73,8 @@ struct Transcript: View {
     var thread: Message.ID?
     var underHeader: Binding<Bool>? = nil
     @State private var atBottom: Bool
+    /// Goes up when a message has waited a minute for an agent it names.
+    @State private var looks = 0
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
     @State private var follows: Bool
     /// The message you opened a long block in. The rest of it goes under what you're reading, until you scroll.
@@ -112,6 +114,7 @@ struct Transcript: View {
         // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
         // What belongs at the end waits for the end.
         let replying = hasLater ? [] : replying, newReplies = hasLater ? [] : newReplies, seen = hasLater ? nil : seenBy, still = chat.still, today = Calendar.current.startOfDay(for: store.now()), newFrom = store.newFrom[place]
+        let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, at: now)
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.
@@ -119,7 +122,7 @@ struct Transcript: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                         let coming = Coming(store, for: message.id, in: place)
-                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom), heard: $heard).equatable()
+                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom, overlooked), heard: $heard).equatable()
                         line
                         // More of a row is more to read. What you were at stays, and the rest comes in under it.
                         .environment(\.opensDown, .init(row: message.id) { change in goesOn = nil; follows = false; growsDown = message.id; change() })
@@ -229,6 +232,7 @@ struct Transcript: View {
             .onChange(of: store.sends[place]) { goesOn = nil; rows.goesToEnd = true; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
             .modifier(OpensPictures(store: store, thread: thread))
+            .modifier(LooksAgain(next: chat.looksAgain(in: talk, at: now), now: store.now, looks: $looks))
             // Each time of asking has its own, and gets only its own answer.
             .background { if let choosing = store.choosing, choosing.chat == chat.id, choosing.thread == thread { SystemEmoji { store.chose($0, for: choosing) }.id(choosing.id).frame(width: 1, height: 1) } }
             .overlay(alignment: .bottomTrailing) {
@@ -325,12 +329,12 @@ struct Transcript: View {
 
     fileprivate static func isAtEnd(_ g: ScrollGeometry, within: CGFloat = 12) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - within }
 
-    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> Line.Said {
+    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?, _ overlooked: Overlooked?) -> Line.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
         // Under the message that started the thread: how many replies there are.
         let sent = thread != nil && i == 1 ? max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty }) : 0
         let firstNew = newFrom.map { from in message.pos ?? 0 > from && before.map { $0.pos ?? .max <= from } ?? false } ?? false
-        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, firstNew: firstNew && (thread == nil || i > 1), today: today)
+        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, firstNew: firstNew && (thread == nil || i > 1), today: today, unseen: overlooked?.message == message.id ? overlooked?.words : nil)
     }
 
     private var seenBy: [Member]? {
@@ -344,7 +348,7 @@ private struct Line: View, Equatable {
     /// All that a row goes by. Something new for it to show belongs here too, or the row won't follow it.
     struct Said: Equatable {
         let chat: Chat, message: Message, before: Message?
-        let second: Bool, sent: Int, firstNew: Bool, today: Date
+        let second: Bool, sent: Int, firstNew: Bool, today: Date, unseen: String?
     }
     @Environment(\.theme) private var theme
     let store: ChatStore, thread: Message.ID?, icon: CGFloat, indent: CGFloat, said: Said, heard: AccessibilityFocusState<Message.ID?>.Binding
@@ -366,7 +370,7 @@ private struct Line: View, Equatable {
             let chat = said.chat, apart = thread == nil ? message.replyTo != nil || before?.replies != nil : said.second
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.edited != true && message.at - $0.at < 300_000 } ?? false
             let canReply = thread == nil && chat.isActive && message.pos != nil
-            PhoneMessage(chat: chat, message: message, now: said.today, continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
+            PhoneMessage(chat: chat, message: message, now: said.today, continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id, unseen: said.unseen,
                          inThread: thread != nil, onOpen: canReply || thread == nil && (message.replies != nil || message.replyTo?.from != nil) ? { store.openThread(message.threadID) } : nil,
                          onReply: canReply ? { store.reply(to: message.id) } : nil, heard: heard)
                 .modifier(SwipesToReply(reply: canReply ? { store.reply(to: message.id) } : nil))

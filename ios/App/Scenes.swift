@@ -126,9 +126,18 @@ enum Scenes {
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
-            case "paused": store.show("kart"); store.setPaused("kart", true)
-            case "paused-draft": store.show("kart"); store.setPaused("kart", true); store.keep.drafts["kart"] = "Nobody wake Finch, but what if the last corner had a windmill you could drift through?\nI can sketch it tonight."
-            case "paused-info": store.show("kart"); store.setPaused("kart", true); store.showsInfo = true
+            case "agents-answer", "agents-answer-draft":
+                store.show("kart"); store.setPaused("kart", false)
+                if scene.hasSuffix("draft") { store.keep.drafts["kart"] = "What if the last corner had a windmill you could drift through?\nI can sketch it tonight." }
+            case "agents-info": store.show("kart"); store.showsInfo = true
+            case "agents-name": store.show("kart"); store.reply(to: "k4")
+            case "agents-not-seen", "editing", "editing-long":
+                try? await source.say("@Finch and @Juniper, can one of you try it with rain?", as: Sample.room.first { $0.name == "Sam" }!, in: "kart")
+                await store.load(); if scene == "agents-not-seen" { store.now = { Sample.now.addingTimeInterval(120) } }
+                store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }
+                guard scene != "agents-not-seen" else { break }
+                try? await Task.sleep(for: .milliseconds(600)); store.editLast()
+                if scene == "editing-long" { store.keep.edits["kart"]?.text = halfWritten }
             case "left": store.show("kart"); await store.leave()
             case "long", "many", "formatted", "sharing", "shapes": store.show("kart")
             case "picture", "picture-tall": store.show("kart"); while store.gallery(in: nil).isEmpty { try? await Task.sleep(for: .milliseconds(20)) }; store.viewPicture(0)
@@ -171,7 +180,7 @@ enum Scenes {
                 while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(4)); try? await source.expect(replyFrom: juniper, in: "kart", until: after(6))
             case "moving":
-                // All that moves in a chat, two seconds apart: you send, Finch answers, you react, Robin does too, both take it back, you send three, and pause agents.
+                // All that moves in a chat, two seconds apart: you send, Finch answers, you react, Robin does too, both take it back, you send three, and ask agents to wait.
                 let finch = Sample.room.first { $0.name == "Finch" }!, robin = Sample.room.first { $0.name == "Robin" }!
                 func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
                 @MainActor func write(_ words: String) async { store.keep.drafts["kart"] = words; await rest(0.06); await store.send() }
@@ -183,7 +192,7 @@ enum Scenes {
                 await rest(); _ = try? await source.react("🎉", to: last.id, in: "kart", as: robin)
                 await rest(); store.react("🎉", to: last, remove: true); _ = try? await source.react("🎉", to: last.id, in: "kart", as: robin, remove: true)
                 await rest(); for words in ["One.", "And two.", "That makes three."] { await write(words); await rest(0.06) }
-                await rest(); store.setPaused("kart", true)
+                await rest(); store.setPaused("kart", false); await rest(); store.setPaused("kart", true)
                 await rest(); store.keep.drafts["kart"] = "T"
             case "moving-first":
                 store.show("editor"); store.keep.drafts["editor"] = "Shall we make the editor first?"; try? await Task.sleep(for: .seconds(4)); await store.send()

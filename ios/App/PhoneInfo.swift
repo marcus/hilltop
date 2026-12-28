@@ -31,11 +31,11 @@ struct PhoneInfo: View {
                     if chat.isActive { name }
                     members
                     if !links.isEmpty { invitations }
-                    let choices = chat.isActive && (chat.canPauseAgents || store.permission != nil)
+                    let choices = chat.isActive && (chat.hasAgents || store.permission != nil)
                     if choices || store.shared[chat.id]?.kinds.isEmpty == false {
                         VStack(alignment: .leading, spacing: 8) {
                             SharedRow(store: store, chat: chat)
-                            if chat.isActive, chat.canPauseAgents { pause }
+                            if chat.hasAgents { AgentsWait(store: store, chat: chat) }
                             if chat.isActive, store.permission != nil { notifications }
                         }
                     }
@@ -150,18 +150,6 @@ struct PhoneInfo: View {
                 }.frame(minHeight: 48)
             }
         }
-    }
-
-    private var pause: some View {
-        Toggle(isOn: Binding { chat.agentsPaused == true } set: { store.setPaused(chat.id, $0) }) {
-            HStack(spacing: 12) {
-                Image(systemName: "pause.circle").font(.toolSymbol).frame(width: 40)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Pause Agents").font(.button)
-                    Text("They wake only when mentioned").font(.secondaryText).foregroundStyle(Color(theme.secondary))
-                }
-            }.foregroundStyle(Color(theme.ink))
-        }.tint(Color(theme.button)).frame(minHeight: 52)
     }
 
     @ViewBuilder private var notifications: some View {

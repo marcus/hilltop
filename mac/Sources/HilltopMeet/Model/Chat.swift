@@ -230,7 +230,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var pinnedAt: Int64?
     /// Goes up whenever the chat changes.
     public var changed: Int64?
-    /// For everyone in the chat. Only a mention wakes an agent until someone resumes.
+    /// For everyone in the chat: agents wait for their name. A new chat begins that way.
     public var agentsPaused: Bool?
     /// Opened on another device with a link of its own, without an account.
     public var onOtherDevice: Bool?
@@ -266,8 +266,10 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     }
     /// Members to show for this chat in a list. Your own icon stands in until someone joins.
     var faces: [Member] { others.isEmpty ? members : others }
-    /// Agents can be paused once there are some, and resumed even if the last one has gone.
-    var canPauseAgents: Bool { isActive && (agentsPaused == true || members.contains { $0.kind == .agent }) }
+    /// Whether they wait for their name is a choice once there are some.
+    var hasAgents: Bool { isActive && members.contains { $0.kind == .agent } }
+    /// Beside Send where they answer by themselves, to have them wait.
+    var canHushAgents: Bool { hasAgents && agentsPaused != true }
     var isJustYou: Bool { isActive && others.isEmpty }
     var lastActivity: Date { Date(milliseconds: lastAt ?? 0) }
 
