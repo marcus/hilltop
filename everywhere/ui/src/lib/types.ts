@@ -1,4 +1,5 @@
 // The shapes the command prints with --json. The names are the command's own.
+import type { Account } from './devices'
 
 export interface Replying { thread?: string; until: number; pending?: boolean }
 export interface Member {
@@ -96,14 +97,19 @@ export interface OpenChat {
 /** What a new chat in a group is going to be, kept until it is started. */
 export interface NewChatDraft { title: string; people: string[]; chosen?: boolean; group: string }
 /** An invitation, as `links` tells it. */
-export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string }
+export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string; for_username?: string }
+/** Someone asking you into a group, or a chat by itself, by your username. */
+export interface PersonalInvitation {
+  id: string; group_title?: string; from?: string; username?: string; server?: string
+  at?: number; expires?: number; state?: string
+}
 /** What someone is told about in a chat. */
 export interface Attention { mode: string; snooze_until?: number }
 export interface Invitation {
   title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; group?: boolean; own_device?: boolean
 }
 export interface Wake { title: string; group_title?: string; reason: string; messages: Message[]; thread?: string }
-export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; group?: ChatGroup; server?: string; online?: boolean; wake?: Wake; pairing_id?: string; progress?: Progress }
+export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; group?: ChatGroup; invitation?: PersonalInvitation; account?: Account; server?: string; online?: boolean; wake?: Wake; pairing_id?: string; progress?: Progress }
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number; still?: boolean }
 export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'

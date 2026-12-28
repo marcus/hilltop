@@ -1,6 +1,12 @@
 // Accounts and devices, in the words of Account.swift and ChatStore+Devices.swift. What the command prints has its names.
 
-export interface Account { signed_in: boolean; username?: string; device_id?: string; device_name?: string; device_kind?: string }
+export interface Account {
+  signed_in: boolean; username?: string; device_id?: string; device_name?: string; device_kind?: string
+  /** People who know the username can invite you with it. */
+  open_to_invitations?: boolean
+  /** This account is from before that, and you haven't said yet. */
+  ask_invitations?: boolean
+}
 export interface Device { id: string; name?: string; kind?: string; last_seen_at: number; current?: boolean }
 export interface Pairing { id: string; url: string; expires_at: number }
 export interface Asking { id: string; state: string; device_name?: string; device_kind?: string }

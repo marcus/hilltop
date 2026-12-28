@@ -8,7 +8,9 @@
   import { people, type Adding } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Member } from '../lib/types'
+  import { you } from '../lib/you.svelte'
   import Glyph from './Glyph.svelte'
+  import InviteByUsername from './InviteByUsername.svelte'
   import MyAgents from './MyAgents.svelte'
   import PeoplePicker from './PeoplePicker.svelte'
   import Popover from './Popover.svelte'
@@ -109,6 +111,7 @@
             {#if group && !isGeneral(chat, group)}<p>For someone who isn’t in {group.title}</p>{/if}
             {#if talked}<div class="choice"><span>They’ll see</span><button onclick={choose} aria-haspopup="menu" aria-label="They’ll see: {everything ? 'Everything so far' : 'From now on'}">{everything ? 'Everything so far' : 'From now on'}<Glyph name="open" size={12} /></button></div>
             {:else if !group && !adding.place}<p>A private link that works once.</p>{/if}
+            {#if you.signedIn}<InviteByUsername chat={target} {everything} />{/if}
             <button class={['act', { first: linkPrimary }]} data-first={!missing.length ? '' : undefined} aria-busy={working} onclick={() => make('link')}>{copied === 'link' ? 'Copied' : 'Copy Link'}</button>
             {#if waiting && copied !== 'prompt'}<p>This link will work once you’re back online.</p>{/if}
           </div>

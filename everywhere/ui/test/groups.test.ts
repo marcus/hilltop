@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { about, absence, canDelete, isGone, withoutWords, whose } from '../src/lib/chats.ts'
+import { about, absence, audience, canDelete, isGone, withoutWords, whose } from '../src/lib/chats.ts'
 import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isNewChatOpen, isNewChatReady, isStranded, isWholeGroup, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
+import { cleanUsername, invitationLine, invitationTitle, isInvitationGone } from '../src/lib/invitations.ts'
 import type { Chat, ChatGroup, Member, Message, MyAgent } from '../src/lib/types.ts'
 
 const sam: Member = { seat: 's1', name: 'Sam', label: 'Sam', kind: 'person', mine: true, state: 'in', read_to: 5 }
@@ -148,4 +149,16 @@ test('phase 3: agent absence, own agents outside, @mentions that add, and deleti
   assert.equal(gone.text, '')
   assert.equal(isGone(gone), true)
   assert.equal(isGone({ ...gone, replies: { count: 1, last_at: 2000, from: [] } }), false)
+})
+
+test('phase 4: personal invitations, usernames, and link audience', () => {
+  assert.equal(cleanUsername('  @@sam '), 'sam')
+  assert.equal(invitationTitle({ id: 'i1', group_title: 'Comic Reader' }), 'Comic Reader')
+  assert.equal(invitationTitle({ id: 'i2', group_title: '' }), 'A chat')
+  assert.equal(invitationLine({ id: 'i1', from: 'Juniper', username: 'juniper' }), 'Juniper (@juniper) invited you')
+  assert.equal(invitationLine({ id: 'i2', username: 'juniper' }), '@juniper invited you')
+  assert.equal(invitationLine({ id: 'i3', from: 'Juniper' }), 'Juniper invited you')
+  assert.equal(isInvitationGone({ id: 'i1', state: 'gone' }), true)
+  assert.equal(isInvitationGone({ id: 'i1' }), false)
+  assert.equal(audience({ id: 'l1', history: 'now', state: 'open', for_username: 'juniper' }), 'For @juniper')
 })

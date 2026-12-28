@@ -1,6 +1,7 @@
 import { isGone, isMe, list, withoutWords } from './chats'
+import type { Account, Device, Email } from './devices'
 import { idOf } from './icons'
-import type { Attention, Author, Chat, ChatGroup, Member, Message, MyAgent, Open, OpenChat } from './types'
+import type { Attention, Author, Chat, ChatGroup, Member, Message, MyAgent, Open, OpenChat, PersonalInvitation } from './types'
 
 // Made-up chats and groups matching contract.md JSON, for trying Phase 2 screens before the Go side lands.
 // Activated only when the URL has ?sample=groups or ?sample=many.
@@ -33,13 +34,37 @@ interface State {
   links: Record<string, Open[]>
   attention: Record<string, Attention>
   mine: MyAgent[]
+  account: Account
+  devices: Device[]
+  email: Email
+  invitations: PersonalInvitation[]
   seq: number
 }
 
-export type SampleKind = 'groups' | 'many' | 'agents-many' | 'agents-absent' | 'agents-none' | 'deleted-thread'
+export type SampleKind = 'groups' | 'many' | 'agents-many' | 'agents-absent' | 'agents-none' | 'deleted-thread' | 'asked' | 'asked-first' | 'note' | 'invite-account'
 
 function makeSeed(kind: SampleKind): State {
   const many = kind === 'many'
+  const signedIn = kind === 'asked' || kind === 'asked-first' || kind === 'note' || kind === 'invite-account'
+  const account: Account = signedIn
+    ? {
+        signed_in: true, username: 'sam', device_id: 'd-1', device_name: 'Sam’s Laptop', device_kind: 'linux',
+        open_to_invitations: kind === 'asked' || kind === 'asked-first' || kind === 'invite-account',
+        ask_invitations: kind === 'note' ? true : undefined,
+      }
+    : { signed_in: false }
+  const devices: Device[] = signedIn ? [
+    { id: 'd-1', name: 'Sam’s Laptop', kind: 'linux', last_seen_at: Date.now(), current: true },
+    { id: 'd-2', name: 'Sam’s iPhone', kind: 'iphone', last_seen_at: Date.now() - 30 * 60_000 },
+    { id: 'd-3', name: 'Workshop desktop', kind: 'linux', last_seen_at: Date.now() - 2 * 86_400_000 },
+  ] : []
+  const email: Email = { email: 'sam@example.org', enabled: true }
+  const invitations: PersonalInvitation[] = kind === 'asked' ? [
+    { id: 'inv-1', group_title: 'Comic Reader', from: 'Juniper', username: 'juniper', at: Date.now() - 120_000 },
+    { id: 'inv-2', group_title: 'Tuesday game jam and the level editor everyone asks for', from: 'Kit', username: 'kit-from-the-workshop', at: Date.now() - 600_000 },
+  ] : kind === 'asked-first' ? [
+    { id: 'inv-1', group_title: 'Comic Reader', from: 'Juniper', username: 'juniper', at: Date.now() - 120_000 },
+  ] : []
   const sam = person('s-sam', 'Sam', 'bird-9', { mine: true, invited_by: 'Robin' })
   const wren = agent('s-sam', 'Wren', 'Sam', 'sky-19', { mine: true })
   const robin = person('s-robin', 'Robin', 'bird-50')
@@ -125,7 +150,10 @@ function makeSeed(kind: SampleKind): State {
     addChat(buildChat('robot', 'Robot arm model', undefined, [lee, mika, sam], {}, [
       [lee, 'Should the gripper have two fingers or three?', at(14, 20, 1)],
     ]))
-    return { groups, chats, elsewhere, messages, links, attention, mine, seq: 1 }
+    return { groups, chats, elsewhere, messages, links, attention, mine, account, devices, email, invitations, seq: 1 }
+  }
+  if (kind === 'asked-first') {
+    return { groups: [], chats: [], elsewhere: [], messages: {}, links: {}, attention: {}, mine: [], account, devices, email, invitations, seq: 1 }
   }
 
   const kartGroup: ChatGroup = { id: 'g-kart', title: 'Tiny Kart', state: 'active', members: kartPeople, general: 'kart', changed: 1 }
@@ -222,7 +250,7 @@ function makeSeed(kind: SampleKind): State {
     if (general) general.push({ id: 'kart-scout', chat: 'kart', pos: general.length + 1, at: at(9, 50), kind: 'joined', text: 'Scout (Sam’s agent) joined', in_chat: true })
   }
 
-  return { groups, chats, elsewhere, messages, links, attention, mine, seq: 1 }
+  return { groups, chats, elsewhere, messages, links, attention, mine, account, devices, email, invitations, seq: 1 }
 }
 
 let state: State | undefined
@@ -231,7 +259,7 @@ const clone = <T>(v: T): T => structuredClone(v)
 export function sampleKind(): SampleKind | undefined {
   if (typeof location === 'undefined') return undefined
   const p = new URLSearchParams(location.search).get('sample')
-  return p === 'groups' || p === 'many' || p === 'agents-many' || p === 'agents-absent' || p === 'agents-none' || p === 'deleted-thread' ? p : undefined
+  return p === 'groups' || p === 'many' || p === 'agents-many' || p === 'agents-absent' || p === 'agents-none' || p === 'deleted-thread' || p === 'asked' || p === 'asked-first' || p === 'note' || p === 'invite-account' ? p : undefined
 }
 
 function getState(): State {
@@ -269,6 +297,33 @@ export function runSample(args: string[], input = ''): unknown {
 
   switch (cmd) {
     case 'name': return { name: 'Sam', icon: 'bird-9' }
+    case 'account': {
+      if (pos[0] === 'invitations') {
+        s.account.open_to_invitations = pos[1] === 'on'
+        s.account.ask_invitations = undefined
+      }
+      return clone(s.account)
+    }
+    case 'devices': return { devices: clone(s.devices) }
+    case 'email': return clone(s.email)
+    case 'invitations': return clone(s.invitations)
+    case 'accept': {
+      const id = pos[0]!, i = s.invitations.findIndex(o => o.id === id)
+      if (i < 0) throw new SampleError('no_invitation', 'This invitation is no longer available.')
+      const inv = s.invitations.splice(i, 1)[0]!
+      const cid = nextID(s, 'c'), gid = 'g' + cid
+      const sam = person('s-sam', pos[1] || 'Sam', 'bird-9', { mine: true })
+      const inviter = person('s-inv', inv.from || 'Juniper', 'bird-3')
+      const title = inv.group_title?.trim() || 'A chat'
+      const g: ChatGroup = { id: gid, title, state: 'active', members: [inviter, sam], general: cid, chats: [cid], changed: 1 }
+      const c: Chat = { id: cid, title: 'General', state: 'active', members: [inviter, sam], unread: 0, pending: 0, head: 0, last_at: Date.now(), group: gid, group_title: title, listed: true, agents_paused: true, changed: 1 }
+      s.groups.push(g); s.chats.push(c); s.messages[cid] = []; s.attention[cid] = { mode: 'people' }
+      return clone(c)
+    }
+    case 'ignore': {
+      s.invitations = s.invitations.filter(o => o.id !== pos[0])
+      return { ignored: true }
+    }
     case 'agents': return clone(s.mine)
     case 'bring': {
       const c = findChat(s, pos[0]!), agentName = pos[1]!
@@ -517,7 +572,13 @@ export function runSample(args: string[], input = ''): unknown {
       return {}
     }
     case 'invite': {
-      const id = pos[0]!, linkID = nextID(s, 'l')
+      const id = pos[0]!, linkID = nextID(s, 'l'), username = flags.username?.[0]
+      if (username !== undefined) {
+        if (username.toLowerCase() === 'nobody') throw new SampleError('no_user', `Hilltop couldn’t invite @${username}. They may not have an account or may not be open to invitations.`)
+        const target = findChat(s, id)?.group ?? id
+        ;(s.links[target] ??= []).push({ id: linkID, history: flags.history?.[0] ?? 'now', state: 'open', mine: true, made_by: 'Sam', for_username: username, expires: Date.now() + 14 * 86_400_000 })
+        return { username, state: 'sent' }
+      }
       const target = findChat(s, id)?.group ?? id
       ;(s.links[target] ??= []).push({ id: linkID, history: flags.history?.[0] ?? 'now', state: 'open', mine: true, made_by: 'Sam', expires: Date.now() + 14 * 86_400_000 })
       return { id: linkID, url: `https://hilltop.example/join#${'a'.repeat(43)}` }

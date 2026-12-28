@@ -11,14 +11,17 @@
   import { chatsInGroup, groupLetters, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
   import { picture } from '../lib/icons'
   import { info } from '../lib/info.svelte'
+  import { invitationLine, invitationTitle } from '../lib/invitations'
   import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
-  import type { Chat, ChatGroup } from '../lib/types'
+  import type { Chat, ChatGroup, PersonalInvitation } from '../lib/types'
   import { you } from '../lib/you.svelte'
+  import AskRow from './AskRow.svelte'
   import Faces from './Faces.svelte'
   import FoundRow from './FoundRow.svelte'
   import Glyph from './Glyph.svelte'
   import GroupTileChats from './GroupTileChats.svelte'
+  import Popover from './Popover.svelte'
 
   /** Every chat and group. Beside a chat it can be only their icons. In a narrow window it is all there is, and shows everything. */
   let { alone = false }: { alone?: boolean } = $props()
@@ -87,9 +90,11 @@
   function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, items: info.choices(c, byKeyboard) } }
   function groupMenu(g: ChatGroup, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, items: info.groupChoices(g, byKeyboard) } }
 
-  // Collapsed group popover.
+  // Collapsed group and invitation popovers.
   let openTile = $state<{ group: ChatGroup; anchor: HTMLElement }>()
-  $effect(() => { if (!small) openTile = undefined })
+  let openInvite = $state<{ invitation: PersonalInvitation; anchor: HTMLElement }>()
+  $effect(() => { if (!small) { openTile = undefined; openInvite = undefined } })
+  $effect(() => { if (openInvite && !store.invitations.some(i => i.id === openInvite!.invitation.id)) openInvite = undefined })
 
   // A chat that was deleted from here leaves the keyboard on the one that takes its place.
   let on: { id: string; i: number } | undefined
@@ -128,6 +133,42 @@
     </div>
   {/if}
   <div class="rows" id="rows" bind:this={rows} onscroll={unname}>
+    {#if !finds}
+      {#each store.invitations as inv (inv.id)}
+        {const title = $derived(invitationTitle(inv))}{const line = $derived(invitationLine(inv))}
+        {#if small}
+          <button class="row tile" aria-haspopup="dialog" aria-expanded={openInvite?.invitation.id === inv.id}
+            aria-label="{title}, {line}"
+            onclick={e => { unname(); openTile = undefined; openInvite = openInvite?.invitation.id === inv.id ? undefined : { invitation: inv, anchor: e.currentTarget } }}
+            onpointerenter={e => name(`${title}: ${line}`, e.currentTarget, false)} onpointerleave={unname}>
+            <span class="letters">{groupLetters(title)}</span>
+            <i></i>
+          </button>
+        {:else}
+          <div class="ask-wrap">
+            <AskRow
+              tile={groupLetters(title)} {title} text={line}
+              problem={store.invitationProblem?.id === inv.id ? store.invitationProblem.why : undefined}
+              yes={store.accepting === inv.id ? 'Joining…' : 'Join'} no="Ignore" busy={!!store.accepting}
+              onyes={() => void store.acceptInvitation(inv.id, you.account.username)}
+              onno={() => void store.ignoreInvitation(inv.id)}
+            />
+          </div>
+        {/if}
+      {/each}
+      {#if you.asksAboutInvitations && !small}
+        <div class="ask-wrap">
+          <AskRow
+            tile="@" title="Open to Invitations?"
+            text="People who know @{you.account.username ?? ''} could invite you to a group."
+            problem={you.problem && !you.open ? you.problem : undefined}
+            yes="Turn On" no="No Thanks"
+            onyes={() => void you.setOpenToInvitations(true)}
+            onno={() => void you.setOpenToInvitations(false)}
+          />
+        </div>
+      {/if}
+    {/if}
     {#if finds && searchChats.length}<h2>Chats</h2>{/if}
     {#each lines as line, i (line.id)}
       {#if line.kind === 'group'}
@@ -217,8 +258,22 @@
     {:else}<p class="update"><span>Update ready</span><button class="act" onclick={() => void store.restartToUpdate()} aria-label="Restart to update Hilltop">Restart</button></p>{/if}
   {/if}
 </nav>
-{#if tip && small && !openTile}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" aria-hidden="true">{tip.title}</div>{/if}
+{#if tip && small && !openTile && !openInvite}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" aria-hidden="true">{tip.title}</div>{/if}
 {#if openTile && small}<GroupTileChats group={openTile.group} anchor={openTile.anchor} close={() => (openTile = undefined)} />{/if}
+{#if openInvite && small}
+  {const inv = $derived(openInvite.invitation)}{const title = $derived(invitationTitle(inv))}
+  <Popover anchor={openInvite.anchor} close={() => (openInvite = undefined)} label={title} width={264} side="right">
+    <div class="ask-pop">
+      <AskRow
+        tile={groupLetters(title)} {title} text={invitationLine(inv)}
+        problem={store.invitationProblem?.id === inv.id ? store.invitationProblem.why : undefined}
+        yes={store.accepting === inv.id ? 'Joining…' : 'Join'} no="Ignore" busy={!!store.accepting}
+        onyes={() => void store.acceptInvitation(inv.id, you.account.username)}
+        onno={() => { openInvite = undefined; void store.ignoreInvitation(inv.id) }}
+      />
+    </div>
+  </Popover>
+{/if}
 
 {#snippet time(chat: Chat)}<time>{brief(chat.last_at ?? 0, store.now)}</time>{/snippet}
 
@@ -234,6 +289,8 @@
   h2 { padding: 8px 12px 2px; font-size: var(--t-detail); font-weight: 500; color: var(--secondary); }
   .note { padding: 16px 12px; text-align: center; font-size: var(--t-second); color: var(--secondary); overflow-wrap: anywhere; }
   .rows { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
+  .ask-wrap { padding: 8px 12px; }
+  .ask-pop { padding: 16px; }
 
   /* Group heading: folds on press, shows chevron and options on hover (or always when narrow/folded). */
   .group-head { display: flex; align-items: center; min-height: 32px; margin-bottom: 2px; }

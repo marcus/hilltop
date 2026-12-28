@@ -7,12 +7,13 @@ import type { Destination } from './found'
 import { search } from './found.svelte'
 import { chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, myAgentsOutside, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
 import * as hilltop from './hilltop'
+import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { markup } from './markup.svelte'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import { info } from './info.svelte'
-import type { Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, OpenChat, Sound } from './types'
+import type { Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, OpenChat, PersonalInvitation, Sound } from './types'
 
 const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
@@ -65,6 +66,12 @@ class Store {
   browsingIn = $state<string>()
   /** A group awaiting confirmation before leaving. */
   leavingGroup = $state.raw<ChatGroup>()
+  /** Those asking you to join by username, latest first. */
+  invitations = $state.raw<PersonalInvitation[]>([])
+  /** The invitation you are currently joining, and any error on one. */
+  accepting = $state<string>()
+  invitationProblem = $state.raw<{ id: string; why: string }>()
+  #ignoring = new Set<string>()
   /** Your own agents, wherever they are. */
   agents = $state.raw<MyAgent[]>([])
   /** The message of yours you are asked about before it is deleted. */
@@ -423,6 +430,9 @@ class Store {
           this.#updateGroup(e.group)
           if (e.group.state !== 'gone' && e.group.chats?.some(id => !this.chats.some(c => c.id === id))) void this.refreshGroups()
         }
+        break
+      case 'invitation':
+        if (e.invitation) this.arrivedInvitation(e.invitation)
         break
       case 'changed':
         if (!e.view) break
@@ -842,6 +852,80 @@ class Store {
   async refreshAgents() {
     try { this.agents = await hilltop.run<MyAgent[]>(['agents']) } catch { /* Older command without Phase 3 agents. */ }
   }
+  // MARK: Invitations by username
+
+  async refreshInvitations() {
+    try {
+      const now = await hilltop.run<PersonalInvitation[]>(['invitations'])
+      for (const old of this.invitations) if (!now.some(o => o.id === old.id)) this.#withdraw('invite/' + old.id)
+      this.invitations = now.filter(i => !this.#ignoring.has(i.id))
+    } catch { /* Older command without Phase 4 invitations. */ }
+  }
+  forgetInvitations() {
+    for (const old of this.invitations) this.#withdraw('invite/' + old.id)
+    this.invitations = []; this.invitationProblem = undefined
+  }
+  arrivedInvitation(inv: PersonalInvitation) {
+    if (isInvitationGone(inv)) {
+      if (this.invitationProblem?.id !== inv.id) this.#dropInvitation(inv.id)
+      return
+    }
+    if (this.invitations.some(o => o.id === inv.id) || this.#ignoring.has(inv.id)) return
+    this.invitations = [inv, ...this.invitations]
+    if (!this.watching || this.joining) {
+      const key = 'invite/' + inv.id
+      this.#notice(async () => {
+        const sound = this.#posted.has(key) || this.sound === 'none' ? '' : this.sound
+        this.#posted.add(key)
+        await hilltop.notify(key, '', invitationTitle(inv), invitationLine(inv), sound)
+      })
+    }
+  }
+  #dropInvitation(id: string) {
+    this.invitations = this.invitations.filter(o => o.id !== id)
+    this.#withdraw('invite/' + id)
+    if (this.invitationProblem?.id === id) this.invitationProblem = undefined
+  }
+  async acceptInvitation(id: string, fallbackName?: string) {
+    if (this.accepting) return
+    this.accepting = id; this.invitationProblem = undefined
+    try {
+      const name = this.#profile.name || fallbackName || ''
+      const args = ['accept', id, ...(name ? ['--name', name] : []), '--icon', this.usualIcon()]
+      const chat = await hilltop.run<Chat>(args)
+      await this.refreshGroups()
+      this.#dropInvitation(id)
+      await this.enter(chat)
+    } catch (e) {
+      this.invitationProblem = { id, why: hilltop.problemOf(e).message }
+    } finally {
+      this.accepting = undefined
+    }
+  }
+  async ignoreInvitation(id: string) {
+    const place = this.invitations.findIndex(o => o.id === id)
+    const was = place >= 0 ? this.invitations[place] : undefined
+    this.#ignoring.add(id); this.#dropInvitation(id)
+    try {
+      await hilltop.run(['ignore', id])
+    } catch (e) {
+      if (hilltop.problemOf(e).code === 'no_invitation') return
+      this.#ignoring.delete(id)
+      if (was && !this.invitations.some(o => o.id === was.id)) {
+        const next = [...this.invitations]; next.splice(Math.min(place, next.length), 0, was); this.invitations = next
+      }
+      this.invitationProblem = { id, why: hilltop.problemOf(e).message }
+    }
+  }
+  /** Asks someone by username. Gives back what went wrong, or undefined once sent. */
+  async inviteByUsername(username: string, chatId: string, everything: boolean): Promise<string | undefined> {
+    try {
+      await hilltop.run(['invite', chatId, '--username', username, '--history', everything ? 'all' : 'now'])
+      const g = this.groupOf(this.chat(chatId))
+      void info.refreshLinks(g?.id ?? chatId)
+      return undefined
+    } catch (e) { return hilltop.problemOf(e).message }
+  }
   agentsOutside(c: Chat): MyAgent[] { return myAgentsOutside(this.agents, c) }
   async bringAgent(agent: MyAgent, chatId: string): Promise<boolean> {
     this.wrong('')
@@ -1218,6 +1302,7 @@ class Store {
     this.groups = []; this.chats = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.newChats = {}; this.lastGroup = undefined; this.names = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.folded, this.openChats, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
     this.joining = undefined; this.arriving = undefined; this.starting = false; this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.menu = undefined; this.listing = false; this.covering = false
+    this.forgetInvitations(); this.#ignoring.clear(); this.accepting = undefined
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
     this.phase = 'ready'

@@ -116,7 +116,7 @@ export function removal(c: Chat, m: Member): string | undefined {
   if (m.mine && m.agent) return `Remove ${m.name}`
   return m.can_remove ? `Remove ${list(c.members.filter(o => o.seat === m.seat).map(o => o.name))}` : undefined
 }
-export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_agent ? 'For an agent' : 'For a friend'
+export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_username ? `For @${l.for_username}` : l.for_agent ? 'For an agent' : 'For a friend'
 export function terms(l: Open, now: number): string {
   const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`
   return l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from
