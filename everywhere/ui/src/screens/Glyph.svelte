@@ -1,4 +1,5 @@
-<script lang="ts">
+<script module lang="ts">
+  export type Symbol = keyof typeof paths
   // One pen for every symbol: 24 square, 2 wide, round ends.
   const paths = {
     search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20 20',
@@ -75,11 +76,17 @@
     hash: 'M9.500 4 7.500 20M16.500 4 14.500 20M4.500 9.500h16M3.500 15.500h16',
     lock: 'M6.500 11h11A1.500 1.500 0 0 1 19 12.500v7A1.500 1.500 0 0 1 17.500 21h-11A1.500 1.500 0 0 1 5 19.500v-7A1.500 1.500 0 0 1 6.500 11ZM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11',
     chatPlus: 'M20.500 11.500a8.500 8.500 0 0 1-12.500 7.500L3.500 20.500l1.500-4.500A8.500 8.500 0 1 1 20.500 11.500ZM12 8v7M8.500 11.500h7',
+    // What there is to do with a message, where the symbols stand beside the words.
+    trash: 'M4.500 6.500h15M9.500 6.500V5A1.500 1.500 0 0 1 11 3.500h2A1.500 1.500 0 0 1 14.500 5v1.500M6.500 6.500l.8 12.600a1.500 1.500 0 0 0 1.500 1.400h6.400a1.500 1.500 0 0 0 1.500-1.400l.8-12.600M10 10.500v6M14 10.500v6',
+    dot: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
     everyone: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M16.500 5.500a3 3 0 0 1 0 5.500M18 14.200a4.500 4.500 0 0 1 3.500 4.400v1.400',
   }
-  let { name, size = 18 }: { name: keyof typeof paths; size?: number } = $props()
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ full: name === 'hide' }} /></svg>
+<script lang="ts">
+  let { name, size = 18 }: { name: Symbol; size?: number } = $props()
+</script>
+
+<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ full: name === 'hide' || name === 'dot' }} /></svg>
 
 <style>svg { flex: none; display: block; } .full { fill: currentColor; }</style>

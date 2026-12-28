@@ -1,7 +1,9 @@
 <script lang="ts">
   import { flushSync, tick, untrack, type Snippet } from 'svelte'
   import { parts as inPlace, sharePlace } from '../lib/chats'
+  import { closes } from '../lib/back'
   import { files } from '../lib/files.svelte'
+  import { Pair } from '../lib/finger'
   import { evenly, tip } from '../lib/guess'
   import { fontOf, readyToWrite } from '../lib/ink'
   import { closeWindow } from '../lib/hilltop'
@@ -9,6 +11,8 @@
   import { along, boundsOf, calm, edgeOf, far, gripsAround, gripSize, gripsOf, halo, inkOf, lettering, lineOf, partsOf, pathOf, sameRect, toward, wayOf, wordRoom, wordStep, type Mark, type Part, type Point, type Rect } from '../lib/marks'
   import { markup, tileOf, type Opened } from '../lib/markup.svelte'
   import { grown, still } from '../lib/motion'
+  import { phone } from '../lib/phone'
+  import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import MarkUpBar from './MarkUpBar.svelte'
   import Wait from './Wait.svelte'
@@ -17,7 +21,8 @@
   let { opened }: { opened: Opened } = $props()
   const o = untrack(() => opened), marker = $derived(o.marker)
   let panel = $state<HTMLElement>(), stage = $state<HTMLElement>(), paper = $state<HTMLElement>(), clip = $state<HTMLElement>(), sheet = $state<HTMLElement>(), over = $state<HTMLElement>(), image = $state<HTMLImageElement>(), copy = $state<HTMLCanvasElement>()
-  let width = $state(innerWidth), height = $state(innerHeight), zoom = $state(1), inks = $state(false)
+  const width = $derived(room.width), height = $derived(room.height)
+  let zoom = $state(1), inks = $state(false)
   /** Grown from its place, and no longer moving, so there can be drawing. */
   let open = $state(false), settled = $state(false), leaving = $state(false)
   /** The marks change many times a second. What shows is read again once for each picture on screen. */
@@ -35,7 +40,7 @@
 
   // MARK: Where it is
 
-  const narrow = $derived(width < 480), side = $derived(narrow ? 8 : 24), top = $derived(narrow ? 16 : 52), bottom = $derived(narrow ? 122 : 80)
+  const narrow = $derived(width < 480), side = $derived(narrow ? 8 : 24), top = $derived((narrow ? 16 : 52) + room.top), bottom = $derived((narrow ? phone ? 140 : 122 : 80) + room.bottom)
   let shown = $state.raw<Rect>({ x: 0, y: 0, ...o.shape })
   $effect.pre(() => { const s = now?.shown ?? { x: 0, y: 0, ...o.shape }; if (!sameRect(s, untrack(() => shown))) { zoom = 1; shown = s } })
   /** Where it rests. A small one grows a little, so there is something to draw on. */
@@ -144,24 +149,30 @@
   function flush() { cancelAnimationFrame(frame); frame = 0; if (waiting.length) { const all = waiting; waiting = []; marker?.drag(all) } }
   function press(e: PointerEvent) {
     if (!marker || !settled || leaving || e.button) return
-    // A second finger.
+    // Two fingers move the picture and make it larger. What the first one had begun isn't a mark.
+    pair.down(e)
+    if (pair.two) { flush(); marker.interrupt(); held = undefined; return }
     if (held !== undefined) { flush(); marker.interrupt(); return }
     e.preventDefault()
     box = paper!.getBoundingClientRect(); held = e.pointerId
     stage!.setPointerCapture(e.pointerId)
-    marker.press(spot(e), 9 / at.k)
+    marker.press(spot(e), (e.pointerType === 'touch' ? 20 : 9) / at.k)
     beat++
     if (!marker.typing) panel!.focus({ preventScroll: true })
   }
+  const pair = new Pair()
+  if (phone) $effect(() => closes(() => { if (marker?.typing) marker.finishTyping(); else void close() }))
   function drag(e: PointerEvent) {
+    const two = pair.move(e)
+    if (two) { closer(zoom * two.by, two); stage!.scrollLeft -= two.x; stage!.scrollTop -= two.y; return }
     if (e.pointerId !== held) return
     // Every step of a fast stroke, drawn once for each picture on screen.
     const all = e.getCoalescedEvents?.() ?? []
     waiting.push(...(all.length ? all : [e]).map(spot))
     frame ||= requestAnimationFrame(flush)
   }
-  function lift(e: PointerEvent) { if (e.pointerId === held) { flush(); held = undefined; marker?.lift() } }
-  function lose(e: PointerEvent) { if (e.pointerId === held) { flush(); held = undefined; marker?.interrupt() } }
+  function lift(e: PointerEvent) { pair.up(e); if (e.pointerId === held) { flush(); held = undefined; marker?.lift() } }
+  function lose(e: PointerEvent) { pair.up(e); if (e.pointerId === held) { flush(); held = undefined; marker?.interrupt() } }
 
   function key(e: KeyboardEvent) {
     const k = e.key, m = marker, plain = !e.ctrlKey && !e.altKey && !e.metaKey, step = e.shiftKey ? 10 : 1
@@ -249,7 +260,7 @@
   {:else}<path d={p.d} fill={p.filled ? p.color : 'none'} stroke={p.line ? p.color : 'none'} stroke-width={p.line} />{/if}
 {/snippet}
 
-<svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydowncapture={key} />
+<svelte:window onkeydowncapture={key} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
 <div class={['up', { open }]} role="dialog" aria-modal="true" aria-label="Mark Up" tabindex="-1" bind:this={panel} oncontextmenu={e => e.preventDefault()}>
   <div class="back"></div>
@@ -329,4 +340,5 @@
   .open .foot { opacity: 1; transform: none; transition: opacity 0.24s 0.12s ease-out, transform 0.24s 0.12s ease-out; } .foot > .act { pointer-events: auto; }
   .middle { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
   .note { max-width: 520px; padding: 10px 16px; border-radius: calc(20px * var(--round)); background: var(--field); text-align: center; }
+  :global(.phone) .foot { bottom: calc(12px + var(--foot)); grid-template-columns: minmax(0, 1fr); } :global(.phone) .up { user-select: none; -webkit-user-select: none; }
 </style>

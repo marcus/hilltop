@@ -52,4 +52,5 @@
   b { font-weight: 500; color: var(--ink); }
   .detail { font-size: var(--t-second); color: var(--secondary); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .done { flex: none; color: var(--accent); display: grid; place-items: center; }
+  :global(.phone) .agent { min-height: 56px; gap: 14px; } :global(.phone) img { width: 40px; height: 40px; } :global(.phone) .scroll { max-height: none; }
 </style>

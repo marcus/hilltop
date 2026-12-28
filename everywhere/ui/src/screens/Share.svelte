@@ -69,4 +69,5 @@
   .to b { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
   .to small { flex: 0 1 auto; min-width: 0; font-size: var(--t-second); color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ends { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  :global(.phone) .find { min-height: 48px; padding: 0 16px; } :global(.phone) input { height: 48px; } :global(.phone) .to { min-height: 56px; gap: 14px; } :global(.phone) .list { max-height: 45vh; } :global(.phone) .ends { justify-content: space-between; }
 </style>

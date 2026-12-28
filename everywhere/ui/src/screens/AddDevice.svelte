@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { room } from '../lib/room.svelte'
   import { codeOf, nameOf, symbolOf } from '../lib/devices'
   import { copy } from '../lib/hilltop'
   import { you } from '../lib/you.svelte'
@@ -27,7 +28,7 @@
 <Panel title="Add a Device" onclose={close} center={you.signedIn}>
   {#if !you.signedIn}
     <form onsubmit={create}>
-      <p class="plain">Choose a username and password. You only do this once, and they bring your chats back if you lose this computer.</p>
+      <p class="plain">Choose a username and password. You only do this once, and they bring your chats back if you lose this {room.here}.</p>
       <div class="fields">
         <div class="named">
           <Field bind:value={username} name="username" above="Username" label="robin" autocomplete="username" first changed={() => { taken = false; you.problem = '' }} />

@@ -141,4 +141,5 @@
   hr { width: 100%; height: 1px; border: 0; background: var(--divider); }
   .choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 0 4px; } .choice span { color: var(--secondary); }
   .choice button { display: flex; align-items: center; gap: 5px; min-height: 24px; font-weight: 500; white-space: nowrap; }
+  :global(.phone) .ways { padding: 8px var(--side) 16px; } :global(.phone) .choice button { min-height: 48px; } :global(.phone) .add-group { margin-top: 0; }
 </style>

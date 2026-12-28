@@ -6,8 +6,10 @@
   import { canWrite, isOpenChat } from '../lib/groups'
   import { info } from '../lib/info.svelte'
   import { isEmpty, people } from '../lib/people.svelte'
+  import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
+  import { slides } from '../lib/sheet'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
   import Add from './Add.svelte'
@@ -25,16 +27,18 @@
   let composer = $state<Composer>(), replying = $state<Composer>(), close = $state<HTMLElement>()
   const thread = $derived(store.thread), beside = $derived(!!thread && !narrow), talkOf = $derived(thread ? transcripts[placeOf(chat.id, thread)] : undefined)
   const informed = $derived(info.showing), covered = $derived((!!thread || informed) && narrow)
+  // On a phone the thread slides over the chat, which stays there to come back to.
+  const under = $derived(phone && !!thread), hidden = $derived(covered && !phone)
   let about = $state<Info>()
   $effect(() => store.cover(covered))
   // A thread takes its place, also when it comes with the chat you go to.
   $effect(() => { if (thread) info.close() })
   // So does a message someone goes to, where Chat Info covers the chat. The message box is there to write in a moment later.
-  $effect(() => { if (store.heading && informed && narrow) { info.close(); void tick().then(write) } })
+  $effect(() => { if (store.heading && informed && narrow) { info.close(); if (!phone) void tick().then(write) } })
   // The ways to add someone open under the header.
   $effect(() => { if (people.adding && narrow) info.close() })
   /** Closes Chat Info. The keyboard goes back to the message box if it was in there. */
-  function dismiss() { const inside = document.activeElement?.closest('aside'); info.close(); if (inside) void tick().then(write) }
+  function dismiss() { const inside = document.activeElement?.closest('aside'); info.close(); if (inside && !phone) void tick().then(write) }
   const alone = $derived(isEmpty(chat))
   let invite = $state<HTMLElement>()
 
@@ -47,7 +51,9 @@
     return () => clearTimeout(next)
   })
   // Only the one on screen follows a window that is changing its size.
-  const onlyThis = () => { if (store.built.length > 1) store.built = [id] }
+  let wide = innerWidth
+  // The keyboard of a phone makes it lower, and nothing in it has another width then.
+  const onlyThis = () => { if (phone && innerWidth === wide) return; wide = innerWidth; if (store.built.length > 1) store.built = [id] }
   onDestroy(() => { store.built = []; info.close() })
 
   // The keyboard reads the thread when it's in there, or when there is one and it's nowhere else.
@@ -91,29 +97,30 @@
     if (a && r) showChoices({ ...a, on: on! }, r.left, Math.max(r.top, 0) + 24)
     return !!a
   }
+  const over = (el: Element) => phone ? slides(el) : { duration: 0 }
 </script>
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined} data-file-drop-target>
+<section class={{ beside, informed: informed && !narrow, covered: hidden }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined} data-file-drop-target>
   {#if files.over === chat.id}<div class="drop"></div>{/if}
-  <header>
+  <header inert={under}>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) && !chat.direct ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="title-text"><span class="line">{chat.title}</span>{#if group}<span class="gtitle line">{group.title}</span>{/if}</span>{#if isActive(chat) && chat.automatic_title && !chat.direct}<Glyph name="pencil" size={14} />{/if}</button></h1>
-    <HeaderFaces {chat} />
+    {#if !phone}<HeaderFaces {chat} />{/if}
     {#if isActive(chat)}<button class="round" bind:this={invite} onmousedown={stays} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>
     {:else if isOpenChat(chat)}<button class="act first join-open" onclick={() => void store.joinOpen()}>Join</button>{/if}
     <button class={['round', { on: informed }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>
-  <div class="talk">
-    {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !covered} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
+  <div class="talk" inert={under}>
+    {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !hidden} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
     {#key id}<JustYou {chat} />{/key}
   </div>
   {#if invite && people.adding?.chat === id && (!alone || people.adding.kind === 'both')}{#key people.adding}<Add {chat} adding={people.adding} anchor={invite} />{/key}{/if}
-  {#if canWrite(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
+  {#if canWrite(chat)}<div class="holds" inert={under}><Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} /></div>
   {:else}{#key id}<Ended {chat} />{/key}{/if}
-  {#if built.some(c => store.threads[c.id])}
-    <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined} data-file-drop-target>
+  {#if phone ? thread : built.some(c => store.threads[c.id])}
+    <aside transition:over class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined} data-file-drop-target>
       {#if thread && files.over === placeOf(chat.id, thread)}<div class="drop"></div>{/if}
       {#if beside}<ThreadEdge moving={onlyThis} />{/if}
       <div class="panel">
@@ -123,7 +130,7 @@
           {#if !narrow}<button class="round" bind:this={close} onclick={() => store.closeThread()} aria-label="Close Thread" title="Close Thread"><Glyph name="close" size={16} /></button>{/if}
         </header>
         <div class="talk">
-          {#each built.filter(c => store.threads[c.id]) as c (placeOf(c.id, store.threads[c.id]))}<Transcript bind:this={transcripts[placeOf(c.id, store.threads[c.id])]} chat={c} thread={store.threads[c.id]} shown={c.id === id} {write} />{/each}
+          {#each built.filter(c => store.threads[c.id] && (!phone || c.id === id)) as c (placeOf(c.id, store.threads[c.id]))}<Transcript bind:this={transcripts[placeOf(c.id, store.threads[c.id])]} chat={c} thread={store.threads[c.id]} shown={c.id === id} {write} />{/each}
         </div>
         {#if thread && isActive(chat)}{#key thread}<Composer bind:this={replying} {chat} {thread} up={() => talkOf?.step(0)} turn={by => talkOf?.turn(by)} out={() => store.closeThread()} />{/key}{/if}
       </div>
@@ -133,16 +140,17 @@
 </section>
 
 <style>
+  .holds { display: contents; }
   section { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--page); position: relative; }
   /* From 288 to 640, with at least 320 for the chat. Half each where there's little room. */
   section { --thread: clamp(min(288px, 50%), var(--want, min(420px, 50%)), min(640px, 100% - min(320px, 50%))); }
   .beside > header { right: calc(var(--thread) + 14px); }
   .informed { --thread: 300px; }
-  .beside > :global(footer), .informed > :global(footer) { margin-right: var(--thread); }
+  .beside > :global(footer), .beside > .holds > :global(footer), .informed > :global(footer), .informed > .holds > :global(footer) { margin-right: var(--thread); }
   /* It has the color of the list on the other side, so code in it takes the color of the chat. */
   aside { --icon: 28px; --gutter: 10px; --side: 16px; position: absolute; z-index: 6; inset: 0 0 0 auto; width: var(--thread); }
   aside:not(.narrow) { --code: var(--page); } aside:not(.narrow) .panel { --page: var(--sidebar); }
-  .off, .covered > header, .covered > :global(footer) { visibility: hidden; }
+  .off, .covered > header, .covered > :global(footer), .covered > .holds > :global(footer) { visibility: hidden; }
   .panel { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--page); }
   aside.narrow { width: 100%; }
   header { position: absolute; z-index: 5; inset: 0 14px auto 0; height: var(--header); display: flex; align-items: center; gap: 12px; padding: 0 calc(var(--side) - 14px) 0 var(--side); pointer-events: none; }
@@ -161,5 +169,13 @@
   .drop { position: absolute; z-index: 8; inset: 4px; pointer-events: none; border: 2px solid var(--accent); border-radius: var(--panel); background: color-mix(in srgb, var(--accent), transparent 90%); animation: over var(--quick) ease-out; }
   .beside > .drop { right: calc(var(--thread) + 4px); } aside > .drop { border-radius: calc(16px * var(--round)); }
   @keyframes over { from { opacity: 0; } }
+  :global(.phone) {
+    .back { display: none; } header { inset-inline-end: 0; gap: 0; padding: var(--safe-top) 4px 0; } header::before { content: ''; width: calc(var(--side) - 4px); }
+    .title { height: 48px; margin: 0; padding: 0 8px 0 0; } .title-text { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; } .title-text > :global(*) { max-width: 100%; }
+    .round { background: none; } .back i { top: 12px; right: 8px; width: 10px; height: 10px; } .join-open { height: 48px; min-height: 48px; margin: 0 4px; }
+    aside { --icon: 32px; } aside header h1 { padding-left: 4px; }
+    .panel > .talk { flex: 1; }
+  }
+  :global(.phone.one) .back { display: grid; } :global(.phone.one) header::before, :global(.phone) aside header::before { display: none; }
   @media (max-width: 640px) { .back { display: grid; } }
 </style>

@@ -89,4 +89,5 @@
   .segmented { display: inline-flex; padding: 2px; border-radius: var(--item); background: var(--control); }
   .segmented button { min-height: 26px; padding: 0 12px; border-radius: calc(6px * var(--round)); font-weight: 500; color: var(--secondary); }
   .segmented button.on { background: var(--page); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+  :global(.phone) .form-line { min-height: 56px; padding: 4px 0; } :global(.phone) :is(input, .where) { height: 48px; } :global(.phone) footer { flex-wrap: wrap; } :global(.phone) .segmented { padding: 3px; border-radius: var(--pill); } :global(.phone) .segmented button { min-height: 44px; padding: 0 18px; border-radius: var(--pill); }
 </style>

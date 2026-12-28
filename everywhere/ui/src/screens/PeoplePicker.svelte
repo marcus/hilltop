@@ -96,4 +96,6 @@
   .who b { font-weight: 400; color: var(--ink); }
   .off .who { opacity: 0.45; }
   .about { font-size: var(--t-second); color: var(--secondary); }
+  :global(.phone) .line-row { min-height: 56px; padding: 4px 0; } :global(.phone) .label { min-height: 48px; } :global(.phone) input { height: 48px; } :global(.phone) .pill { height: 40px; padding: 0 14px 0 6px; } :global(.phone) .pill img { width: 28px; height: 28px; }
+  :global(.phone) .option { min-height: 56px; gap: 12px; } :global(.phone) .who img { width: 40px; height: 40px; } :global(.phone) .list { max-height: calc(var(--max) * 1.5); }
 </style>

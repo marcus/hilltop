@@ -38,5 +38,6 @@
   .end { position: absolute; right: 8px; top: calc(50% - 14px); width: 28px; height: 28px; pointer-events: none; }
   .save { width: 28px; height: 28px; display: grid; place-items: center; color: var(--secondary); opacity: 0; pointer-events: auto; border-radius: var(--pill); }
   .save:hover { background: var(--control); color: var(--ink); }
+  :global(.phone) .open { min-height: 60px; padding-right: 56px; } :global(.phone) .end { right: 4px; top: calc(50% - 24px); width: 48px; height: 48px; display: grid; place-items: center; } :global(.phone) .save { width: 48px; height: 48px; opacity: 1; }
   .row:hover .save, .save:focus-visible, .done .save { opacity: 1; }
 </style>

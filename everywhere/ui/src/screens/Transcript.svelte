@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { answerTo } from '../lib/choices'
   import { copied } from '../lib/clipboard'
   import { flushSync, tick, untrack } from 'svelte'
   import { countOf, dayName, isActive, isMe, isTalk, list, looksAgain, others, overlooked, placeOf, sameDay, threadOf } from '../lib/chats'
+  import { pulls } from '../lib/finger'
   import { folding } from '../lib/found'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { Rows, still as less } from '../lib/motion'
+  import { phone } from '../lib/phone'
   import { soughtIn } from '../lib/sought'
   import { store, type Landing } from '../lib/store.svelte'
   import type { Chat, Message as Said } from '../lib/types'
@@ -66,8 +69,9 @@
   const sizeNow = () => box!.offsetWidth + ' ' + box!.offsetHeight
   // WebKit paints several screens' worth of anything that can scroll, which takes twice as long.
   // So a chat only starts to scroll a moment after it's on screen, or when someone turns the wheel.
-  let still = $state(true)
+  let still = $state(!phone)
   $effect(() => {
+    if (phone) return
     if (!shown) { still = true; return }
     const t = setTimeout(() => (still = false), 250)
     return () => clearTimeout(t)
@@ -93,7 +97,9 @@
       return
     }
     const row = box.querySelector<HTMLElement>(`[data-id="${left.id}"]`)
-    if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - left.down
+    const by = row && row.getBoundingClientRect().top - box.getBoundingClientRect().top - left.down
+    // Moving it by nothing would still stop a finger's throw.
+    if (by && Math.abs(by) > 0.5) box.scrollTop += by
   }
   function moved() {
     if (!box || !shown) return
@@ -187,6 +193,12 @@
     store.landed = { ...to, at: performance.now(), part: tall && part ? { top: part.top - top, height: part.height } : undefined }
   }
 
+  // A message pulled to the left is answered in its thread.
+  const pull = (row: HTMLElement, way: -1 | 1) => {
+    const m = way < 0 && editing !== row.dataset.id && talk.find(m => m.id === row.dataset.id), go = m && answerTo(chat, m, thread)
+    return go ? { icon: 'reply' as const, go } : undefined
+  }
+
   async function toEnd() {
     if (!box) return
     if (hasLater) { await store.toNewest(place); await tick() }
@@ -266,7 +278,7 @@
 </script>
 
 <div class={['holder', { shown, under, beside, over: !atEnd }]}>
-  <div class={['box', { still }]} bind:this={box} onscroll={moved} onwheel={turned} role="log" aria-label={thread ? 'Replies' : 'Messages'}>
+  <div class={['box', { still }]} bind:this={box} onscroll={moved} onwheel={turned} {@attach phone && !thread && pulls('article', pull)} role="log" aria-label={thread ? 'Replies' : 'Messages'}>
     <div class={['inside', { thread }]} bind:this={inside} oncopy={copied}>
       {#snippet more()}{#if !skipped && store.hasEarlier.get(place)}<button class="earlier" onclick={earlier}>{thread ? 'Show Earlier Replies' : 'Show Earlier Messages'}</button>{/if}{/snippet}
       {#if !thread}{@render more()}{/if}
@@ -297,7 +309,7 @@
     </div>
   </div>
   <div class="lifts" bind:this={over}></div>
-  {#if !atEnd}<button class={['latest', { new: unread }]} onclick={() => { toEnd(); write() }} aria-label={unread ? 'New Messages' : 'Latest'} title={unread ? 'New Messages' : 'Latest'}><Glyph name="down" size={17} /></button>{/if}
+  {#if !atEnd}<button class={['latest', { new: unread }]} onclick={() => { toEnd(); if (!phone) write() }} aria-label={unread ? 'New Messages' : 'Latest'} title={unread ? 'New Messages' : 'Latest'}><Glyph name="down" size={17} /></button>{/if}
 </div>
 
 <style>
@@ -336,4 +348,12 @@
   .latest { position: absolute; z-index: 3; bottom: 10px; left: calc(50% - 18px); width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--pill); background: var(--control); box-shadow: 0 0 0 1px var(--divider), 0 2px 8px rgb(0 0 0 / 0.16); animation: rise var(--quick) ease-out; }
   .latest.new { background: var(--button); color: var(--on-button); }
   @keyframes rise { from { opacity: 0; transform: translateY(7px); } }
+  /* On a phone nothing appears beside a message, so its words go to the edge. Up and down scrolls, and anything to the side is for the message. */
+  :global(.phone) {
+    .box { touch-action: pan-y; overscroll-behavior: contain; } .inside > :global(article) { padding-right: 0; }
+    .holder::before { right: 0; } .holder::after { right: 0; }
+    .latest { left: auto; right: 12px; bottom: 12px; width: 48px; height: 48px; }
+    .earlier { min-height: 48px; } .divider { margin-top: 20px; }
+  }
+  :global(.phone.large) :is(.event, .seen, .news) { padding-left: 0; }
 </style>

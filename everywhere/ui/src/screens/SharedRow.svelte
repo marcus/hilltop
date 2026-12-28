@@ -15,4 +15,5 @@
   button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 12px; padding: 4px 8px; } button:hover { background: var(--hover); }
   .icon { margin-left: 2px; display: grid; place-items: center; } b { flex: 1; font-weight: 500; }
   .end { display: grid; place-items: center; color: var(--secondary); }
+  :global(.phone) button { min-height: 52px; gap: 16px; }
 </style>

@@ -116,6 +116,14 @@ export class Written {
     this.change(head, old.length - foot, now.slice(head, now.length - foot), from, to)
   }
 
+  /** What would be written if an input method stopped here. Nothing is taken in yet. */
+  soon(now: string, from: number, to: number): Written {
+    const it = new Written()
+    it.lines = this.lines; it.from = this.from; it.to = this.to; it.chosen = this.chosen; it.#known = new Map(this.#known)
+    it.took(now, from, to)
+    return it
+  }
+
   /** The letters between two positions went, and others came in their place. */
   change(gone: number, until: number, came: string, from = gone + came.length, to = from) {
     const here = gone === this.from && until === this.to, a = this.place(gone), next = this.next, isInCode = this.lines[a.line]!.block.kind === 'code'

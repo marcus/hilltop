@@ -1,4 +1,5 @@
 import { pasted } from './hilltop'
+import { phone } from './phone'
 import { store } from './store.svelte'
 
 /** A field for words. The message box has a menu of its own. */
@@ -10,6 +11,8 @@ const isField = (el: EventTarget | null): el is HTMLInputElement | HTMLTextAreaE
  */
 export function onlyOurMenu(e: MouseEvent) {
   if (e.defaultPrevented) return
+  // A phone has a menu of its own for words, with the handles to select them.
+  if (phone && (isField(e.target) || (e.target as HTMLElement).closest('[contenteditable], .picks'))) return
   e.preventDefault()
   const el = e.target
   if (!isField(el) || el.disabled || el.readOnly) return

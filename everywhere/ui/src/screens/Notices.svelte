@@ -17,4 +17,5 @@
 
 <style>
   .pop { display: flex; align-items: center; gap: 8px; padding-right: 10px; } p { margin-top: 12px; }
+  :global(.phone) p { margin-top: 4px; }
 </style>

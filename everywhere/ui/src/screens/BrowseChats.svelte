@@ -63,4 +63,5 @@
   .who, .joined { font-size: var(--t-second); color: var(--secondary); }
   .joined { flex: none; margin-left: 8px; }
   .state { min-height: 160px; display: grid; place-items: center; align-content: center; gap: 16px; padding: 24px; text-align: center; }
+  :global(.phone) .rows { max-height: none; margin: 0 -8px; } :global(.phone) .chat-row { min-height: 60px; gap: 12px; }
 </style>

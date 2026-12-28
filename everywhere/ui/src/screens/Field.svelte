@@ -31,4 +31,5 @@
   input { flex: 1; min-width: 0; height: 32px; user-select: text; -webkit-user-select: text; }
   .field button { width: 24px; height: 24px; flex: none; display: grid; place-items: center; color: var(--secondary); } .field button:hover { color: var(--ink); }
   .make { align-self: flex-start; font-size: var(--t-second); } .large .make { align-self: center; }
+  :global(.phone) :is(.field, .large .field) { min-height: 48px; padding: 0 4px 0 18px; } :global(.phone) input { height: 48px; } :global(.phone) .field button { width: 48px; height: 48px; }
 </style>

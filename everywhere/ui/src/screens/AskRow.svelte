@@ -35,4 +35,5 @@
   .no { min-height: 28px; padding: 0 8px; border-radius: var(--pill); font-size: var(--t-control); font-weight: 500; color: var(--secondary); white-space: nowrap; }
   .no:not(:disabled):hover { color: var(--ink); background: var(--hover); }
   button:disabled { opacity: 0.55; }
+  :global(.phone) :is(.yes, .no) { min-height: 48px; padding: 0 20px; } :global(.phone) .actions { gap: 8px; } :global(.phone) .tile { width: 52px; height: 52px; }
 </style>

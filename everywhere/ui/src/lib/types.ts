@@ -120,6 +120,8 @@ export interface Kept {
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
   emoji?: string[]; tone?: number; threadWidth?: number
+  /** On a phone, whether you were in the list. */
+  listing?: boolean
   /** A new name of yours, not used yet. */
   myName?: string
 }

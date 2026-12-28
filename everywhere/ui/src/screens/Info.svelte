@@ -6,9 +6,12 @@
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
+  import { phone } from '../lib/phone'
   import { onlyOnce, stays } from '../lib/press'
   import type { SharedKind } from '../lib/shared'
   import { shared } from '../lib/shared.svelte'
+  import { closes } from '../lib/back'
+  import { dims, rises, sheet } from '../lib/sheet'
   import { store, type Item } from '../lib/store.svelte'
   import type { Chat, Member, Open } from '../lib/types'
   import Add from './Add.svelte'
@@ -84,7 +87,11 @@
       ...(snoozed ? [{ name: 'End Snooze', line: true, go: to('--unsnooze') }] : [{ name: 'Snooze for an Hour', line: true, go: at(new Date(Date.now() + 3_600_000)) }, { name: 'Snooze Until Tomorrow', go: at(tomorrow) }]),
     ])
   }
-  const slides = (_: Element) => { const { duration } = slide(); return { duration: narrow ? 0 : duration, easing: cubicOut, css: (_: number, u: number) => `transform: translateX(${u * 100}%)` } }
+  // On a phone it is a sheet, and Back goes from what is in it to where that was opened.
+  $effect(() => { if (page) return closes(() => (page = undefined), 4) })
+  $effect(() => { if (ofGroup) return closes(() => (info.showsGroup = false), 4) })
+  const slides = (el: Element) => { if (phone) return rises(el); const { duration } = slide(); return { duration: narrow ? 0 : duration, easing: cubicOut, css: (_: number, u: number) => `transform: translateX(${u * 100}%)` } }
+  const leaves = (el: Element) => phone ? rises(el) : { duration: 0 }
   const whole = $derived(!ofGroup && isWholeGroup(chat, group))
 </script>
 
@@ -99,8 +106,9 @@
   </div>
 {/snippet}
 
+{#if phone}<div class="veil" transition:dims|global onclick={done} role="presentation"></div>{/if}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class={{ narrow }} aria-label={ofGroup ? 'Group Info' : 'Chat Info'} tabindex="-1" bind:this={panel} in:slides onkeydown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (page) page = undefined; else if (ofGroup) info.showsGroup = false; else done() } }}>
+<aside class={{ narrow }} aria-label={ofGroup ? 'Group Info' : 'Chat Info'} tabindex="-1" bind:this={panel} in:slides|global out:leaves|global {@attach sheet(done)} onkeydown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (page) page = undefined; else if (ofGroup) info.showsGroup = false; else done() } }}>
   {#if page}
   <header class="over">
     <button class="tool" onclick={() => { page = undefined; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>
@@ -232,5 +240,21 @@
   .switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
   .leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 6px 8px 0; font-weight: 500; color: var(--alert); border-radius: var(--pill); background: var(--page); }
   .narrow .leave { background: var(--control); } .leave:hover { background: color-mix(in srgb, var(--page), var(--ink) 8%); }
+  /* All of it scrolls, and nothing in it scrolls by itself. */
+  :global(.phone) {
+    aside { z-index: 21; min-height: min(70%, 560px); --panel-color: var(--page); }
+    header { align-items: center; padding: 8px 4px 0 var(--side); } header.back, .over { padding-left: 4px; } .over { margin-bottom: 0; }
+    .name { align-items: center; } h2 { padding: 6px 0; } input { height: 44px; margin: 0; padding: 0 12px; }
+    .tool { width: 48px; height: 48px; } .member .tool { margin: -4px -8px -4px 0; }
+    .glink { min-height: 48px; margin: -8px var(--side) 0; }
+    .people { height: auto; flex: none; min-height: 0; overflow: visible; gap: 12px; padding: 12px var(--side) 16px; } .people::before, .people::after { display: none; }
+    .head { margin-top: 4px; } .head + .group, .head + .open, .head + .everyone { margin-top: 0; }
+    .member { min-height: 48px; } .member img { width: 40px; height: 40px; } .nested { min-height: 44px; } .nested img { width: 32px; height: 32px; } .agents { gap: 2px; margin-top: 2px; padding-left: 36px; } .agents::before { left: 19px; }
+    .everyone { gap: 8px; } .everyone img { width: 36px; height: 36px; }
+    .revoke { min-height: 48px; padding: 0 12px; margin-right: -12px; }
+    .choices { padding: 0 calc(var(--side) - 8px) 12px; } .choice { min-height: 52px; padding: 6px 8px; gap: 16px; }
+    .leave { min-height: 48px; margin-top: 12px; }
+    .switch { width: 46px; height: 28px; } .switch::after { inset: 3px auto 3px 3px; width: 22px; } .switch.on::after { translate: 18px 0; }
+  }
   .problem { padding: 0 8px 4px; font-size: var(--t-second); color: var(--alert); }
 </style>

@@ -10,6 +10,7 @@ import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
 import { markup } from './markup.svelte'
+import { phone } from './phone'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
@@ -22,7 +23,7 @@ const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.
 export interface Joining { link: string; invitation?: Invitation; icon?: string; busy?: boolean; problem?: string; used?: boolean }
 /** `on` marks what is chosen, `line` sets it apart from the one above, and `items` are a menu of their own. What `alert` marks can't be undone. */
 export interface Item { name: string; go?: () => void; on?: boolean; key?: string; off?: boolean; line?: boolean; items?: Item[]; alert?: boolean }
-export interface Menu { x: number; y: number; items: Item[] }
+export interface Menu { x: number; y: number; items: Item[]; name?: string }
 /** A message that has just come, and from where: out of the box of a place, in place of the three dots, or from someone. */
 export interface Arrival { id: string; at: number; from: 'someone' | 'dots' | { place: string; x: number; y: number } }
 /** What someone was reading, and how far down it was. Nothing at the end of the chat. */
@@ -105,13 +106,17 @@ class Store {
   threads = $state<Record<string, string>>({})
   /** Goes up each time you ask for a thread, or press a notification, so that the message box there takes the keyboard. */
   asked = $state(0)
+  /** On a phone the keyboard covers half of what there is to read. So it only comes when you ask to write, which this counts. */
+  toWrite = $state(0)
+  /** The message whose words are being selected, on a phone. */
+  selecting = $state.raw<Message>()
   /** A narrow window shows the thread over its chat, so nobody is reading the chat. */
   covering = $state(false)
   /** Replies that also go to the chat. */
   also = new SvelteSet<string>()
   /** The first messages of threads with something new for you. */
   unreadThreads = new SvelteMap<string, Message[]>()
-  /** In a narrow tile, the list instead of the chat. */
+  /** Where there is room for one of them, the list instead of the chat. */
   listing = $state(false)
   helping = $state(false)
   menu = $state.raw<Menu>()
@@ -220,6 +225,7 @@ class Store {
     this.#openPlaces = { ...(kept?.openPlaces ?? {}) }
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
+    if (phone) this.listing = kept?.listing ?? true
     files.keep = () => { this.#noteOpenFiles(); this.keep() }
     files.refused = (place, why) => { if (place === sharePlace) { sharing.back(why); return } const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
     hilltop.onLook(l => { this.system = l })
@@ -620,7 +626,7 @@ class Store {
 
   #dismissModals() {
     this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
-    this.helping = false; this.menu = undefined
+    this.helping = false; this.menu = undefined; this.selecting = undefined
   }
   show(id: string) {
     this.#pendingNotice = undefined
@@ -692,6 +698,7 @@ class Store {
   replyTo(m: Message) {
     // With replies under it, you go on from the last of them.
     this.openThread(threadOf(m), undefined, m.from?.agent && !m.replies ? m.from : undefined)
+    this.toWrite++
   }
   /** The next thread with something new, in this chat and then in the others. */
   async openNewReplies() {
@@ -1154,7 +1161,7 @@ class Store {
     for (const cid of gone) this.#purgeChat(cid)
     this.chats = this.chats.filter(c => c.group !== id)
     if (!this.chat(this.selection)) {
-      this.selection = undefined
+      this.selection = undefined; if (phone) this.listing = true
       const next = sidebarLines(this.groups, this.chats, this.folded).find(l => l.kind !== 'group')
       if (next) this.#go(next.chat.id)
     }
@@ -1169,7 +1176,7 @@ class Store {
     this.#purgeChat(id)
     this.chats = this.chats.filter(c => c.id !== id)
     // You may have gone to another chat meanwhile.
-    if (this.selection === id) { this.selection = undefined; if (this.chats[0]) this.#go(this.chats[0].id) }
+    if (this.selection === id) { this.selection = undefined; if (phone) this.listing = true; if (this.chats[0]) this.#go(this.chats[0].id) }
     this.keep()
   }
 
@@ -1213,7 +1220,7 @@ class Store {
     this.wrong('')
     startEdit(this.editing, this.editDrafts, placeOf(m.chat, thread), m)
     this.keep()
-    this.asked++
+    this.asked++; this.toWrite++
   }
   /** The last thing you said in the chat or the thread. False if there is nothing to edit. */
   editLast(thread?: string): boolean {
@@ -1441,7 +1448,7 @@ class Store {
     this.#noteOpenFiles()
     this.#openPlaces = pruneOpenPlaces(this.#openPlaces, this.chats, this.groups, Object.keys(files.waiting))
     const named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
     return hilltop.keep(kept).catch(() => {})
   }
 }

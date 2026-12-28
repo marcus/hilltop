@@ -20,4 +20,5 @@
   .plain { padding-left: 18px; }
   img { width: 32px; height: 32px; flex: none; }
   input { flex: 1; min-width: 0; height: 44px; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
+  :global(.phone) label { min-height: 52px; } :global(.phone) input { height: 52px; } :global(.phone) img { width: 40px; height: 40px; }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { lastActive, nameOf, symbolOf, type Device } from '../lib/devices'
+  import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import { you } from '../lib/you.svelte'
   import Glyph from './Glyph.svelte'
@@ -13,7 +14,7 @@
   {#if !you.signedIn}
     <div class="none">
       <Glyph name="devices" size={56} />
-      <p>{store.chats.length ? `Your chats are ${elsewhere ? 'kept' : 'only'} on this computer. Add a device to have them there too.` : 'Use Hilltop on your other devices with the same chats.'}</p>
+      <p>{store.chats.length ? `Your chats are ${elsewhere ? 'kept' : 'only'} on this ${room.here}. Add a device to have them there too.` : 'Use Hilltop on your other devices with the same chats.'}</p>
       <!-- With chats here, taking them further comes first. Without any, they are probably on another device. -->
       <div class="two"><button class={['act', { first: !store.chats.length }]} onclick={() => you.show({ kind: 'signIn' })}>Sign In</button><button class={['act', { first: store.chats.length > 0 }]} onclick={() => you.show({ kind: 'addDevice' })}>Add a Device</button></div>
       {#if you.problem && !you.sheet}<p class="wrong" role="alert">{you.problem}</p>{/if}
@@ -25,7 +26,7 @@
         {const name = $derived(nameOf(d))}
         <li oncontextmenu={e => { if (!d.current) { e.preventDefault(); choose(d, e.clientX, e.clientY) } }}>
           <span class="symbol"><Glyph name={symbolOf(d.kind)} size={22} /></span>
-          <span class="who"><span class="line" title={name}>{name}</span><small>{d.current ? 'This computer' : lastActive(d, you.now)}</small></span>
+          <span class="who"><span class="line" title={name}>{name}</span><small>{d.current ? `This ${room.here}` : lastActive(d, you.now)}</small></span>
           {#if !d.current}<button class="dots" aria-haspopup="menu" aria-label="Options for {name}" title="Options for {name}" onclick={e => { const r = e.currentTarget.getBoundingClientRect(); choose(d, r.right - 168, r.bottom + 4) }}><Glyph name="more" /></button>{/if}
         </li>
       {/each}
@@ -63,4 +64,6 @@
   .switch { flex: none; position: relative; width: 32px; height: 18px; border-radius: var(--pill); background: var(--outline); transition: background var(--quick); }
   .switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 14px; border-radius: inherit; background: var(--page); transition: translate var(--quick); }
   .switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
+  :global(.phone) :is(li, .toggle-row) { min-height: 56px; } :global(.phone) .dots { width: 48px; height: 48px; margin-right: -12px; } :global(.phone) .end { justify-content: space-between; }
+  :global(.phone) .switch { width: 46px; height: 28px; } :global(.phone) .switch::after { inset: 3px auto 3px 3px; width: 22px; } :global(.phone) .switch.on::after { translate: 18px 0; }
 </style>

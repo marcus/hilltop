@@ -6,6 +6,7 @@ import { copy } from './hilltop'
 import { shown } from './links'
 import { codesIn, linksIn } from './markdown'
 import { reactions } from './reactions.svelte'
+import { phone } from './phone'
 import { store, type Item } from './store.svelte'
 import type { Chat, Message } from './types'
 
@@ -21,6 +22,8 @@ export function choices(a: Asked): Item[] {
     ...edit(a),
     ...words(a),
     ...codes(a),
+    // Holding words brings this menu on a phone, so they are selected on a page of their own.
+    ...(phone && a.message.text ? [{ name: 'Select Text', go: () => { store.selecting = a.message } }] : []),
     ...links(a),
     ...del(a),
   ]

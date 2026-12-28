@@ -1,11 +1,15 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { flushSync, untrack } from 'svelte'
+  import { closes } from '../lib/back'
   import { brief, isMe } from '../lib/chats'
   import { galleryOf, stretch, type Viewing } from '../lib/files'
   import { files, ready } from '../lib/files.svelte'
+  import { Pair } from '../lib/finger'
   import * as hilltop from '../lib/hilltop'
   import { markup } from '../lib/markup.svelte'
   import { grown, still } from '../lib/motion'
+  import { phone } from '../lib/phone'
+  import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import Glyph from './Glyph.svelte'
   import Wait from './Wait.svelte'
@@ -14,14 +18,15 @@
   const viewing = $derived(files.viewing!), all = $derived(galleryOf(store.messages, viewing))
   const at = $derived(all.findIndex(o => o.file.id === viewing.file && o.message.id === viewing.message)), it = $derived(all[at])
   let panel = $state<HTMLElement>(), stage = $state<HTMLElement>(), shown = $state<HTMLElement>()
-  let width = $state(innerWidth), height = $state(innerHeight), open = $state(false), zoom = $state(1)
+  const width = $derived(room.width), height = $derived(room.height)
+  let open = $state(false), zoom = $state(1)
   let large = $state<string>(), problem = $state<string>()
 
   const shape = $derived({ width: it?.file.width ?? 1, height: it?.file.height ?? 1 }), narrow = $derived(width <= 640)
   // The small copy stands in until the large one is here. One that was cropped for the chat can't.
   const src = $derived(large ?? (it && Math.max(shape.width / shape.height, shape.height / shape.width) <= stretch ? files.shown.get(it.file.id) : undefined))
-  const top = 56, fit = $derived.by(() => {
-    const side = narrow ? 12 : 72, scale = Math.min(1, Math.max(width - 2 * side, 40) / shape.width, Math.max(height - 64 - (narrow ? 64 : 32), 40) / shape.height)
+  const top = $derived(56 + room.top), fit = $derived.by(() => {
+    const side = phone ? 0 : narrow ? 12 : 72, scale = Math.min(1, Math.max(width - 2 * side, 40) / shape.width, Math.max(height - 8 - top - (narrow || phone ? 64 : 32) - room.bottom, 40) / shape.height)
     return { width: Math.max(shape.width * scale, 1), height: Math.max(shape.height * scale, 1) }
   })
   /** How much closer shows the picture at its own size, or twice as large when it already is. */
@@ -73,7 +78,56 @@
     const px = Math.min(Math.max((cx - r.left) / r.width, 0), 1), py = Math.min(Math.max((cy - r.top) / r.height, 0), 1)
     zoom = to
     // The point under the pointer stays there.
-    requestAnimationFrame(() => { if (!stage || !shown) return; const n = shown.getBoundingClientRect(); stage.scrollLeft += n.left + px * n.width - cx; stage.scrollTop += n.top + py * n.height - cy })
+    const keep = () => { if (!stage || !shown) return; const n = shown.getBoundingClientRect(); stage.scrollLeft += n.left + px * n.width - cx; stage.scrollTop += n.top + py * n.height - cy }
+    if (phone) { flushSync(); keep() } else requestAnimationFrame(keep)
+  }
+
+  // By finger: two make it larger, one moves a large one, and otherwise goes to the next to the side, or puts it away downwards.
+  const pair = new Pair()
+  let middle = $state<HTMLElement>(), one: { x: number; y: number; way?: 'pan' | 'side' | 'down'; lastX: number; lastY: number; at: number; vx: number; vy: number } | undefined, throws = 0
+  let faded = $state(1)
+  if (phone) $effect(() => closes(close))
+  const put = (x: number, y: number) => { middle!.style.transform = x || y ? `translate(${x}px, ${y}px) scale(${1 - Math.min(y / 1600, 0.3)})` : '' }
+  function press(e: PointerEvent) {
+    if (e.pointerType !== 'touch' || !open || markup.open) return
+    pair.down(e); cancelAnimationFrame(throws); stage!.setPointerCapture(e.pointerId)
+    if (pair.two) { one = undefined; put(0, 0); faded = 1; return }
+    one = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, at: e.timeStamp, vx: 0, vy: 0 }
+  }
+  function moves(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return
+    const two = pair.move(e)
+    if (two) { closeIn(zoom * two.by, two); stage!.scrollLeft -= two.x; stage!.scrollTop -= two.y; return }
+    if (!one) return
+    const x = e.clientX - one.x, y = e.clientY - one.y, dx = e.clientX - one.lastX, dy = e.clientY - one.lastY, dt = Math.max(e.timeStamp - one.at, 1)
+    if (!one.way) { if (Math.hypot(x, y) < 8) return; one.way = zoom > 1.01 ? 'pan' : Math.abs(x) > Math.abs(y) ? 'side' : 'down' }
+    one.vx = 0.6 * one.vx + 0.4 * dx / dt; one.vy = 0.6 * one.vy + 0.4 * dy / dt; one.lastX = e.clientX; one.lastY = e.clientY; one.at = e.timeStamp
+    if (one.way === 'pan') { stage!.scrollLeft -= dx; stage!.scrollTop -= dy }
+    // There is nothing further that way.
+    else if (one.way === 'side') put(all[at - Math.sign(x)] ? x : x / 4, 0)
+    else { put(0, Math.max(0, y)); faded = 1 - Math.min(Math.max(0, y) / 500, 0.7) }
+  }
+  function lets(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return
+    const two = pair.two, was = one
+    pair.up(e); one = undefined
+    if (two || !was?.way) return
+    const x = e.clientX - was.x, y = e.clientY - was.y, fast = e.type === 'pointerup' && e.timeStamp - was.at < 80
+    if (was.way === 'pan') {
+      let { vx, vy } = fast ? was : { vx: 0, vy: 0 }, last = performance.now()
+      const slow = (now: number) => { const dt = now - last; last = now; stage!.scrollLeft -= vx * dt; stage!.scrollTop -= vy * dt; const less = Math.exp(-dt / 325); vx *= less; vy *= less; if (stage && Math.hypot(vx, vy) > 0.02) throws = requestAnimationFrame(slow) }
+      if (vx || vy) throws = requestAnimationFrame(slow)
+      return
+    }
+    const by = -Math.sign(x), ease = { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+    if (was.way === 'side' && all[at + by] && (Math.abs(x) > width / 3 || fast && was.vx * -by > 0.4)) {
+      const from = middle!.style.transform, there = () => { put(0, 0); go(by); flushSync(); if (!still()) middle?.animate([{ transform: `translateX(${by * width}px)` }, { transform: 'none' }], ease) }
+      if (still()) there(); else middle!.animate([{ transform: from }, { transform: `translateX(${-by * width}px)` }], { ...ease, duration: 120 }).onfinish = there
+      return
+    }
+    if (was.way === 'down' && (y > height / 5 || fast && was.vy > 0.6)) { close(); return }
+    if (!still()) middle!.animate([{ transform: middle!.style.transform }, { transform: 'none' }], ease)
+    put(0, 0); faded = 1
   }
   /** Goes on from the picture as it shows. It isn't here while it's drawn on. */
   function markUp() { if (it) void markup.sent(it.file, it.message, src, shown?.getBoundingClientRect()) }
@@ -104,13 +158,13 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydowncapture={key} />
+<svelte:window onkeydowncapture={key} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
 <div class={['viewer', { open, narrow }]} role="dialog" aria-modal="true" aria-label="Picture" tabindex="-1" bind:this={panel} oncontextmenu={menu}>
   {#if it}
-    <div class="back"></div>
-    <div class={['stage', { zoomed: zoom > 1 }]} style:top="{top}px" bind:this={stage} onclick={e => { if (!shown?.contains(e.target as Node)) close() }} onwheel={e => { if (e.ctrlKey) { e.preventDefault(); closeIn(zoom * Math.exp(-e.deltaY / 300), e) } }}>
-      <div class="middle">
+    <div class="back" style:opacity={open && faded < 1 ? faded : undefined}></div>
+    <div class={['stage', { zoomed: zoom > 1 }]} style:top="{top}px" bind:this={stage} onpointerdown={press} onpointermove={moves} onpointerup={lets} onpointercancel={lets} onclick={e => { if (!shown?.contains(e.target as Node)) close() }} onwheel={e => { if (e.ctrlKey) { e.preventDefault(); closeIn(zoom * Math.exp(-e.deltaY / 300), e) } }}>
+      <div class="middle" bind:this={middle}>
         <div class="picture" bind:this={shown} style:width="{fit.width * zoom}px" style:height="{fit.height * zoom}px" style:visibility={markup.open ? 'hidden' : undefined} ondblclick={e => closeIn(zoom > 1.01 ? 1 : closer, e)}>
           {#if src}<img {src} alt="Picture, {it.file.name}" decoding="sync" draggable="false" />{:else if problem}<p>{problem}</p>{:else}<Wait />{/if}
         </div>
@@ -147,4 +201,11 @@
   .tool { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--pill); } .tool:hover { background: var(--control); }
   .step { position: absolute; left: 16px; top: calc(50% + 10px); } .next { left: auto; right: 16px; }
   .narrow .step { top: auto; bottom: 14px; }
+  /* What there is to do is under the thumb, and the next picture is a swipe away. */
+  :global(.phone) {
+    .stage { touch-action: none; overflow: hidden; bottom: calc(64px + var(--foot)); } .step { display: none; } .viewer { user-select: none; -webkit-user-select: none; }
+    .picture { background: none; } header { height: calc(56px + var(--safe-top)); padding-top: var(--safe-top); } .about { justify-items: start; padding: 0 56px 0 var(--side); }
+    .tools { position: fixed; inset: auto 0 var(--foot); justify-content: space-around; padding: 4px 16px; background: color-mix(in srgb, var(--page), transparent 12%); } .tool { width: 56px; height: 56px; }
+    .tool:last-child { position: fixed; top: calc(var(--safe-top) + 4px); right: 4px; width: 48px; height: 48px; }
+  }
 </style>
