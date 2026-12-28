@@ -121,7 +121,7 @@ def fetch(url, tries=8):
 
 
 def no_machine(r):
-    """True when a run only failed because GitHub never found a machine for a job. It gives up after 15 minutes."""
+    """True when a run only failed because GitHub never found a machine for a job. It gives up after 15 minutes, and some days its Macs are gone for hours."""
     jobs = json.loads(run('gh', 'api', f"repos/{REPO}/actions/runs/{r['databaseId']}/jobs"))['jobs']
     bad = [j for j in jobs if j['conclusion'] != 'success']
     return bool(bad) and all(not j['runner_name'] and not j['steps'] for j in bad)
@@ -140,7 +140,7 @@ def github_tests(commit):
                 return say('tests passed on GitHub')
             if all(all(r['status'] == 'completed' for r in rs) for w, rs in by_flow.items() if w not in passed):
                 bad = [r for w, rs in by_flow.items() if w not in passed for r in rs if r['conclusion'] != 'success']
-                if again == 3 or not all(no_machine(r) for r in bad):
+                if again == 12 or not all(no_machine(r) for r in bad):
                     raise Stop('The tests on GitHub failed: ' + ', '.join(r['url'] for r in bad))
                 again += 1
                 say('GitHub had no machine for the tests, asking again')
