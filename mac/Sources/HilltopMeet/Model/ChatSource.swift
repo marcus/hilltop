@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where chats come from. The app uses the bundled command. Tests and renders use `SampleSource`.
-public protocol ChatSource: FileSource, GroupSource {
+public protocol ChatSource: FileSource, GroupSource, AgentSource {
     func profile() async throws -> Profile
     /// Your name and your usual icon, in every chat and the ones to come. Where someone else has the icon, you keep yours.
     func setName(_ name: String) async throws
@@ -27,6 +27,8 @@ public protocol ChatSource: FileSource, GroupSource {
     func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message
     /// New words for a message of yours. It gives back the whole message, as a reaction does.
     func edit(_ text: String, message: Message.ID, in chat: Chat.ID) async throws -> Message
+    /// Takes back a message of yours. It gives back what is left of it, which shows only where it has replies.
+    func delete(_ message: Message.ID, in chat: Chat.ID) async throws -> Message
     /// Up to a position, as messages are seen in the chat. Nil is everything, threads included, and takes an unread mark away too.
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat
     func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat

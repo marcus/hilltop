@@ -19,7 +19,7 @@ extension SampleSource {
             emit(.group(group)); _ = changed(i)
         }
         let group = circles[try groupIndex(list.first { $0.id == place }?.group ?? place)], me = group.members.first(where: \.isMe)!
-        let isDirect = title.isEmpty && people.count == 1
+        let isDirect = !open && title.isEmpty && people.count == 1 && people[0].kind == .person
         if isDirect, let there = list.first(where: { $0.group == group.id && $0.isDirect && $0.isActive && $0.members.contains { $0.seat == people[0].seat } }) { return there }
         let name = title.isEmpty ? people.map(\.name).formatted(.list(type: .and)) : title
         var chat = Chat(id: id("c"), title: name, automaticTitle: title.isEmpty ? true : nil, state: "active", members: ([me] + people).map { fresh($0) }, unread: 0, pending: 0, head: 0, lastAt: now().milliseconds)
@@ -55,6 +55,9 @@ extension SampleSource {
         try check()
         let i = try index(chat), me = list[i].me!
         for person in people where !list[i].members.contains(where: { $0.id == person.id }) {
+            if let k = list[i].listed == true ? nil : circles.first(where: { $0.id == list[i].group })?.members, k.isStranded(person, people.map(\.id), beside: list[i].members) {
+                throw ChatProblem(code: "needs_human", message: "\(person.name) can only be in an unlisted chat with \(person.owner ?? "its person").")
+            }
             list[i].members.append(fresh(person)); _ = post(i, kind: "added", from: nil, text: "\(me.name) added \(person.name)")
         }
         list[i].direct = nil
@@ -87,7 +90,30 @@ extension SampleSource {
     public func forget(group: ChatGroup.ID) throws { circles.remove(at: try groupIndex(group)); list.removeAll { $0.group == group }; elsewhere.removeAll { $0.group == group } }
 }
 
+extension SampleSource {
+    public func own(_ agents: [MyAgent]) { mine = agents }
+    public func agents() -> [MyAgent] { mine }
+    public func bring(_ agent: MyAgent, to chat: Chat.ID) throws -> Chat {
+        try check()
+        let i = try index(chat), me = list[i].me!
+        var here = Member(seat: me.seat, agent: agent.name, name: agent.name, icon: agent.icon, kind: .agent, owner: me.name, mine: true, deviceName: agent.here == true ? nil : agent.device)
+        // Another device takes a moment, or longer if it is off.
+        here.waiting = agent.here == true ? nil : true
+        if let g = circles.firstIndex(where: { $0.id == list[i].group }), !circles[g].members.contains(where: { $0.id == here.id }) { circles[g].members.append(here); _ = changed(group: g) }
+        if !list[i].members.contains(where: { $0.id == here.id }) { list[i].members.append(here); _ = post(i, kind: "joined", from: nil, text: "\(here.label) joined") }
+        return changed(i)
+    }
+    /// How an agent is doing, wherever it is.
+    func tell(_ agent: String, waiting: Bool? = nil, listening: Bool? = nil) {
+        func now(_ m: Member) -> Member { var m = m; if m.agent == agent { m.waiting = waiting; m.listening = listening }; return m }
+        for i in circles.indices { circles[i].members = circles[i].members.map(now) }
+        for i in list.indices { list[i].members = list[i].members.map(now); _ = changed(i) }
+    }
+}
+
 extension Sample {
+    /// Sam's agents: one on this Mac, and one on a computer that is off.
+    static let mine = [MyAgent(name: "Wren", icon: kartPeople[1].icon, here: true, listening: true), MyAgent(name: "Scout", icon: "sky-9", device: "Workshop desktop")]
     private typealias Said = (who: String, text: String, at: Date)
 
     private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)])

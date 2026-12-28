@@ -25,6 +25,7 @@ public struct MainWindow: View {
                 .animation(motion.quick, value: store.arrivalMode != nil)
                 .animation(motion.quick, value: store.isNew)
                 .animation(motion.quick, value: store.starting)
+                .modifier(AsksToDelete(store: store))
                 .sheet(isPresented: $store.pendingPairingSheet) {
                     SignInSheet(store: store, startsWithPairing: true) {
                         store.cancelPairingJoin()
@@ -163,12 +164,10 @@ public struct ChatCommands: Commands {
     private var group: ChatGroup? { chat.flatMap(store.group(of:)) }
     private var canSearch: Bool { store.phase == .ready && !store.isNew && store.joining == nil }
     private func search() { openWindow(id: "main"); store.beginSearch() }
-    /// The empty chat has a button for each. Elsewhere one popover holds both.
     private func add(_ kind: ChatStore.AddPopover) {
         guard let chat else { return }
         openWindow(id: "main")
-        let empty = chat.isJustYou && !(store.messages[chat.id] ?? []).contains(where: \.isTalk)
-        store.adding = empty ? kind : .both
+        store.adding = kind
     }
 }
 #endif

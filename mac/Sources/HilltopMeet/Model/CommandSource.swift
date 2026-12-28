@@ -66,6 +66,7 @@ public struct CommandSource: ShareSource {
         let after: Message = try await run(["edit", chat, message, "-", "--local"], input: text)
         return after.printable
     }
+    public func delete(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { let after: Message = try await run(["delete", chat, message, "--local"]); return after.printable }
     public func pause(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pause" : "resume", chat, "--local"]) }
 
     public func start(_ title: String, name: String, icon: String) async throws -> Chat {

@@ -5,6 +5,8 @@ public actor SampleSource: ShareSource {
     public var me: Profile
     var list: [Chat]
     var circles: [ChatGroup]
+    /// Your own agents, in chats or not.
+    var mine: [MyAgent] = []
     /// Open chats of a group that you're not in.
     var elsewhere: [Chat]
     var talk: [Chat.ID: [Message]]
@@ -324,6 +326,20 @@ public actor SampleSource: ShareSource {
         talk[chat]![k].text = text; talk[chat]![k].edited = true
         if list[i].last?.id == message { list[i].last = talk[chat]![k] }
         let after = summed(talk[chat]![k])
+        emit(.reacted(after)); _ = changed(i)
+        return after
+    }
+    public func delete(_ message: Message.ID, in chat: Chat.ID) throws -> Message {
+        try check()
+        let i = try index(chat)
+        guard let k = talk[chat]?.firstIndex(where: { $0.id == message }) else { throw ChatProblem(code: "no_message", message: "No message here has that ID.") }
+        let after = summed(talk[chat]![k].withoutWords)
+        if after.isGone { talk[chat]!.remove(at: k) } else { talk[chat]![k] = after }
+        for n in talk[chat]!.indices where talk[chat]![n].replyTo?.id == message { talk[chat]![n].replyTo?.excerpt = Message.gone }
+        // A thread whose first message had gone already ends with its last reply.
+        let ended = Set(talk[chat]!.filter { $0.deleted == true && replies(to: $0) == nil }.map(\.id))
+        talk[chat]!.removeAll { ended.contains($0.id) }
+        if list[i].last?.id == message { list[i].last = talk[chat]!.last { $0.isTalk && $0.deleted != true } }
         emit(.reacted(after)); _ = changed(i)
         return after
     }

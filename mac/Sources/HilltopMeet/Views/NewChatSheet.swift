@@ -10,9 +10,11 @@ public struct NewChatSheet: View {
     public init(store: ChatStore, place: String) { self.store = store; self.place = place }
 
     private var new: Binding<NewChat> {
-        Binding { store.keep.newChats[place] ?? NewChat() } set: { store.keep.newChats[place] = $0.isEmpty ? nil : $0 }
+        Binding { store.keep.newChats[place] ?? NewChat() } set: { let now = $0.settled(from: store.keep.newChats[place] ?? NewChat(), among: everyone); store.keep.newChats[place] = now.isEmpty ? nil : now }
     }
-    private var ready: Bool { new.wrappedValue.isReady && (!store.needsGroupName(place) || new.wrappedValue.isGroupNamed) && !store.isStarting }
+    private var everyone: [Member] { store.everyone(in: place) }
+    private var isOpen: Bool { new.wrappedValue.isOpen(among: everyone) }
+    private var ready: Bool { new.wrappedValue.isReady(among: everyone) && (!store.needsGroupName(place) || new.wrappedValue.isGroupNamed) && !store.isStarting }
     private var room: Chat? { store.group(place)?.room ?? store.chat(place) }
     private var heading: String { store.group(place) == nil ? "Add a Chat" : "New Chat" }
     /// What everyone who can find an open chat is in.
@@ -51,15 +53,15 @@ public struct NewChatSheet: View {
 
     @ViewBuilder private var lines: some View {
         FormLine("In") { whereTo }
-        FormLine("Name") { PlainField(label: new.wrappedValue.isOpen ? "" : "Optional", text: new.title).accessibilityLabel("Chat name").focused($naming).onSubmit { if ready { start() } } }
+        FormLine("Name") { PlainField(label: isOpen ? "" : "Optional", text: new.title).accessibilityLabel("Chat name").focused($naming).onSubmit { if ready { start() } } }
         #if os(iOS)
         kinds.padding(.vertical, 12)
         Color(theme.divider).frame(height: 1)
         #endif
         if let room {
-            PeoplePicker(people: store.people(in: place), room: room, picked: new.people,
-                         placeholder: !new.wrappedValue.isOpen ? (new.wrappedValue.people.isEmpty ? "Who is it for?" : "") : new.wrappedValue.people.isEmpty ? "Anyone in \(name)" : "and anyone in \(name)",
-                         rows: Self.rows) { if ready { start() } }
+            PeoplePicker(people: store.others(in: place), room: room, picked: new.people,
+                         placeholder: !isOpen ? (new.wrappedValue.people.isEmpty ? "Who is it for?" : "") : new.wrappedValue.people.isEmpty ? "Anyone in \(name)" : "and anyone in \(name)",
+                         refusal: refusal, rows: Self.rows) { if ready { start() } }
         }
         if let problem = store.problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
     }
@@ -94,10 +96,14 @@ public struct NewChatSheet: View {
     }
 
     private var kinds: some View {
-        Picker("Who can find it", selection: Binding { new.wrappedValue.isOpen } set: { new.wrappedValue.chosen = $0 }) {
+        Picker("Who can find it", selection: Binding { isOpen } set: { new.wrappedValue.chosen = $0 }) {
             Text("Open").tag(true); Text("Unlisted").tag(false)
         }
         .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Who can find it")
+    }
+    /// An unlisted chat can't have an agent without its person. While you haven't chosen, picking one keeps the chat open.
+    private func refusal(_ m: Member) -> String? {
+        !isOpen && everyone.isStranded(m, new.wrappedValue.people) ? ChatStore.only(with: m) : nil
     }
     private func start() { Task { await store.startChat(in: place) } }
 }

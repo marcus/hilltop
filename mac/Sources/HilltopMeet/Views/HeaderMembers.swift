@@ -100,7 +100,7 @@ private struct MemberTip: View {
     private var label: some View {
         VStack(spacing: 2) {
             Text(member.name).font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
-            if let detail = member.isMe ? "You" : member.isMyAgent ? "Your agent" : member.ownership {
+            if let detail = member.isMe ? "You" : member.isMyAgent && member.absence == nil ? "Your agent" : member.whose {
                 Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
             }
         }

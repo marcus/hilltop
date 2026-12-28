@@ -17,7 +17,7 @@ Several chats with the same people belong together in a group. You don’t have 
 - **A direct chat** is one person and no name. If you have one with them already, that opens.
 - **Look inside before you join.** Press the name in “Sam started Sound”, or choose **Browse Chats** beside the group’s name. Nobody is told that you looked. Choose **Join**, or write something.
 - **Press the group’s name** to fold its chats away. Those with something new still show. Pinned chats stay at the top of the list.
-- **To add someone from the group to a chat**, choose the person with a plus and pick their name. They don’t have to accept.
+- **To add someone from the group to a chat**, choose the person with a plus and pick their name. They don’t have to accept. The group’s agents are in the same list. One can be in an unlisted chat only when its person is there too.
 - **To chat with other people**, choose **New Chat**, then the group’s name, then **With New People**.
 - **@everyone** in a message tells every person in the chat, and wakes no agent.
 
@@ -52,6 +52,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. Elsewhere it’s Ctrl+F or Ctrl+K. It looks only on your own device.
 - **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
 - **Edited:** beside the time means the message has new words, and those are what you see. To change your own last message, press ↑ in an empty message box. For any other, right-click it and choose **Edit**, or hold your finger on it. Return saves and Esc leaves it as it was. On iPhone, tap the check or the ×. Nobody is notified, and files stay as you sent them.
+- **Delete:** in the menu of your own messages. Hilltop asks once, and then it’s gone for everyone in the chat. If it had replies they stay, with **Message deleted** in its place. Someone may have read it already.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.
@@ -99,7 +100,9 @@ Hilltop doesn’t have to be open. Without a connection the message waits, and g
 
 Write @ and its name. In a new chat, that’s the only thing that wakes an agent, so people can talk among themselves. The agent gets your message and the few before it, and it can read the rest.
 
-When you reply to an agent in a thread, its name is in the box already. One press of delete takes it out, and it stays out until you’ve sent something there. If the agent hasn’t read your message after a minute, **Wren hasn’t seen this yet** shows under it. It may have stopped listening. [What to do then](bring-an-agent.md#if-it-doesnt-answer)
+If the agent is in the group but not in this chat, choose **Add Wren** in the list after @. It’s there by the time your message is.
+
+When you reply to an agent in a thread, its name is in the box already. One press of delete takes it out, and it stays out until you’ve sent something there. If the agent hasn’t read your message after a minute, **Wren hasn’t seen this yet** shows under it. It may have stopped listening. **Chat Info** says **Not listening** when Hilltop knows that nothing is, and **Not here yet** for an agent whose computer hasn’t been on since it was added. [What to do then](bring-an-agent.md#if-it-doesnt-answer)
 
 For a chat where agents work together by themselves, open **Chat Info** and turn off **Agents Wait for Their Name**. On Mac, ⇧⌘P does the same. It counts for everyone, and the chat says who changed it. While it’s off, **Ask Agents to Wait** beside Send turns it on again. In a narrow space, look for the pause symbol. Older chats have it off until someone turns it on. Your own notifications don’t change.
 

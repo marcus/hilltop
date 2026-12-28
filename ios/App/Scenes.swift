@@ -98,7 +98,7 @@ enum Scenes {
             case "groups-pinned": store.setPinned("sound", true)
             case "groups-search": store.search = "robin"
             case "groups-new": store.beginStarting()
-            case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.people(in: "g-kart").prefix(2).map(\.id)); store.beginStarting(in: "g-kart")
+            case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.others(in: "g-kart").prefix(2).map(\.id)); store.beginStarting(in: "g-kart")
             case "groups-browse": store.browse("g-kart")
             case "groups-page": store.showInfo(ofGroup: "g-kart")
             case "groups-general": store.show("kart")
@@ -107,6 +107,23 @@ enum Scenes {
                 store.show(["groups-info": "tracks", "groups-info-general": "kart"][scene] ?? "robin"); try? await Task.sleep(for: .milliseconds(300)); store.showsInfo = true
             case "groups-invite", "groups-invite-unlisted": store.show(scene == "groups-invite" ? "sound" : "tracks"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "groups-everyone": store.show("kart"); store.keep.drafts["kart"] = "Build 48 is out. @e"
+            case let scene where scene.hasPrefix("groups-agents"):
+                await source.own(Sample.mine.map { var a = $0; if a.here == true { a.here = nil; a.device = "Sam’s Mac" }; return a }); await source.tell("Finch", listening: false); await store.load(); await store.refreshAgents()
+                let bringing = ["groups-agents-bring": "kart", "groups-agents-bring-unlisted": "tracks", "groups-agents-add": "tracks"][scene]
+                store.show(bringing ?? (scene == "groups-agents-mention" ? "tracks" : "kart"))
+                if scene == "groups-agents-mention" { store.keep.drafts["tracks"] = "@w"; store.writing = "tracks" }
+                try? await Task.sleep(for: .milliseconds(300))
+                if bringing != nil { store.adding = scene == "groups-agents-add" ? .both : .agent; break }
+                if scene == "groups-agents-new" {
+                    store.keep.newChats["g-kart"] = NewChat(title: "Windmill", people: store.others(in: "g-kart").filter { ["Lee", "Wren"].contains($0.name) }.map(\.id)); store.beginStarting(in: "g-kart"); break
+                }
+                if scene == "groups-agents-mention" { break }
+                if scene == "groups-agents-info" { _ = await store.bring(Sample.mine[1], to: "kart"); store.showsInfo = true; break }
+                guard let mine = store.messages["kart"]?.first(where: { $0.from?.isMe == true && $0.isTalk }) else { break }
+                try? await source.say("The second one, with the bridge.", as: Sample.kartGroup.members[2], in: "kart", replyingTo: mine.id); try? await Task.sleep(for: .milliseconds(300))
+                guard let now = store.messages["kart"]?.first(where: { $0.id == mine.id }) else { break }
+                if scene == "groups-agents-asks" { store.deleting = now; break }
+                store.delete(now); if scene == "groups-agents-thread" { store.reply(to: mine.id) }
             case "groups-left": await store.leave(group: "g-kart"); store.show("sound")
             case "empty", "tweet": store.show("editor")
             case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))

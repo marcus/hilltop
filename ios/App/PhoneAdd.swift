@@ -11,6 +11,7 @@ struct AddSheetPhone: View {
     var place: Chat.ID?
     @State private var everything = false
     @State private var picked: [Member.ID] = []
+    @State private var brought: Set<MyAgent.ID> = []
     @State private var working = false
     @State private var sharing: Shared?
     @State private var height: CGFloat = 320
@@ -23,8 +24,9 @@ struct AddSheetPhone: View {
             VStack(alignment: .leading, spacing: 32) {
                 if some { AddFromGroup(store: store, chat: chat, picked: $picked) { store.adding = nil } }
                 if !picked.isEmpty {} else if only, let group, let general = group.general {
-                    Button { store.invite(to: general) } label: { Text("Invite Someone to \(group.title)").fontWeight(.semibold).frame(maxWidth: .infinity) }
-                        .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: !some))
+                    if !mine.isEmpty { VStack(alignment: .leading, spacing: 8) { title("Bring an Agent"); MyAgents(store: store, chat: chat.id, agents: mine, brought: $brought) } }
+                    Button { store.invite(to: general, showing == .agent ? .agent : .both) } label: { Text(showing == .agent ? "Bring a New Agent to \(group.title)" : "Invite Someone to \(group.title)").fontWeight(.semibold).frame(maxWidth: .infinity) }
+                        .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: !some && mine.isEmpty))
                 } else {
                     if showing != .agent { invite }
                     if showing != .invite { agent }
@@ -36,10 +38,17 @@ struct AddSheetPhone: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .disabled(working)
+        .task { await store.refreshAgents() }
         .presentationDetents([.height(height)]).presentationDragIndicator(.visible).presentationBackground(Color(theme.page))
         .sheet(item: $sharing) { ShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
     }
 
+    /// Your agents that can come. Those in the group already are among its people and agents above.
+    private var mine: [MyAgent] {
+        guard showing != .invite else { return [] }
+        let there = showing == .agent ? [] : store.missing(from: chat).filter(\.isMyAgent).map(\.name)
+        return MyAgents.shown(store, outside: chat, brought).filter { !there.contains($0.name) }
+    }
     private var invite: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
@@ -68,9 +77,10 @@ struct AddSheetPhone: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 title("Bring an Agent")
-                hint(store.isOffline ? "The prompt will work once you’re back online." : "A prompt for one agent, on any computer.")
+                if !mine.isEmpty { MyAgents(store: store, chat: place ?? chat.id, agents: mine, brought: $brought).padding(.bottom, 8) }
+                hint(store.isOffline ? "The prompt will work once you’re back online." : mine.isEmpty ? "A prompt for one agent, on any computer." : "A prompt for a new agent, on any computer.")
             }
-            button("Share Prompt", primary: showing == .agent) { await store.agentPrompt(for: place) }
+            button("Share Prompt", primary: showing == .agent && mine.isEmpty) { await store.agentPrompt(for: place) }
         }
     }
 

@@ -22,6 +22,10 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var deviceName: String?
     /// The same for one person in every group.
     public var contact: String?
+    /// An agent that was added, and whose computer hasn’t answered since.
+    public var waiting: Bool?
+    /// False when it is known that nothing listens for the agent.
+    public var listening: Bool?
     /// Where they have said a reply is coming, one for each place.
     public var replying: [Replying]?
 
@@ -286,9 +290,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
         let people = roster.filter { $0.kind == .person }
         var agents: [Member.ID: [Member]] = [:], alone: [MemberGroup] = []
         for agent in roster where agent.kind == .agent {
-            // An agent on its own computer has its own seat and only names its person. When two people share that name, don't guess.
-            let named = people.filter { $0.name == agent.owner }
-            if let person = people.first(where: { $0.seat == agent.seat }) ?? (named.count == 1 ? named[0] : nil) {
+            if let person = members.human(of: agent) {
                 agents[person.id, default: []].append(agent)
             } else { alone.append(MemberGroup(lead: agent)) }
         }
@@ -380,7 +382,7 @@ extension Member {
     func detail(nested: Bool = false) -> String? {
         let parts = kind == .person
             ? [isMe ? "You" : nil, invitedBy.map { "Invited by \($0)" }]
-            : [nested ? "Agent" : isMyAgent ? "Your agent" : owner.map { "\($0)’s agent" } ?? "Agent", deviceName]
+            : [nested ? "Agent" : isMyAgent ? "Your agent" : owner.map { "\($0)’s agent" } ?? "Agent", deviceName, absence]
         let shown = parts.compactMap { $0 }.filter { !$0.isEmpty }
         return shown.isEmpty ? nil : shown.joined(separator: " · ")
     }

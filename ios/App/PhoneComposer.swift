@@ -37,11 +37,7 @@ struct PhoneComposer: View {
     /// On its side with very large text, there is only room for the words.
     private var onlyMenu: Bool { tall == .compact && size.isAccessibilitySize }
     private var isEmpty: Bool { edit?.isBlank ?? store.isBlank(in: place) }
-    private var names: [Member] {
-        guard let mention else { return [] }
-        let found = chat.mentionable.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
-        return found.contains { $0.name.caseInsensitiveCompare(mention) == .orderedSame } ? [] : Array(found.prefix(5))
-    }
+    private var names: [Mention] { mention.map { store.mentions($0, in: chat, most: 5, adding: edit == nil) } ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -155,16 +151,16 @@ struct PhoneComposer: View {
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(names) { m in
-                Button { completion = m.name } label: {
+                Button { completion = m.member.name; if m.adds { store.add(named: m.member, in: thread) } } label: {
                     HStack(spacing: 10) {
-                        MentionIcon(member: m, chat: chat, size: 28)
-                        Text(m.name).fontWeight(.medium).foregroundStyle(Color(theme.ink))
-                        if let whose = m.isEveryone ? chat.everyone : m.ownership { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                        MentionIcon(member: m.member, chat: m.adds ? store.group(of: chat)?.room ?? chat : chat, size: 28)
+                        Text(m.label).fontWeight(.medium).foregroundStyle(Color(theme.ink))
+                        if let whose = m.member.isEveryone ? chat.everyone : m.member.whose { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
                     .lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Mention \(m.label)")
+                .buttonStyle(.plain).accessibilityLabel(m.spoken)
             }
         }
     }

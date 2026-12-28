@@ -42,13 +42,52 @@ import SwiftUI
     // The sheets.
     s = await fresh()
     try await sheet(NewChatSheet(store: s, place: kart), "new", 390)
-    s.keep.newChats[kart] = NewChat(title: "Skid marks", people: s.people(in: kart).prefix(2).map(\.id)); try await sheet(NewChatSheet(store: s, place: kart), "new-people", 390)
+    s.keep.newChats[kart] = NewChat(title: "Skid marks", people: s.others(in: kart).prefix(2).map(\.id)); try await sheet(NewChatSheet(store: s, place: kart), "new-people", 390)
     s.keep.newChats[kart]?.chosen = true; try await sheet(NewChatSheet(store: s, place: kart), "new-people-open", 390)
-    s.keep.newChats[kart] = NewChat(people: [s.people(in: kart)[0].id]); try await sheet(NewChatSheet(store: s, place: kart), "new-direct", 390)
+    s.keep.newChats[kart] = NewChat(people: [s.others(in: kart)[0].id]); try await sheet(NewChatSheet(store: s, place: kart), "new-direct", 390)
     try await sheet(NewChatSheet(store: s, place: "Mika"), "add-a-chat", 330)
     await s.refreshOpenChats(kart); try await sheet(BrowseChats(store: s, group: kart), "browse", 420)
     for id in ["sound", "tracks", "kart"] {
         s.show(id); try await Task.sleep(for: .milliseconds(100))
         try await shoot(AddPopover(store: s, chat: s.selected!, showing: .both).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), "invite-\(id)", to: out, size: NSSize(width: 288, height: 480))
+    }
+
+}
+
+/// The agents of a group: picked beside people, brought by you, and not here yet. And a deleted message.
+@MainActor func groupAgents(to out: URL) async throws {
+    let kart = "g-kart", source = Sample.groups(); await source.own(Sample.mine)
+    let s = await store(source); await s.refreshAgents()
+    func window(_ name: String) async throws { try await Task.sleep(for: .milliseconds(150)); try await shoot(MainWindow(store: s), name, to: out, size: NSSize(width: 980, height: 680)) }
+    func popover(_ name: String, _ chat: Chat.ID, _ showing: ChatStore.AddPopover, _ height: CGFloat) async throws {
+        s.show(chat); try await Task.sleep(for: .milliseconds(150))
+        try await shoot(AddPopover(store: s, chat: s.selected!, showing: showing).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), name, to: out, size: NSSize(width: 288, height: height))
+    }
+    func named(_ names: String...) -> [Member.ID] { names.compactMap { n in s.others(in: kart).first { $0.name == n }?.id } }
+
+    s.keep.newChats[kart] = NewChat(title: "Windmill", people: named("Lee", "Wren"))
+    try await shoot(NewChatSheet(store: s, place: kart).modifier(Themed()), "agents-new", to: out, size: NSSize(width: 420, height: 460))
+    s.keep.newChats[kart] = NewChat(title: "Windmill", people: named("Robin", "Finch"))
+    try await shoot(NewChatSheet(store: s, place: kart).modifier(Themed()), "agents-new-both", to: out, size: NSSize(width: 420, height: 460))
+    try await popover("agents-add-unlisted", "tracks", .both, 460)
+    try await popover("agents-bring-general", "kart", .agent, 320)
+    try await popover("agents-bring-unlisted", "tracks", .agent, 320)
+    try await popover("agents-bring-by-itself", "Mika", .agent, 320)
+    await source.own([]); await s.refreshAgents(); try await popover("agents-bring-none", "kart", .agent, 200)
+    await source.own(Sample.mine + ["Pip", "Finch", "Marlow", "A very long name for an agent"].map { MyAgent(name: $0, device: "Laptop upstairs", listening: true) }); await s.refreshAgents()
+    try await popover("agents-bring-many", "kart", .agent, 420)
+    await source.own(Sample.mine); await s.refreshAgents()
+
+    s.show("tracks"); s.keep.drafts["tracks"] = "@w"; try await window("agents-mention"); s.keep.drafts["tracks"] = nil
+    s.show("kart"); _ = await s.bring(Sample.mine[1], to: "kart"); await source.tell("Finch", listening: false); await s.load()
+    try await Task.sleep(for: .milliseconds(150)); s.showsInfo = true; try await window("agents-absent")
+    s.showInfo(ofGroup: kart); try await window("agents-absent-group")
+    _ = await s.bring(Sample.mine[1], to: "sound"); s.showInfo(of: "sound"); try await window("agents-absent-chat"); s.show("kart")
+    s.showsInfo = false; s.keep.drafts["kart"] = "@"; try await window("agents-mention-absent"); s.keep.drafts["kart"] = nil
+
+    if let mine = s.messages["kart"]?.first(where: { $0.from?.isMe == true && $0.isTalk }) {
+        try await source.say("The second one, with the bridge.", as: Sample.kartGroup.members[2], in: "kart", replyingTo: mine.id)
+        try await Task.sleep(for: .milliseconds(150)); s.delete(s.messages["kart"]!.first { $0.id == mine.id }!)
+        try await window("deleted"); s.reply(to: mine.id); try await window("deleted-thread")
     }
 }

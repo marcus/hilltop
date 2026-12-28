@@ -3,11 +3,14 @@ import SwiftUI
 /// Whom something is for, as in Messages: a line with the people you picked and room to type a name, and those you can still pick under it.
 struct PeoplePicker: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
     /// Everyone there is to pick from, and the chat or group their icons come from.
     let people: [Member], room: Chat
     @Binding var picked: [Member.ID]
     var label = "To"
     let placeholder: String
+    /// Why someone can’t be picked, in a few words beside their name. Nil when they can.
+    var refusal: (Member) -> String? = { _ in nil }
     /// How many rows show before the rest scrolls. Nil where the page scrolls as a whole.
     var rows: Int?
     /// Return, with nothing typed.
@@ -25,8 +28,10 @@ struct PeoplePicker: View {
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
     private var chosen: [Member] { picked.compactMap { id in people.first { $0.id == id } } }
+    /// Those you can pick, and then the others.
     private var found: [Member] {
-        people.filter { m in !picked.contains(m.id) && (query.isEmpty || m.name.localizedStandardContains(query)) }
+        let all = people.filter { m in !picked.contains(m.id) && (query.isEmpty || m.name.localizedStandardContains(query)) }
+        return all.filter { refusal($0) == nil } + all.filter { refusal($0) != nil }
     }
 
     var body: some View {
@@ -58,11 +63,11 @@ struct PeoplePicker: View {
     private var field: some View {
         PlainField(label: placeholder, text: $text).focused($typing).autocorrectionDisabled().accessibilityLabel("Name of someone")
             .onSubmit {
-                if query.isEmpty { submit() } else if let one = found.dropFirst(choice).first { pick(one) }
+                if query.isEmpty { submit() } else if let one = found.dropFirst(choice).first, refusal(one) == nil { pick(one) }
                 typing = true
             }
             #if os(macOS)
-            .onKeyPress(.downArrow) { choice = min(choice + 1, max(found.count - 1, 0)); return .handled }
+            .onKeyPress(.downArrow) { choice = min(choice + 1, max(found.count { refusal($0) == nil } - 1, 0)); return .handled }
             .onKeyPress(.upArrow) { choice = max(choice - 1, 0); return .handled }
             #endif
             .onKeyPress(.delete) {
@@ -81,24 +86,29 @@ struct PeoplePicker: View {
             .padding(.leading, 4).padding(.trailing, 10).frame(minHeight: Self.token)
             .background(Color(theme.control), in: Capsule()).contentShape(Capsule())
         }
-        .buttonStyle(.plain).help("Remove \(m.name)").accessibilityLabel(m.name).accessibilityHint("Removes them")
+        .buttonStyle(.plain).help("Remove \(m.name)").accessibilityLabel(m.label).accessibilityHint("Takes the name out")
     }
 
     private func list(_ found: [Member]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(found.enumerated()), id: \.element.id) { i, m in
+                let why = refusal(m)
                 Button { pick(m) } label: {
                     HStack(spacing: Self.gap) {
-                        MemberIcon(m, in: room, size: Self.icon)
-                        Text(m.name).font(theme.type.control).foregroundStyle(Color(theme.ink)).lineLimit(1)
+                        MemberIcon(m, in: room, size: Self.icon).opacity(why == nil ? 1 : 0.45)
+                        // Very large text has no room for both on one line.
+                        (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Self.gap))) {
+                            Text(m.name).font(theme.type.control).foregroundStyle(Color(theme.ink)).opacity(why == nil ? 1 : 0.45)
+                            if let about = why ?? m.whose { Text(about).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                        }
                         Spacer(minLength: 0)
-                    }
+                    }.lineLimit(1)
                     .padding(.horizontal, 8).frame(minHeight: Self.row)
-                    .background(m.id == pointed || i == choice && !query.isEmpty ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(why == nil && (m.id == pointed || i == choice && !query.isEmpty) ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).onHover { pointed = $0 ? m.id : pointed == m.id ? nil : pointed }
-                .accessibilityLabel(m.name).accessibilityHint("Adds them")
+                .buttonStyle(.plain).disabled(why != nil).onHover { pointed = $0 ? m.id : pointed == m.id ? nil : pointed }
+                .accessibilityLabel([m.name, why ?? m.whose].compactMap { $0 }.joined(separator: ", ")).accessibilityHint(why == nil ? "Adds the name" : "")
             }
         }
         .padding(.horizontal, -8).padding(.vertical, 6)

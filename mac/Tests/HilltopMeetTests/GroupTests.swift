@@ -20,7 +20,7 @@ import Testing
         #expect(names(store) == ["Tiny Kart", "  General", "  Friday build", "  Menu screens", "  Sound", "  Track ideas", "  Robin", "Pocket Synth", "  General", "  Presets", "Sketchpad app", "Mika"])
         // Whatever is said, everything in a group keeps its place.
         let before = names(store)
-        try await source.say("Hello?", as: Sample.kartGroup.people[0], in: "menu"); await tell(store, "menu", from: source)
+        try await source.say("Hello?", as: Sample.kartGroup.others[0], in: "menu"); await tell(store, "menu", from: source)
         #expect(names(store) == before)
         _ = try await source.pin("sound", true); _ = try await source.pin(group: "g-synth", true)
         store = await loaded(source)
@@ -69,22 +69,22 @@ import Testing
 
     @Test func pickingPeopleMakesItForThem() {
         var new = NewChat()
-        #expect(new.isOpen && !new.isReady)
+        #expect(new.isOpen() && !new.isReady())
         new.title = "Sound"
-        #expect(new.isOpen && new.isReady)
+        #expect(new.isOpen() && new.isReady())
         new.people = ["robin/"]
-        #expect(!new.isOpen && new.isReady)
+        #expect(!new.isOpen() && new.isReady())
         new.title = ""
-        #expect(new.isReady)
+        #expect(new.isReady())
         // An open one is found by its name.
         new.chosen = true
-        #expect(new.isOpen && !new.isReady)
+        #expect(new.isOpen() && !new.isReady())
     }
 
     @Test func onePersonAndNoNameIsTheDirectChatThereIs() async {
         let store = await loaded(Sample.groups())
-        let robin = store.people(in: "g-kart").first { $0.name == "Robin" }!, lee = store.people(in: "g-kart").first { $0.name == "Lee" }!
-        #expect(store.people(in: "g-kart").map(\.name) == ["Robin", "Lee", "Kit"])
+        let robin = store.others(in: "g-kart").first { $0.name == "Robin" }!, lee = store.others(in: "g-kart").first { $0.name == "Lee" }!
+        #expect(store.others(in: "g-kart").map(\.name) == ["Robin", "Lee", "Kit", "Wren", "Finch"])
         store.keep.newChats["g-kart"] = NewChat(people: [robin.id]); await store.startChat(in: "g-kart")
         #expect(store.selection == "robin")
         store.keep.newChats["g-kart"] = NewChat(people: [lee.id]); await store.startChat(in: "g-kart")
@@ -146,7 +146,7 @@ import Testing
         // Everyone in the group is in General.
         #expect(store.removal(of: lee, from: { var general = chat; general.id = "kart"; return general }()) == nil)
         #expect(store.isWhole(store.chat("kart")!) && !store.isWhole(store.chat("tracks")!))
-        #expect(store.missing(from: store.chat("tracks")!).map(\.name) == ["Robin"])
+        #expect(store.missing(from: store.chat("tracks")!).map(\.name) == ["Robin", "Wren", "Finch"])
     }
 
     @Test func searchFindsSomeoneOnce() async {

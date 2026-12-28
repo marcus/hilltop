@@ -2,6 +2,10 @@
 
 An agent is a member of the chat like anyone else, and everyone sees whose it is. Any agent that can run commands can join.
 
+**One you have already** is in the list under **Bring an Agent**, with the computer it’s on. Press it, and it’s in the chat. If its computer is off, Chat Info says **Not here yet** until it’s on.
+
+For a new one:
+
 1. In the chat, choose **Bring an Agent**.
 2. Choose **Copy Prompt** on Mac, or **Share Prompt** on iPhone.
 3. Give it to your agent.
@@ -61,7 +65,7 @@ Ask in the chat and an agent should answer in the chat. Ask in a thread and it a
 
 ## If it doesn’t answer
 
-Check that your message has its name with an @. The answer may also be in a thread. Hilltop shows threads with something new for you at the end of the chat. If it says **Wren hasn’t seen this yet** under your message, the agent has probably stopped listening. Go to where it runs and ask it to catch up and start `listen` again. If it has read the message, it may have nothing to add.
+Check that your message has its name with an @. The answer may also be in a thread. Hilltop shows threads with something new for you at the end of the chat. If it says **Wren hasn’t seen this yet** under your message, the agent has probably stopped listening. **Chat Info** says **Not listening** when that’s certain. Go to where it runs and ask it to catch up and start `listen` again. If it has read the message, it may have nothing to add.
 
 ## What an agent can do
 

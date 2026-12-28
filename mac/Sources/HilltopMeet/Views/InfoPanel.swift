@@ -159,6 +159,8 @@ private struct InfoPage: View {
             if store.isWhole(chat), let group = store.group(of: chat) {
                 heading("Everyone in \(group.title)")
                 EveryoneHere(chat: chat)
+                // Icons alone can’t say which agent won’t answer.
+                ForEach(chat.members.filter { $0.absence != nil }) { memberRow($0) }
             } else {
             heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
             VStack(alignment: .leading, spacing: 18) {

@@ -35,7 +35,7 @@ public final class ChatStore {
     /// Chat Info shows the page of the chat's group.
     public var showsGroup = false
     // These four are kept by chat, and by `place` for a thread.
-    public private(set) var messages: [String: [Message]] = [:]
+    public internal(set) var messages: [String: [Message]] = [:]
     public private(set) var hasEarlier: [String: Bool] = [:]
     /// You went to a message far back, and what is loaded there stops before the newest. The rest comes as you scroll down.
     private(set) var hasLater: [String: Bool] = [:]
@@ -128,6 +128,12 @@ public final class ChatStore {
     /// The page of it that Chat Info shows. Nil is Chat Info itself.
     public var sharedPage: SharedKind?
     public var adding: AddPopover?
+    /// Your own agents, wherever they are.
+    var agents: [MyAgent] = []
+    /// An agent on its way into a chat because you named it.
+    @ObservationIgnored var adds: Task<Void, Never>?
+    /// The message of yours you're asked about before it is deleted.
+    var deleting: Message?
     /// Where you're writing now, for the Format menu.
     public internal(set) var formatting: Writing?
     /// The last thing that went wrong, shown until the next action.
@@ -306,6 +312,7 @@ public final class ChatStore {
                 }
             }
             phase = .ready
+            Task { await refreshAgents() }
             if let pendingNotice {
                 self.pendingNotice = nil
                 open(notified: pendingNotice.chat, thread: pendingNotice.thread)
@@ -569,8 +576,9 @@ public final class ChatStore {
     func replace(_ m: Message) {
         for place in messages.keys where Self.parts(place).chat == m.chat {
             // One still on its way to the command brings its files along when it arrives.
-            if let i = messages[place]?.firstIndex(where: { $0.id == m.id && !$0.isPlaceholder }) { messages[place]?[i] = m }
+            if let i = messages[place]?.firstIndex(where: { $0.id == m.id && !$0.isPlaceholder }) { if m.isGone { messages[place]?.remove(at: i) } else { messages[place]?[i] = m } }
         }
+        tidy(after: m)
     }
 
     /// Forgets what was loaded of a chat, to read it whole when it is opened again.
@@ -811,9 +819,11 @@ public final class ChatStore {
         guard chat(id) != nil else { return }
         show(id); adding = nil; showsInfo = true; showsGroup = false
     }
-    func invite(to id: Chat.ID) {
+    /// Only you, and nothing said.
+    func isEmpty(_ chat: Chat) -> Bool { chat.isJustYou && !(messages[chat.id] ?? []).contains(where: \.isTalk) }
+    func invite(to id: Chat.ID, _ kind: AddPopover = .both) {
         guard chats.contains(where: { $0.id == id && $0.isActive }) else { return }
-        groupPage = nil; show(id); adding = .both
+        groupPage = nil; show(id); adding = kind
     }
 
     /// Opens the chat above or below in the list.
@@ -941,6 +951,7 @@ public final class ChatStore {
         if selection == chat.id { arrival = Arrival(id: id, at: .now, from: carried.isEmpty ? .box(place) : .someone); lastDelivery = .now }
         sends[place, default: 0] += 1
         keep.drafts[place] = nil; keep.named[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
+        await adds?.value
         do {
             let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
                 : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id)

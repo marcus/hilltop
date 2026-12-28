@@ -145,6 +145,7 @@ private struct ChatList: View {
             }.interactiveDismissDisabled(store.isStarting || store.joining?.busy == true)
         }
         .modifier(AsksToLeaveGroup(store: store, leaving: $leavingGroup))
+        .modifier(AsksToDelete(store: store))
         .sheet(isPresented: $store.pendingPairingSheet, onDismiss: {
             store.cancelPairingJoin()
             openPendingJoinLink()

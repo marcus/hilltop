@@ -393,13 +393,16 @@ private struct ChatHeader: View {
         }
     }
 
+    /// The empty chat has a button for each kind, with its own popover.
+    private var addsHere: Bool { store.selection == chat.id && (store.adding == .both || store.adding != nil && !store.isEmpty(chat)) }
+
     @ViewBuilder private var actions: some View {
         let row = HStack(spacing: 8) {
             if chat.isActive {
                 HeaderButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
                     // The chat you came from closes its own, not the one here.
-                    .popover(isPresented: Binding { store.adding == .both && store.selection == chat.id } set: { if !$0, store.adding == .both, store.selection == chat.id { store.adding = nil } }, arrowEdge: .bottom) {
-                        AddPopover(store: store, chat: chat, showing: .both).modifier(Themed())
+                    .popover(isPresented: Binding { addsHere } set: { if !$0, addsHere { store.adding = nil } }, arrowEdge: .bottom) {
+                        AddPopover(store: store, chat: chat, showing: store.adding ?? .both).modifier(Themed())
                     }
             }
             // Where Invite is once you're in it.

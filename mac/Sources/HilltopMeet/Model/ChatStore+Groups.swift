@@ -73,15 +73,16 @@ extension ChatStore {
     /// It becomes a group, and has no name to give it.
     func needsGroupName(_ place: String) -> Bool { chat(place).map { $0.group == nil && $0.automaticTitle == true } ?? false }
     /// Everyone to pick from where the new chat goes.
-    func people(in place: String) -> [Member] { (group(place)?.members ?? chat(place)?.members ?? []).filter { $0.kind == .person && !$0.isMe } }
+    func others(in place: String) -> [Member] { everyone(in: place).filter { !$0.isMe }.peopleFirst }
+    func everyone(in place: String) -> [Member] { group(place)?.members ?? chat(place)?.members ?? [] }
     func startChat(in place: String) async {
-        guard let new = keep.newChats[place], new.isReady, !isStarting, !needsGroupName(place) || new.isGroupNamed, group(place) != nil || chat(place) != nil else { return }
+        guard let new = keep.newChats[place], new.isReady(among: everyone(in: place)), !isStarting, !needsGroupName(place) || new.isGroupNamed, group(place) != nil || chat(place) != nil else { return }
         isStarting = true; problem = nil
         defer { isStarting = false }
-        let all = people(in: place)
+        let all = everyone(in: place)
         do {
             let chat = try await source.start(new.title.trimmingCharacters(in: .whitespacesAndNewlines), in: place, groupTitle: new.group.trimmingCharacters(in: .whitespacesAndNewlines),
-                                              with: new.people.compactMap { id in all.first { $0.id == id } }, open: new.isOpen)
+                                              with: new.people.compactMap { id in all.first { $0.id == id } }, open: new.isOpen(among: all))
             keep.newChats[place] = nil
             // The chat it began with is under a heading from now on, together with this one.
             await refreshGroups()
@@ -89,11 +90,11 @@ extension ChatStore {
             enter(chat)
         } catch { problem = ChatProblem.of(error).message }
     }
-    /// The people of its group who aren't in this chat yet.
-    func missing(from chat: Chat) -> [Member] { (group(of: chat)?.people ?? []).filter { m in !chat.members.contains { $0.id == m.id } } }
-    /// Puts people of the group in the open chat.
-    func add(_ people: [Member], sharingEverything: Bool) async -> Bool {
-        guard let chat = selected, chat.isActive, !people.isEmpty else { return false }
+    /// Those of its group who aren't in this chat yet, people first.
+    func missing(from chat: Chat) -> [Member] { (group(of: chat)?.others ?? []).filter { m in !chat.members.contains { $0.id == m.id } } }
+    /// Puts people and agents of the group in a chat, which is the open one unless you say.
+    func add(_ people: [Member], sharingEverything: Bool, to id: Chat.ID? = nil) async -> Bool {
+        guard let chat = chat(id ?? selection), chat.isActive, !people.isEmpty else { return false }
         problem = nil
         do { update(try await source.add(people, to: chat.id, sharingEverything: sharingEverything)); return true } catch { problem = ChatProblem.of(error).message; return false }
     }

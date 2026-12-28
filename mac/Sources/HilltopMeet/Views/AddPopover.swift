@@ -12,6 +12,7 @@ struct AddPopover: View {
     var place: Chat.ID?
     @State private var everything = false
     @State private var picked: [Member.ID] = []
+    @State private var brought: Set<MyAgent.ID> = []
     @State private var copied: String?
     @State private var working = false
     /// The link just made is one the server hasn't heard of yet, because there is no connection.
@@ -19,26 +20,37 @@ struct AddPopover: View {
 
     var body: some View {
         // Everyone in General is in the group already, and an unlisted chat takes only people who are.
-        let group = store.group(of: chat), some = !store.missing(from: chat).isEmpty && showing != .agent, only = group != nil && chat.listed != true
+        let group = store.group(of: chat), some = !store.missing(from: chat).isEmpty && showing != .agent, only = group != nil && chat.listed != true, mine = mine
         VStack(spacing: 18) {
             if some { AddFromGroup(store: store, chat: chat, picked: $picked) { store.adding = nil } }
             if !picked.isEmpty {} else if only, let group, let general = group.general {
                 if some { Divider() }
-                Button { store.invite(to: general) } label: { Text("Invite Someone to \(group.title)").font(theme.type.button).lineLimit(1).frame(maxWidth: .infinity) }
-                    .controlSize(.large).modifier(FloatingButton(primary: !some))
+                if !mine.isEmpty { MyAgents(store: store, chat: chat.id, agents: mine, brought: $brought); Divider() }
+                Button { store.invite(to: general, showing == .agent ? .agent : .both) } label: { Text(showing == .agent ? "Bring a New Agent to \(group.title)" : "Invite Someone to \(group.title)").font(theme.type.button).lineLimit(1).frame(maxWidth: .infinity) }
+                    .controlSize(.large).modifier(FloatingButton(primary: !some && mine.isEmpty))
             } else {
                 if some { Divider() }
                 if showing != .agent { invite }
                 if showing == .both { Divider() }
-                if showing != .invite { agent }
+                if showing != .invite {
+                    if !mine.isEmpty { MyAgents(store: store, chat: place ?? chat.id, agents: mine, brought: $brought); Divider() }
+                    agent
+                }
             }
             if let problem = store.problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(width: 256 * theme.type.chrome).padding(16)
         .disabled(working)
+        .task { await store.refreshAgents() }
         .onChange(of: everything) { _, _ in copied = nil; waiting = false }
     }
 
+    /// Your agents that can come. Those in the group already are among its people and agents above.
+    private var mine: [MyAgent] {
+        guard showing != .invite else { return [] }
+        let there = showing == .agent ? [] : store.missing(from: chat).filter(\.isMyAgent).map(\.name)
+        return MyAgents.shown(store, outside: chat, brought).filter { !there.contains($0.name) }
+    }
     private var invite: some View {
         let talked = (store.messages[place ?? chat.id] ?? []).contains(where: \.isTalk)
         return VStack(spacing: 12) {
@@ -69,7 +81,7 @@ struct AddPopover: View {
 
     private var agent: some View {
         VStack(spacing: 12) {
-            hint(store.isOffline ? "The prompt will work once you’re back online." : "A prompt for one agent, on any computer.")
+            hint(store.isOffline ? "The prompt will work once you’re back online." : mine.isEmpty ? "A prompt for one agent, on any computer." : "A prompt for a new agent, on any computer.")
             copyButton("Copy Prompt", kind: "prompt") {
                 if let text = await store.agentPrompt(for: place) { copy(text, as: "prompt") }
             }
@@ -102,7 +114,7 @@ struct AddPopover: View {
         Button { act(work) } label: {
             Text(copied == kind ? "Copied" : title).font(theme.type.button).frame(maxWidth: .infinity)
         }
-        .controlSize(.large).modifier(FloatingButton(primary: (showing != .both || kind == "link") && store.missing(from: chat).isEmpty))
+        .controlSize(.large).modifier(FloatingButton(primary: (showing != .both || kind == "link") && (kind == "link" || mine.isEmpty) && store.missing(from: chat).isEmpty))
     }
 
     private func act(_ work: @escaping () async -> Void) {

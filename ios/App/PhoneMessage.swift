@@ -60,6 +60,7 @@ struct PhoneMessage: View {
                 Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
                 CopyLinks(text: message.text)
             }
+            if message.canDelete(in: chat), let store { Button("Delete", systemImage: "trash", role: .destructive) { store.deleting = message } }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
         .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText).accessibilityFocused(heard, equals: message.id)
@@ -70,6 +71,7 @@ struct PhoneMessage: View {
             if let onReply { Button("Reply in Thread", action: onReply) }
             if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
             if message.canEdit(in: chat), let store { Button("Edit") { store.edit(message, in: thread) } }
+            if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
             if let store, isUnsent {
                 Button("Try Again") { store.sendAgain(message) }
                 Button("Delete") { store.delete(unsent: message) }

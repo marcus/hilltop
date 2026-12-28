@@ -65,6 +65,7 @@ struct MessageRow: View {
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
             CopyCode(text: message.text)
             CopyLinks(text: message.text)
+            if message.canDelete(in: chat), let store { Divider(); Button("Delete", role: .destructive) { store.deleting = message } }
         }
         .accessibilityElement(children: editing ? .contain : .ignore)
         .accessibilityLabel(spoken)
@@ -73,6 +74,7 @@ struct MessageRow: View {
             if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
             if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
             if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
+            if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
             CopyCode(text: message.text)
             OpenLinks(text: message.text)
             if let store, !message.isPlaceholder {

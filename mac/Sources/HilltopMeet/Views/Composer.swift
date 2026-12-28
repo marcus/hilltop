@@ -25,11 +25,9 @@ struct Composer: View {
     /// The thread's message box has the keyboard while it is open.
     private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread || isEditing ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
 
-    private var names: [Member] {
+    private var names: [Mention] {
         guard let mention, mention != dismissed else { return [] }
-        let found = chat.mentionable.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
-        // Nothing left to finish once the whole name is there.
-        return found.contains { $0.name.caseInsensitiveCompare(mention) == .orderedSame } ? [] : Array(found.prefix(6))
+        return store.mentions(mention, in: chat, most: 6)
     }
 
     var body: some View {
@@ -96,26 +94,31 @@ struct Composer: View {
         switch key {
         case .up: choice = (choice - 1 + names.count) % names.count
         case .down: choice = (choice + 1) % names.count
-        case .accept: completion = names[min(choice, names.count - 1)].name
+        case .accept: complete(names[min(choice, names.count - 1)])
         case .cancel: dismissed = mention
         }
         return true
     }
 
+    private func complete(_ m: Mention) {
+        completion = m.member.name
+        if m.adds { store.add(named: m.member, in: thread) }
+    }
+
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(names.enumerated()), id: \.element.id) { i, m in
-                Button { completion = m.name } label: {
+                Button { complete(m) } label: {
                     HStack(spacing: 8) {
-                        MentionIcon(member: m, chat: chat, size: 22)
-                        Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
-                        if let whose = m.isEveryone ? chat.everyone : m.ownership { Text(whose).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                        MentionIcon(member: m.member, chat: m.adds ? store.group(of: chat)?.room ?? chat : chat, size: 22)
+                        Text(m.label).font(theme.type.button).foregroundStyle(Color(theme.ink))
+                        if let whose = m.member.isEveryone ? chat.everyone : m.member.whose { Text(whose).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).lineLimit(1).frame(minHeight: 32)
                     .background(i == choice ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Mention \(m.label)")
+                .buttonStyle(.plain).accessibilityLabel(m.spoken)
             }
         }
         .frame(maxWidth: 320)

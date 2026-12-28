@@ -52,7 +52,7 @@ struct InfoChoice: View {
     }
 }
 
-/// Puts people of the group in one of its chats. They don't have to agree or be there.
+/// Puts people and agents of the group in one of its chats. They don't have to agree or be there.
 struct AddFromGroup: View {
     @Environment(\.theme) private var theme
     let store: ChatStore, chat: Chat
@@ -70,7 +70,7 @@ struct AddFromGroup: View {
     var body: some View {
         let people = store.missing(from: chat)
         VStack(alignment: .leading, spacing: 12) {
-            PeoplePicker(people: people, room: store.group(of: chat)?.room ?? chat, picked: $picked, label: "Add", placeholder: picked.isEmpty ? "Someone in \(store.group(of: chat)?.title ?? "")" : "", rows: Self.rows) { add() }
+            PeoplePicker(people: people, room: store.group(of: chat)?.room ?? chat, picked: chosen, label: "Add", placeholder: picked.isEmpty ? "Someone in \(store.group(of: chat)?.title ?? "")" : "", refusal: { store.cannotAdd($0, to: chat, with: picked) }, rows: Self.rows) { add() }
             // Anyone in the group can read an open chat from its beginning anyway.
             if chat.listed != true, !picked.isEmpty, (store.messages[chat.id] ?? []).contains(where: \.isTalk) {
                 HStack {
@@ -92,6 +92,13 @@ struct AddFromGroup: View {
             }
             if !picked.isEmpty { Button(action: add) { Text("Add to Chat").fontWeight(.semibold).frame(maxWidth: .infinity) }
                 .controlSize(.large).modifier(FloatingButton(primary: true)).disabled(working) }
+        }
+    }
+    /// Without its person, an agent can't be in an unlisted chat, so it goes with them.
+    private var chosen: Binding<[Member.ID]> {
+        Binding { picked } set: { now in
+            let gone = chat.listed == true ? [] : (store.group(of: chat)?.members ?? []).stranded(now, beside: chat.members).map(\.id)
+            picked = now.filter { !gone.contains($0) }
         }
     }
     private func add() {
