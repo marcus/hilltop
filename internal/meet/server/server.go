@@ -81,7 +81,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -141,6 +141,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chats/{chat}/chats", s.startChat)
 	mux.HandleFunc("POST /v1/chats/{chat}/places", s.givePlaces)
 	mux.HandleFunc("PUT /v1/chats/{chat}/about", s.putAbout)
+	mux.HandleFunc("POST /v1/usernames/find", s.findUser)
+	mux.HandleFunc("POST /v1/chats/{chat}/invitations", s.sendInvitation)
+	mux.HandleFunc("GET /v1/invitations", s.invitations)
+	mux.HandleFunc("PUT /v1/invitations", s.putInvitations)
+	mux.HandleFunc("POST /v1/invitations/{id}/ignore", s.ignoreInvitation)
 	mux.HandleFunc("POST /v1/stream", s.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
@@ -199,13 +204,13 @@ func status(code string) int {
 	switch code {
 	case proto.ErrNoMatch:
 		return http.StatusUnauthorized
-	case proto.ErrNotFound:
+	case proto.ErrNotFound, proto.ErrNoUser:
 		return http.StatusNotFound
 	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved:
 		return http.StatusForbidden
 	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone, proto.ErrPairingExpired, proto.ErrPairingUsed, proto.ErrNobody:
 		return http.StatusGone
-	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull, proto.ErrEmailTaken, proto.ErrNotYet:
+	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull, proto.ErrEmailTaken, proto.ErrNotYet, proto.ErrAlreadyIn:
 		return http.StatusConflict
 	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
@@ -401,6 +406,9 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 	s.notify(c)
 	if err == nil {
 		s.Push.Send(c.Push)
+		if accountID, _, _, _, err := s.Store.WatchAccount(credential(r)); err == nil {
+			s.invitationsChanged(accountID) // this may have been the answer to one
+		}
 	}
 }
 
@@ -464,9 +472,13 @@ func (s *Server) addLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) revokeLink(w http.ResponseWriter, r *http.Request) {
+	invited := s.Store.Invited(r.PathValue("link"))
 	c, err := s.Store.RevokeLink(r.PathValue("chat"), credential(r), r.PathValue("link"))
 	s.reply(w, struct{}{}, err)
 	s.notify(c)
+	if err == nil {
+		s.invitationsChanged(invited)
+	}
 }
 
 func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
@@ -739,7 +751,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 				s.hub.mu.Unlock()
 				accGone(err)
 			} else {
-				ready.Account = &proto.AccountChange{VaultVer: vaultVer, DevicesRev: devicesRev}
+				ready.Account = &proto.AccountChange{VaultVer: vaultVer, DevicesRev: devicesRev, InvitationsRev: s.Store.InvitationsRev(accountID)}
 			}
 		}
 	}
@@ -834,6 +846,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 						}
 						if more.Account.DevicesRev > out.Account.DevicesRev {
 							out.Account.DevicesRev = more.Account.DevicesRev
+						}
+						if more.Account.InvitationsRev > out.Account.InvitationsRev {
+							out.Account.InvitationsRev = more.Account.InvitationsRev
 						}
 						if more.Account.Pairing != "" {
 							out.Account.Pairing = more.Account.Pairing

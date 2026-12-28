@@ -39,6 +39,7 @@ func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Rea
 				line += " (" + one(v.DeviceName) + ")"
 			}
 			fmt.Fprintln(stdout, line+".")
+			invitationsLine(stdout, v)
 			if v.PendingRotations > 0 {
 				fmt.Fprintf(stdout, "%d third-party chat(s) waiting to rotate credentials.\n", v.PendingRotations)
 			}
@@ -70,7 +71,7 @@ func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Rea
 		})
 	}
 	if a.pos[1] != "create" {
-		return usage("Usage: account [status | create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json | delete [--from-json | --password-stdin]].")
+		return usage("Usage: account [status | create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json | delete [--from-json | --password-stdin] | invitations on|off].")
 	}
 	var in struct {
 		Username   string `json:"username"`

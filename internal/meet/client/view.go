@@ -139,6 +139,8 @@ type LinkView struct {
 	UsedBy   string `json:"used_by,omitempty"`
 	Pending  bool   `json:"pending,omitempty"` // not yet on the server, so it will not work yet
 	ForAgent string `json:"for_agent,omitempty"`
+	// ForUsername is who it was sent to, for one that invited them by username.
+	ForUsername string `json:"for_username,omitempty"`
 }
 
 type roster struct {
@@ -888,7 +890,7 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
+		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, for_username, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
 		if err != nil {
 			return err
 		}
@@ -897,7 +899,7 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 			var l LinkView
 			var secret []byte
 			var by, used string
-			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.Pending); err != nil {
+			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.ForUsername, &l.Pending); err != nil {
 				return err
 			}
 			l.Mine, l.MadeBy = by == ch.Seat, r.seatLabel(by)

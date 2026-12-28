@@ -43,6 +43,7 @@ Getting in
   start [TITLE] [--name NAME]  Open a chat.
   invite CHAT [--history now|all]
                                Make a link for one person or one agent.
+                               --username NAME asks someone with an account.
   prompt CHAT                  Make a link, in words to paste into an agent.
   bring CHAT --agent NAME      Add another agent on this computer.
   dismiss CHAT --agent NAME    Take it out again.
@@ -741,8 +742,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 		})
 	case "invite":
-		if err := a.need(1, "invite CHAT [--history now|all]"); err != nil {
+		if err := a.need(1, "invite CHAT [--history now|all] [--username NAME]"); err != nil {
 			return err
+		}
+		if a.seen["username"] {
+			return inviteUserCommand(ctx, c, a, as, stdout, show)
 		}
 		l, err := c.Invite(ctx, a.pos[1], a.flags["history"], "")
 		if err != nil {
@@ -801,7 +805,12 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return chat(c.Remove(ctx, a.pos[1], strings.Join(a.pos[2:], " ")))
+	case "lookup", "invitations", "accept", "ignore":
+		return invitationCommand(ctx, c, a, as, stdout, show)
 	case "account":
+		if len(a.pos) > 1 && a.pos[1] == "invitations" {
+			return invitationCommand(ctx, c, a, as, stdout, show)
+		}
 		return accountCommand(ctx, c, a, stdin, stdout, show)
 	case "devices":
 		return devicesCommand(ctx, c, stdout, show)
@@ -1256,6 +1265,10 @@ func printLink(w io.Writer, l client.LinkView) {
 		what := "from now on"
 		if l.History == "all" {
 			what = "everything so far"
+		}
+		if l.ForUsername != "" {
+			fmt.Fprintf(w, "%s sent to %s, until %s. Shares %s.\n", short(l.ID), one(l.ForUsername), time.UnixMilli(l.Expires).Format("2 January"), what)
+			return
 		}
 		fmt.Fprintf(w, "%s\n  Works once, until %s. Shares %s. Private: send it only to who it is for.\n", l.URL, time.UnixMilli(l.Expires).Format("2 January"), what)
 	default:

@@ -34,6 +34,9 @@ import (
 //	vault_changed   the account vault was updated and reconciled
 //	pairing         another device requested QR pairing approval
 //	devices_changed the account's active device list changed
+//	invitation      someone invited this person by username, or an invitation
+//	                was answered or ended; Invitation says which
+//	account         whether the account is open to invitations changed
 type Event struct {
 	Type    string     `json:"type"`
 	Chat    string     `json:"chat,omitempty"`
@@ -48,6 +51,9 @@ type Event struct {
 	PairingID  string    `json:"pairing_id,omitempty"`
 	DevicesRev int64     `json:"devices_rev,omitempty"`
 	VaultVer   int64     `json:"vault_ver,omitempty"`
+
+	Invitation *InvitationView `json:"invitation,omitempty"`
+	Account    *AccountView    `json:"account,omitempty"`
 }
 
 // Wake tells an agent why to look and at what, or a person when Agent is empty.
@@ -133,6 +139,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	if _, err := c.changedGroups(groups, nil); err != nil {
 		return err
 	}
+	invited := toldInvitations{}
+	invited.news(c)
 	if opt.As != "" {
 		found := false
 		c.Store.View(func(tx *sql.Tx) error {
@@ -327,6 +335,14 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				return err
 			}
 		}
+		if opt.As != "" {
+			return nil // invitations are between people
+		}
+		for _, e := range invited.news(c) {
+			if err := out(e); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 
@@ -398,6 +414,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(retry)
 		clear(emitted)
 		clear(groups)
+		invited = toldInvitations{}
 		rotRetry = again{}
 		pushRetry, reading = again{}, readWatch{}
 		lastDevicesRev = 0
@@ -545,6 +562,14 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 									continue
 								}
 							}
+						}
+					}
+					if ac.InvitationsRev > 0 && ac.InvitationsRev != acc.InvitationsRev {
+						if err := c.fetchInvitations(ctx); refusal(err) == proto.ErrDeviceRemoved {
+							if err := wipeRemoved(m.server); err != nil {
+								return err
+							}
+							continue
 						}
 					}
 					if ac.Pairing != "" {

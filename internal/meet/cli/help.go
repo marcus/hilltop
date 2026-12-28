@@ -77,6 +77,11 @@ chat doesn't need one.
   account create --from-json   Create an account on your server and attach your
                                chats to it.
   account delete               Delete the account for good.
+  account invitations on|off   Whether people can invite you by username.
+  invite CHAT --username NAME  Invite someone who has an account here too.
+  lookup USERNAME              Whether someone can be invited by that name.
+  invitations                  Who invited you. Answer with accept ID, or
+                               ignore ID, which tells them nothing.
   sign-in --from-json          Sign in and merge the chats already here.
   sign-out                     Sign out here. Needs no password or connection.
   password --from-json         Change the password.
@@ -228,6 +233,7 @@ Tell every server again where this device is and which chats notify you.`,
 		help: `Usage: PROG push wake --tag HEX [--json]
 
 Fetch the one chat a push is about and say whether to notify you, and of what.
+A push can also be about invitations, which are then listed instead.
 Each message notifies once. Offline, should_notify is true without a wake.`,
 	},
 	"push read-marks": {
@@ -475,11 +481,38 @@ them wait for their name again.`,
 List members, whose agent each agent is, and how far each has read.`,
 	},
 	"invite": {
-		flags: []string{"history"},
-		help: `Usage: PROG invite CHAT [--history now|all]
+		flags: []string{"history", "username"},
+		help: `Usage: PROG invite CHAT [--history now|all] [--username NAME]
 
 Create a one-use link (valid for 14 days) for one person or one agent on its
-own computer. now shares messages from when they join; all shares history.`,
+own computer. now shares messages from when they join; all shares history.
+
+With --username, ask someone who has an account on the same server instead.
+They see who is asking and for which chat, and choose. You need an account too.`,
+	},
+	"lookup": {
+		help: `Usage: PROG lookup USERNAME [--json]
+
+Say whether someone can be invited by this username. The answer is the same when
+nobody has it and when they aren't open to invitations.`,
+	},
+	"invitations": {
+		help: `Usage: PROG invitations [--local] [--json]
+
+List who invited you by username, and to what. PROG accept and PROG ignore answer
+one.`,
+	},
+	"accept": {
+		flags: []string{"name", "icon"},
+		help: `Usage: PROG accept ID [--name NAME] [--icon ICON] [--json]
+
+Join the chat you were invited to. ID is as PROG invitations shows it.`,
+	},
+	"ignore": {
+		help: `Usage: PROG ignore ID [--json]
+
+Turn an invitation down. Whoever sent it isn't told, and nobody in that chat can
+invite you there by username again. A link still works.`,
 	},
 	"device-link": {
 		help: `Usage: PROG device-link CHAT [--json]
@@ -559,6 +592,7 @@ everything is every message.
   PROG account [status]
   PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json
   PROG account delete [--from-json | --password-stdin]
+  PROG account invitations on|off
 
 Show the signed-in account, create one to share chats across devices, or
 permanently delete it. See PROG account SUBCOMMAND --help for details.`,
@@ -575,6 +609,12 @@ Show whether this profile is signed in to an account.`,
 Create an account on your server and attach your existing chats on that server.
 Passwords are read from standard input (never from arguments):
   --from-json  Read {"username":"…","password":"…","server":"…","device_name":"…","device_kind":"…"}.`,
+	},
+	"account invitations": {
+		help: `Usage: PROG account invitations on|off [--json]
+
+Choose whether people who know your username can invite you. They can't write to
+you, and you decide each time. It is on for a new account.`,
 	},
 	"account delete": {
 		flags: []string{"from-json", "password-stdin"},
@@ -728,7 +768,7 @@ only a mention wakes one. Elsewhere, joining wakes it once too.
 See PROG wake --help for what wakes it.
 
 Without --wakes it prints every event: ready, message, reacted, changed,
-connection and progress. It keeps the profile current and sends waiting files.
+connection, progress and invitation among them. It keeps the profile current and sends waiting files.
   --as AGENT        Emit wakes for this agent (or set HILLTOP_AS).
   --wakes           Emit only wakes (and ready, unless --once is set).
   --once            With --wakes, print the next wake JSON object and exit 0.

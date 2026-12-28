@@ -85,8 +85,10 @@ type Health struct {
 	Straight bool `json:"straight,omitempty"`
 	Accounts int  `json:"accounts,omitempty"`
 	// Groups means a chat here can have other chats beside it.
-	Groups int  `json:"groups,omitempty"`
-	Email  bool `json:"email,omitempty"`
+	Groups int `json:"groups,omitempty"`
+	// Invitations means someone with an account here can be invited by username.
+	Invitations int  `json:"invitations,omitempty"`
+	Email       bool `json:"email,omitempty"`
 	// Push lists the push environments it can send to: production or sandbox.
 	Push []string `json:"push,omitempty"`
 }

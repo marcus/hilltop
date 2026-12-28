@@ -534,7 +534,7 @@ func TestARestoreWantsAnEmptyPlace(t *testing.T) {
 func TestSnapshotsHoldNoFilesAndARestoreForgetsThem(t *testing.T) {
 	w := newWorld(t)
 	robin := w.start()
-	plain := bytes.Repeat([]byte("ghost lap "), 20000)
+	plain := bytes.Repeat([]byte("ghost lap "), 40000) // more than an empty database
 	id, _ := w.share(robin, plain)
 	db := w.s.Store.(*DB)
 	dir := filepath.Dir(db.blobs.(disk).dir)

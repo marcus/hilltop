@@ -63,6 +63,11 @@ type AccountState struct {
 	DeviceNames      map[string]string        `json:"device_names,omitempty"`
 	PendingRotations []VaultPendingRotation   `json:"pending_rotations,omitempty"`
 	UnclaimedChats   map[string]bool          `json:"unclaimed_chats,omitempty"`
+
+	// What the home server last said about invitations by username.
+	InvitationsRev    int64 `json:"invitations_rev,omitempty"`
+	OpenToInvitations bool  `json:"open_to_invitations,omitempty"`
+	AskInvitations    bool  `json:"ask_invitations,omitempty"`
 }
 
 func (acc *AccountState) isDirty() bool {
@@ -88,6 +93,11 @@ type AccountView struct {
 	VaultVer         int64  `json:"vault_ver,omitempty"`
 	DevicesRev       int64  `json:"devices_rev,omitempty"`
 	PendingRotations int    `json:"pending_rotations,omitempty"`
+	// OpenToInvitations is whether others can invite this account by username.
+	// AskInvitations is true until its person has chosen, for an account made
+	// before that could be done.
+	OpenToInvitations bool `json:"open_to_invitations,omitempty"`
+	AskInvitations    bool `json:"ask_invitations,omitempty"`
 }
 
 // CreateAccountOptions configures account creation on a home server.
@@ -238,6 +248,9 @@ func (acc *AccountState) view() AccountView {
 		VaultVer:         acc.VaultVer,
 		DevicesRev:       acc.DevicesRev,
 		PendingRotations: len(acc.PendingRotations),
+
+		OpenToInvitations: acc.OpenToInvitations,
+		AskInvitations:    acc.AskInvitations,
 	}
 }
 
@@ -451,7 +464,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 		}
 		for _, q := range []string{
 			// The phone's push address stays, for whoever starts or signs in next.
-			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
+			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + invitationsConfig + `','` + pushDeviceTagConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
 		} {
@@ -699,8 +712,14 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		return nil, err
 	}
 
+	contact, err := cryptokit.Public(proto.ContactKey(vaultKey))
+	if err != nil {
+		return nil, err
+	}
+
 	var auth proto.AccountAuthResponse
 	err = c.call(ctx, "POST", homeServer, "/v1/accounts", "", proto.CreateAccountRequest{
+		Contact:         contact,
 		Username:        username,
 		Salt:            salt,
 		KDF:             kdf.Encode(),
@@ -782,6 +801,7 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		return nil, accountRefusal(err)
 	}
 	c.reconcilePush(ctx, "", nil)
+	c.fetchInvitations(ctx) // a listener asks again if this gets no answer
 	v := c.Account()
 	return &v, nil
 }
@@ -1142,6 +1162,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	_, _ = c.pushVault(ctx)
 
 	c.Sync(ctx, "")
+	c.fetchInvitations(ctx)
 	res.Account = c.Account()
 	return res, nil
 }

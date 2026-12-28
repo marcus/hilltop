@@ -42,6 +42,7 @@ type Store interface {
 	FileStore
 	PushStore
 	GroupStore
+	InvitationStore
 	Close() error
 }
 
@@ -108,6 +109,10 @@ func Open(dir string) (*DB, error) {
 		return nil, fmt.Errorf("cannot migrate accounts schema: %w", err)
 	}
 	if err := migrateGroups(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateInvitations(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
@@ -1291,6 +1296,13 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			var hasReadMarks bool
 			if hasReadMarks, err = hasColumn(tx, "read_marks", "device_id"); err == nil && hasReadMarks {
 				_, err = tx.Exec(`DELETE FROM read_marks`)
+			}
+		}
+		if err == nil {
+			// What a device saw since the snapshot may have had the same number.
+			var hasInvitations bool
+			if hasInvitations, err = hasColumn(tx, "accounts", "invitations_rev"); err == nil && hasInvitations {
+				_, err = tx.Exec(`UPDATE accounts SET invitations_rev=invitations_rev+1000000`)
 			}
 		}
 		if err == nil {

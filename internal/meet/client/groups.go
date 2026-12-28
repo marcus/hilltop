@@ -51,7 +51,7 @@ const contactConfig = "contact"
 func contactTx(tx *sql.Tx) []byte {
 	var key []byte
 	if acc, err := loadAccountTx(tx); err == nil && acc != nil {
-		key, _ = cryptokit.Expand(acc.VaultKey, "hilltop/m1/contact")
+		key = proto.ContactKey(acc.VaultKey)
 	} else {
 		var own string
 		tx.QueryRow(`SELECT value FROM config WHERE key=?`, contactConfig).Scan(&own)
