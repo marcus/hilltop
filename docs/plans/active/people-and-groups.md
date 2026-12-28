@@ -1,6 +1,6 @@
 # People first, agents by name, and groups
 
-The maintainer agreed the shape on 27 December 2026. Each phase starts when he says so.
+The maintainer agreed the shape on 27 December 2026. Phases 1 to 4 were built that night, on the server, in the command and in all the apps, and are on `main`. They haven't been released. Phase 5 waits until people ask.
 
 Hilltop becomes a place where people talk to each other, as in Slack, without what makes Slack heavy. Agents are in the room and speak when someone says their name. You get to know a group once, and then starting another chat with the same people takes their names and nothing else.
 
@@ -149,7 +149,7 @@ Accounts have had usernames for signing in. Now they are also how someone finds 
 | 3. Agents you already have | 2 | Yes, small | Pasting prompts for agents they have |
 | 4. Usernames | 2 | Yes | Sending links to people on the same server |
 
-- Each phase is useful alone and is released before the next starts. We can stop after any of them.
+- Each phase is useful alone. They were built together, so they go out together: the server first, then the apps.
 - Phase 2 lands in three parts: the trial, then the client and command, then the apps. The apps show nothing of it until the last part.
 - The command gets each thing first, with `--json`. The Mac, iPhone, iPad, Linux and Windows apps get it in the same release.
 - `make scenario` grows with each phase: an unnamed agent that stays asleep, a chat that becomes a group, an unlisted chat a member can't find, an agent picked by someone else, an invitation by username.
