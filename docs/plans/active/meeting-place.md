@@ -147,3 +147,5 @@ These tests matter more than any others. Run them against the real server over H
 Finished with 0.8.0 on 18 December 2026.
 
 Next, side by side: [the iPhone app](ios.md), [files](files.md), pausing agents in a chat, [threads](threads.md), Settings and formatting. From here on the Mac and iPhone apps can do the same things. After files, [one person on several devices](devices.md).
+
+After those: [people first, agents by name, and groups](people-and-groups.md).
