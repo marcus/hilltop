@@ -66,7 +66,7 @@ private struct InfoPage: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 2) {
                 if ofGroup != nil { ToolButton("Back to Chat Info", symbol: "chevron.backward") { store.showsGroup = false }.padding(.leading, -8) }
-                if chat.isDirect { Text(chat.title).font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).frame(minHeight: 28).accessibilityAddTraits(.isHeader) }
+                if chat.isDirect || store.isGeneral(chat) { Text(chat.title).font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).frame(minHeight: 28).accessibilityAddTraits(.isHeader) }
                 else if chat.isActive { name } else { heading("\(kind) Info") }
                 Spacer(minLength: 0)
                 ToolButton("Close Chat Info", symbol: "xmark") { store.showsInfo = false }

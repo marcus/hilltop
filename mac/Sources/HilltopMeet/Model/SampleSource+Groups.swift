@@ -15,7 +15,7 @@ extension SampleSource {
         if let i = list.firstIndex(where: { $0.id == place }), list[i].group == nil {
             let group = ChatGroup(id: id("g"), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: place)
             circles.append(group)
-            list[i].group = group.id; list[i].listed = true; list[i].title = "General"; list[i].automaticTitle = nil
+            list[i].group = group.id; list[i].title = "General"; list[i].automaticTitle = nil
             emit(.group(group)); _ = changed(i)
         }
         let group = circles[try groupIndex(list.first { $0.id == place }?.group ?? place)], me = group.members.first(where: \.isMe)!
@@ -34,7 +34,8 @@ extension SampleSource {
     }
     public func openChats(in group: ChatGroup.ID) throws -> [OpenChat] {
         try check()
-        return (list + elsewhere).filter { $0.group == group && $0.listed == true }.map { chat in
+        let general = circles[try groupIndex(group)].general
+        return (list + elsewhere).filter { $0.group == group && $0.listed == true && $0.id != general }.map { chat in
             OpenChat(id: chat.id, title: chat.title, members: chat.members.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon, mine: $0.mine) },
                      count: chat.members.count, lastAt: chat.lastAt, joined: list.contains { $0.id == chat.id } ? true : nil)
         }
@@ -112,7 +113,7 @@ extension SampleSource {
         let it = asked.remove(at: i), name = it.from ?? "Robin"
         let members = Sample.joined([(name, nil), ("Sam", nil)])
         var chat = Chat(id: "from-" + it.id, title: "General", state: "active", members: members, unread: 0, pending: 0, head: 0, lastAt: now().milliseconds)
-        chat.group = "g-" + it.id; chat.listed = true; chat.agentsPaused = true
+        chat.group = "g-" + it.id; chat.agentsPaused = true
         circles.append(ChatGroup(id: "g-" + it.id, title: it.title, state: "active", members: members, general: chat.id)); list.append(chat)
         let n = list.count - 1; _ = post(n, kind: "joined", from: nil, text: "Sam joined, invited by \(name)")
         return changed(n)
@@ -177,7 +178,7 @@ extension Sample {
             return m
         } + [started]
         var general = Chat(id: "kart", title: "General", state: "active", members: kartPeople, last: talk.last(where: \.isTalk), unread: 0, pending: 0, head: 9, lastAt: started.at)
-        general.group = kartGroup.id; general.listed = true; general.agentsPaused = true
+        general.group = kartGroup.id; general.agentsPaused = true
         for k in general.members.indices { general.members[k].readTo = 9 }
         let mine = [
             chat("sound", "Sound", in: kartGroup, ["Sam", "Robin", "Lee"], unread: 2, said: [

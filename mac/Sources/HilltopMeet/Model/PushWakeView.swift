@@ -70,18 +70,21 @@ struct PushWakeView: Decodable {
             let summary: String?
         }
         let title: String
+        let groupTitle: String?
         let thread: String?
         let messages: [Line]
         var seen: String? { messages.last { thread == nil ? $0.inChat != false : $0.thread == thread || $0.id == thread }?.id }
     }
     let found, shouldNotify, alreadyRead: Bool
-    let chat, title: String?
+    let chat, title, groupTitle: String?
     let wake: Preview?
     let unreadTotal: Int
     let offline: Bool?
     /// The push was about these and no chat.
     let invitations: [PersonalInvitation]?
 
+    /// “General” alone could be any of them.
+    private static func named(_ title: String, _ group: String?) -> String { [title, group ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") }
     func notification(_ original: UNNotificationContent, delivered: [UNNotificationRequest], sound: NotificationSound)
         -> (content: UNNotificationContent, remove: [String]) {
         let content = original.mutableCopy() as! UNMutableNotificationContent
@@ -94,7 +97,7 @@ struct PushWakeView: Decodable {
         if shouldNotify {
             content.interruptionLevel = .active
             content.sound = previous.contains { !$0.passive } ? nil : sound.sound
-            content.title = (wake?.title ?? title ?? original.title).printable()
+            content.title = (wake.map { Self.named($0.title, $0.groupTitle) } ?? title.map { Self.named($0, groupTitle) } ?? original.title).printable()
             // Offline, the original “New message” is all we have.
             if let wake, !wake.messages.isEmpty {
                 content.body = noticeText(wake.messages) {

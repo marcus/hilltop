@@ -182,6 +182,46 @@ import Testing
         #expect(read.name == "Sam" && read.folded.isEmpty && read.newChats.isEmpty)
     }
 
+    @Test func theFirstChatIsOpenToItsGroup() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        // The command says that only of the others.
+        #expect(await source.list.first { $0.id == "kart" }?.listed == nil)
+        #expect(try !#require(store.chat("kart")).isUnlisted)
+        await tell(store, "kart", from: source)
+        #expect(try !#require(store.chat("kart")).isUnlisted)
+    }
+
+    @Test func aGroupCanBecomeOneChatAgain() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.browsingIn = "g-synth"
+        await store.apply(.group(ChatGroup(id: "g-synth", title: "", state: "gone", members: [], general: "synth", changed: 90)))
+        #expect(store.group("g-synth") == nil && store.browsingIn == nil)
+        // Whoever was looking inside another chat of it is left in the one there is.
+        store.visit(.init(chat: "trailer", title: "Trailer"), from: "kart")
+        await store.apply(.group(ChatGroup(id: "g-kart", title: "", state: "gone", members: [], general: "kart", changed: 90)))
+        #expect(store.selection == "kart" && store.looking == nil && store.groups.isEmpty)
+    }
+
+    @Test func joiningAGroupAgainBringsItBack() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        var over = Sample.kartGroup; over.state = "removed"; over.note = "You were removed from this group."; over.changed = 61
+        store.update(over)
+        #expect(store.ending(of: try #require(store.chat("kart"))) == "You were removed from this group.")
+        // What is counted starts again with the new place in it.
+        await store.arrive(in: try #require(await source.list.first { $0.id == "kart" }))
+        #expect(store.group("g-kart")?.isActive == true && store.selection == "kart")
+    }
+
+    @Test func lookingInsideWithoutAConnectionSaysSoAndComesLater() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        await source.fail(with: ChatProblem(code: "offline", message: "You’re not connected."))
+        store.visit(.init(chat: "trailer", title: "Trailer"), from: "kart"); await store.reload("trailer")
+        #expect(store.messages["trailer"] == nil && store.problem == "You’re not connected.")
+        await source.fail(with: nil)
+        await store.apply(.connection(server: "https://chat.example.org", online: true))
+        #expect(store.messages["trailer"]?.count == 2 && store.problem == nil)
+    }
+
     @Test func anEmptyOpenChatSaysWhoCanJoin() async throws {
         let store = await loaded(Sample.groups())
         func chat(_ id: String) throws -> Chat { try #require(store.chat(id)) }

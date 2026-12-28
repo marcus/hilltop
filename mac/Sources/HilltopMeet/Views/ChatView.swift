@@ -490,7 +490,7 @@ private struct Ended: View {
     }
 
     private var note: some View {
-        Text(chat.note ?? "You’re no longer in this chat.").font(theme.type.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+        Text(store.ending(of: chat)).font(theme.type.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
     }
     private var delete: some View {
         // It comes where Leave Chat just was, so the second press of a double-click does nothing.

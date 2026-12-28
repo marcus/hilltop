@@ -73,6 +73,14 @@ final class PushTests: XCTestCase {
         XCTAssertNotNil(content.sound)
     }
 
+    func testAChatInAGroupNamesBoth() throws {
+        for json in [#"{"found":true,"chat":"kart","title":"General","group_title":"Tiny Kart","offline":true,"should_notify":true,"already_read":false,"unread_total":1}"#,
+                     #"{"found":true,"chat":"kart","title":"General","group_title":"Tiny Kart","should_notify":true,"already_read":false,"unread_total":1,"wake":{"title":"General","group_title":"Tiny Kart","messages":[{"from":{"name":"Robin"},"text":"Hello"}]}}"#] {
+            let view: PushWakeView = try CommandSource.read(Data(json.utf8))
+            XCTAssertEqual(view.notification(request("uuid").content, delivered: [], sound: .system).content.title, "General, Tiny Kart")
+        }
+    }
+
     func testPassiveReplacesOnlyPassiveUnlessAlreadyRead() throws {
         let previous = [request("old", thread: "kart", passive: true), request("alert", chat: "kart"), request("editor")]
         for read in [false, true] {

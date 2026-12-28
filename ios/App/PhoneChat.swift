@@ -563,7 +563,7 @@ struct Ended: View {
     var deletes = true
     var body: some View {
         VStack(spacing: 12) {
-            Text(chat.note ?? "You’re no longer in this chat.").font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
+            Text(store.ending(of: chat)).font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
             let group = store.group(of: chat).flatMap { $0.isActive ? nil : $0 }
             if deletes { Button(group == nil ? "Delete Chat" : "Delete Group") { Task { if let group { await store.forget(group: group.id) } else { await store.forget() } } }.controlSize(.large).modifier(FloatingButton()) }
         }

@@ -99,7 +99,7 @@ public struct NewChatSheet: View {
         Picker("Who can find it", selection: Binding { isOpen } set: { new.wrappedValue.chosen = $0 }) {
             Text("Open").tag(true); Text("Unlisted").tag(false)
         }
-        .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Who can find it")
+        .pickerStyle(.segmented).labelsHidden()
     }
     /// An unlisted chat can't have an agent without its person. While you haven't chosen, picking one keeps the chat open.
     private func refusal(_ m: Member) -> String? {

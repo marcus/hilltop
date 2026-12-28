@@ -370,6 +370,8 @@ public final class ChatStore {
             if let notice = Notice(id, wake) { notifier?.show(notice) }
         case .connection(let server, let online):
             if online { offlineServers.remove(server); files.tryAgain() } else { offlineServers.insert(server) }
+            // What is said in a chat you look inside comes from the server alone.
+            if online, let id = looking?.id, messages[id] == nil { problem = nil; await reload(id) }
         case .progress(let progress): files.sent(progress)
         // The server says so too when you sign out yourself.
         case .deviceRemoved where leftAccount: break
@@ -447,9 +449,13 @@ public final class ChatStore {
 
     /// Pinned chats hold their places at the top. The rest go by what happened last.
     private func sorted(_ list: [Chat]) -> [Chat] {
-        list.filter(\.isPinned).sorted { ($0.pinnedAt ?? 0, $0.id) < ($1.pinnedAt ?? 0, $1.id) }
+        // Everyone in a group is in its first chat, which is as open as a chat can be.
+        let generals = Set(groups.compactMap(\.general)), list = list.map { chat in var chat = chat; if generals.contains(chat.id) { chat.listed = true }; return chat }
+        return list.filter(\.isPinned).sorted { ($0.pinnedAt ?? 0, $0.id) < ($1.pinnedAt ?? 0, $1.id) }
             + list.filter { !$0.isPinned }.sorted { ($0.lastAt ?? 0, $0.id) > ($1.lastAt ?? 0, $1.id) }
     }
+
+    func sortChats() { chats = sorted(chats) }
 
     /// All of both, as the command has them.
     func take(_ groups: [ChatGroup], _ list: [Chat]) {
@@ -646,6 +652,7 @@ public final class ChatStore {
                     newFrom[place] = replies.isUnread ? replies.readTo : nil; setLine(in: place)
                 }
             } catch {
+                if looking?.id == id, messages[place] == nil { problem = ChatProblem.of(error).message }
                 // A thread that is no longer here, as after being let back in.
                 if thread != nil, keep.threads[id] == thread, ChatProblem.of(error).code == "no_message" { if id == selection { closeThread() } else { keep.threads[id] = nil } }
             }
@@ -1064,8 +1071,7 @@ public final class ChatStore {
         if invitation.ownDevice == true {
             j.busy = true; j.problem = nil; joining = j
             do {
-                let chat = try await source.join(j.link, name: "", icon: "")
-                enter(chat)
+                await arrive(in: try await source.join(j.link, name: "", icon: ""))
             } catch { refuse(j, error) }
             return
         }
@@ -1074,7 +1080,7 @@ public final class ChatStore {
         j.busy = true; j.problem = nil; joining = j
         do {
             try await introduce(name)
-            enter(await withOwnIcon(try await source.join(j.link, name: name, icon: j.icon), j.icon))
+            await arrive(in: await withOwnIcon(try await source.join(j.link, name: name, icon: j.icon), j.icon))
         } catch { refuse(j, error) }
     }
     /// An invitation may be days old. Go by who is here now.
@@ -1100,6 +1106,8 @@ public final class ChatStore {
         profile.name = name
     }
 
+    /// Its group comes first. You may have been in that before, and it still shows as over.
+    func arrive(in chat: Chat) async { if chat.group != nil { await refreshGroups() }; enter(chat) }
     func enter(_ chat: Chat) {
         update(chat)
         if !profile.name.isEmpty { keep.name = profile.name }

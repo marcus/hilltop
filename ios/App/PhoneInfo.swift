@@ -63,7 +63,7 @@ private struct InfoPage: View {
                     if let problem = store.problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                     if chat.isActive || chat.group != nil {
                         VStack(alignment: .leading, spacing: 0) {
-                            if chat.isDirect || !chat.isActive { Text(chat.title).font(.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader) } else { name }
+                            if chat.isDirect || !chat.isActive || store.isGeneral(chat) { Text(chat.title).font(.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader) } else { name }
                             if let group = store.group(of: chat) {
                                 NavigationLink(value: Page.group(group.id)) { GroupLink(chat: chat, group: group) {}.allowsHitTesting(false).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain)
                             }

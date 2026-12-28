@@ -48,6 +48,14 @@ extension ChatStore {
         take(fresh, list)
     }
     func update(_ group: ChatGroup) {
+        // Its other chats are over, and the first one is by itself again.
+        if group.state == "gone" {
+            groups.removeAll { $0.id == group.id }; keep.folded.remove(group.id)
+            if startingIn == group.id { startingIn = nil }; if browsingIn == group.id { browsingIn = nil }; if groupPage == group.id { groupPage = nil }
+            if looking?.group == group.id, let first = group.general { show(first) }
+            return
+        }
+        defer { sortChats() }
         guard let i = groups.firstIndex(where: { $0.id == group.id }) else { groups.append(group); return }
         // An answer and an event can pass each other.
         if let was = groups[i].changed, let now = group.changed, now < was { return }
@@ -66,6 +74,8 @@ extension ChatStore {
     /// The group you're in, or were in last.
     var usualGroup: ChatGroup? { [selected?.group, keep.lastGroup].lazy.compactMap { self.group($0) }.first(where: \.isActive) ?? orderedGroups.first(where: \.isActive) }
 
+    /// Why you can't write here any more. Everyone in the group is in its first chat, so that ends with the group.
+    func ending(of chat: Chat) -> String { (group(of: chat).flatMap { $0.isActive ? nil : $0.note } ?? chat.note) ?? "You’re no longer in this chat." }
     /// The first chat of a group you're in. You leave the group, not this.
     func isGeneral(_ chat: Chat) -> Bool { group(of: chat).map { $0.isActive && $0.general == chat.id } ?? false }
     /// A chat by itself with others in it can have another beside it.
