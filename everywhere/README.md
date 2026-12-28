@@ -31,6 +31,17 @@ go build -o bin/hilltop-desktop .
 
 `cd linux && makepkg` makes an Arch package with the app and the command. On Ubuntu, `linux/build.sh FOLDER hilltop.deb` makes one there. `windows/build.sh FOLDER` makes the installer for Windows on a Mac or on Linux. `CGO_ENABLED=0 GOOS=windows go build -ldflags "-H windowsgui"` makes just the app.
 
+## The screens on a phone
+
+Android shows the same screens. Open them with `?phone` in a desktop browser, in its phone mode with touch, to work on them without a phone.
+
+- `ui/src/lib/phone.ts` alone decides whether this is a phone. `room.svelte.ts` says what there is room for: one column on a phone, two on a tablet or an open fold.
+- What looks different is in each screen's own styles under `:global(.phone)`, and what all of them share is in `ui/src/phone.css`. Linux and Windows never have that class, so a change there can't reach them.
+- `sheet.ts` brings up from the bottom what floats beside its button elsewhere. `back.ts` knows what Back closes next: say so there for anything new that opens. `finger.ts` has holding, swiping and the tap you can feel.
+- A chat draws its latest messages first and the ones above a few at a time as you scroll, so it opens in a blink however long it is.
+
+Look at 360 wide with text at twice its size, too. That is where things break first.
+
 ## Try it with made-up people
 
 Never test with your own profile. This starts a server on your computer with Tiny Kart on it:
@@ -49,17 +60,6 @@ python3 scripts/sample.py /tmp/kart stop
 To try notifications, run Omarchy's own service on a display and bus of your own: copy `/usr/share/omarchy/shell`, let its `shell.qml` hold nothing but `plugins/notifications`, and start it with `quickshell -p` and another `HOME`. Then `quickshell ipc -p FOLDER call notifications invokeAction 1` presses **Reply**. It has no field to write in, reads the body as markup, and leaves a card up for its eight seconds even after Hilltop has taken it back.
 
 With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS_SERVER_PORT`, for a browser that takes pictures. With `-tags measure` it runs the script named in `HILLTOP_SCRIPT` in the real window. `scripts/switching.js` times switching chats, which has to stay under 33 ms.
-
-## The screens on a phone
-
-Android shows the same screens. Open them with `?phone` in a desktop browser, in its phone mode with touch, to work on them without a phone.
-
-- `ui/src/lib/phone.ts` alone decides whether this is a phone. `room.svelte.ts` says what there is room for: one column on a phone, two on a tablet or an open fold.
-- What looks different is in each screen's own styles under `:global(.phone)`, and what all of them share is in `ui/src/phone.css`. Linux and Windows never have that class, so a change there can't reach them.
-- `sheet.ts` brings up from the bottom what floats beside its button elsewhere. `back.ts` knows what Back closes next: say so there for anything new that opens. `finger.ts` has holding, swiping and the tap you can feel.
-- A chat draws its latest messages first and the ones above a few at a time as you scroll, so it opens in a blink however long it is.
-
-Look at 360 wide with text at twice its size, too. That is where things break first.
 
 ## Check it
 
