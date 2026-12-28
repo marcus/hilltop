@@ -89,7 +89,15 @@ extension ChatStore {
     func agents(outside chat: Chat) -> [MyAgent] { agents.filter { a in !chat.members.contains { $0.isMyAgent && $0.name == a.name } } }
     func bring(_ agent: MyAgent, to chat: Chat.ID) async -> Bool {
         problem = nil
-        do { update(try await source.bring(agent, to: chat)); await refreshAgents(); return true } catch { problem = ChatProblem.of(error).message; return false }
+        do {
+            do { update(try await source.bring(agent, to: chat)) } catch let gone as ChatProblem where gone.code == "no_agent" {
+                // Its ID changes when its computer signs out and in.
+                await refreshAgents()
+                guard let now = agents.first(where: { $0.name == agent.name && $0.device == agent.device }) else { throw ChatProblem(code: gone.code, message: "\(agent.name) is no longer one of your agents.") }
+                update(try await source.bring(now, to: chat))
+            }
+            await refreshAgents(); return true
+        } catch { problem = ChatProblem.of(error).message; return false }
     }
 
     /// Whom @ and some letters could mean. Nothing is left to finish once the whole name of someone here is there.

@@ -105,6 +105,16 @@ import Testing
         #expect(store.messages["kart"] == before && store.problem == "You’re not connected.")
     }
 
+    @Test func anAgentWhoseIDChangedStillComes() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        await source.own([MyAgent(id: "old", name: "Pip"), MyAgent(id: "b", name: "Marlow")]); await store.refreshAgents()
+        let pip = store.agents[0], marlow = store.agents[1]
+        await source.own([MyAgent(id: "other", name: "Pip", device: "Laptop"), MyAgent(id: "new", name: "Pip")])
+        #expect(await store.bring(pip, to: "kart") && store.problem == nil)
+        #expect(store.chats.first { $0.id == "kart" }?.members.first { $0.name == "Pip" }?.deviceName == nil)
+        #expect(await store.bring(marlow, to: "kart") == false && store.problem == "Marlow is no longer one of your agents.")
+    }
+
     @Test func aThreadWithNothingLeftCloses() async throws {
         let store = await loaded(Sample.groups())
         store.show("kart"); await store.reload("kart")

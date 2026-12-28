@@ -129,6 +129,7 @@ extension SampleSource {
     public func agents() -> [MyAgent] { mine }
     public func bring(_ agent: MyAgent, to chat: Chat.ID) throws -> Chat {
         try check()
+        guard mine.contains(where: { $0.id == agent.id }) else { throw ChatProblem(code: "no_agent", message: "You have no agent called \(agent.id).") }
         let i = try index(chat), me = list[i].me!
         var here = Member(seat: me.seat, agent: agent.name, name: agent.name, icon: agent.icon, kind: .agent, owner: me.name, mine: true, deviceName: agent.here == true ? nil : agent.device)
         // Another device takes a moment, or longer if it is off.
