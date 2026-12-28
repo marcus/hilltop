@@ -26,8 +26,10 @@ play=${PLAY:-0}
 [[ "$format" == apk || "$format" == aab ]] || { echo 'FORMAT must be apk or aab' >&2; exit 1; }
 [[ "$play" == 0 || "$play" == 1 ]] || { echo 'PLAY must be 0 or 1' >&2; exit 1; }
 
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
+if [[ ! -d "${ANDROID_HOME:-}/build-tools" && -d "$HOME/Library/Android/sdk/build-tools" ]]; then
+  ANDROID_HOME="$HOME/Library/Android/sdk"
+fi
+export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME"
 
 if [[ "${SCREENS:-}" != ready ]]; then
   (cd ../ui && pnpm install --frozen-lockfile && pnpm build)

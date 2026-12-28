@@ -8,7 +8,10 @@ set -euo pipefail
 in=$1
 out=$2
 dir=$(cd "$(dirname "$0")" && pwd)
-sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+sdk="${ANDROID_HOME:-}"
+if [[ ! -d "$sdk/build-tools" && -d "$HOME/Library/Android/sdk/build-tools" ]]; then
+  sdk="$HOME/Library/Android/sdk"
+fi
 tools_ver=$(sed -n "s/.*buildToolsVersion *= *'\([^']*\)'.*/\1/p" "$dir/build.gradle")
 tools="$sdk/build-tools/$tools_ver"
 [[ -x "$tools/apksigner" && -x "$tools/zipalign" ]] || { echo "Missing Android build-tools $tools_ver under $sdk" >&2; exit 1; }

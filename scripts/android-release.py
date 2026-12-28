@@ -20,7 +20,9 @@ NEWEST = 'android'  # the release where every Hilltop on Android looks for a new
 
 
 def apk_sha256(apk, tree):
-    sdk = Path(os.environ.get('ANDROID_HOME') or Path.home() / 'Library/Android/sdk')
+    sdk = Path(os.environ.get('ANDROID_HOME', ''))
+    if not (sdk / 'build-tools').is_dir() and (Path.home() / 'Library/Android/sdk/build-tools').is_dir():
+        sdk = Path.home() / 'Library/Android/sdk'
     tools_ver = re.search(r"buildToolsVersion\s*=\s*'([^']+)'", (tree / 'everywhere/android/build.gradle').read_text())[1]
     out = run(sdk / 'build-tools' / tools_ver / 'apksigner', 'verify', '--print-certs', apk)
     found = re.search(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})', out)
