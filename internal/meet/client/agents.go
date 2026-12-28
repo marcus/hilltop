@@ -327,16 +327,25 @@ func (r *roster) expect(tx *sql.Tx) {
 	}
 }
 
-// humanAt is the seat of the person an agent belongs to: its own, or that of
-// whoever invited it, or invited the agent that did.
-func humanAt(by map[string]string, cards map[string]Card, seat string) string {
+// humanAt is the seat and name of the person an agent in a group belongs to:
+// its own seat, or that of whoever invited it, or invited the agent that did.
+// It is empty when that seat is no longer in the group, as on the server.
+func humanAt(tx *sql.Tx, group, seat string) (human, name string) {
+	by, cards, err := invitations(tx, group)
+	if err != nil {
+		return "", ""
+	}
 	for range len(by) + 1 {
-		if cards[seat].Person != "" {
-			return seat
+		if name = cards[seat].Person; name != "" {
+			var in bool
+			if tx.QueryRow(`SELECT state='in' FROM members WHERE chat=? AND seat=?`, group, seat).Scan(&in); in {
+				return seat, name
+			}
+			break
 		}
 		seat = by[seat]
 	}
-	return ""
+	return "", ""
 }
 
 // onlyAgentsIn says whether a seat's card, here or in the group, names agents
