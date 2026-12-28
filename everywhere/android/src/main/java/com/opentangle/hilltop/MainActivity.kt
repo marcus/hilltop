@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     private var ready = false
     private var sending = true
     private var transferring = false
+    private val busy get() = files.busy || sending || transferring
+    private var leftWhileBusy = false
     private var started = false
     private var shared: Set<String>? = null
     private var pressed = JSONArray()
@@ -289,6 +291,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        // An import can finish during the animation back to Home.
+        leftWhileBusy = busy
         // WebView doesn't navigate when the user presses Home. Flush the
         // page's pending draft through the same hook used when closing it.
         if (ready && !gone) web.evaluateJavascript("dispatchEvent(new Event('pagehide'))", null)
@@ -301,7 +305,7 @@ class MainActivity : Activity() {
         if (!gone) web.onPause()
         client.stop()
         // Pickers and the share sheet stop us too. Wait for a later departure.
-        if (!isChangingConfigurations && !files.busy && !sending && !transferring) Updates.installInBackground(this, client)
+        if (!isChangingConfigurations && !leftWhileBusy && !busy) Updates.installInBackground(this, client)
         super.onStop()
     }
 
