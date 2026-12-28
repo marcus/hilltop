@@ -449,7 +449,6 @@ func (c *Client) listening(agent string) (done func(back bool)) {
 	if f == nil {
 		return func(bool) {}
 	}
-	f.Truncate(0)
 	return func(back bool) {
 		if back {
 			f.WriteAt([]byte(strconv.FormatInt(c.now(), 10)), 0)

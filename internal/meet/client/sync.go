@@ -453,6 +453,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			}
 			cursor = r.e.Pos
 		}
+		if err := c.deleteLate(tx, ch); err != nil {
+			return err
+		}
 		if files, err = takeDeleted(tx, ch.ID); err != nil {
 			return err
 		}
@@ -701,6 +704,9 @@ func (c *Client) flush(ctx context.Context, id string) error {
 				uploadAgain(tx, ch.ID, ref)
 			} else if problem == "" && op == opPost {
 				tx.Exec(`DELETE FROM uploads WHERE chat=? AND entry=?`, ch.ID, ref)
+			}
+			if problem != "" && op == opPlace {
+				tx.Exec(`UPDATE chats SET rev=-1 WHERE id=?`, ch.ID) // so look who is there after all
 			}
 			if problem != "" && op == opLink {
 				tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, ref)

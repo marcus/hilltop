@@ -443,7 +443,7 @@ func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	ver, c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req)
+	ver, c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req, s.now())
 	s.reply(w, proto.PutSeatResponse{Ver: ver}, err)
 	s.notify(c)
 }

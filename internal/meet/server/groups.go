@@ -229,7 +229,11 @@ func (d *DB) StartChat(group, cred string, r proto.StartChat, now int64) (c Chan
 		if err != nil {
 			return err
 		}
-		if err := give(tx, x, s.id, 0, []proto.Place{*r.Place}, nextAt(tx, group, now)); err != nil {
+		places := []proto.Place{*r.Place}
+		if r.Human != nil && !x.open {
+			places = append(places, *r.Human)
+		}
+		if err := give(tx, x, s.id, 0, places, nextAt(tx, group, now)); err != nil {
 			return err
 		}
 		card, _ := json.Marshal(r.Card)
@@ -237,7 +241,12 @@ func (d *DB) StartChat(group, cred string, r proto.StartChat, now int64) (c Chan
 			return err
 		}
 		c = heads(tx, x.id)
-		whom := []string{s.id}
+		if len(places) > 1 {
+			if c.Push, err = chatTargets(tx, x.id, s, now); err != nil {
+				return err
+			}
+		}
+		whom := placed(places)
 		if x.open {
 			whom = nil // everyone can look inside
 		}
@@ -256,11 +265,13 @@ func placed(places []proto.Place) (seats []string) {
 }
 
 // give lets seats in as by, who reads from the given time. Someone who is in
-// already stays as they are.
+// already stays as they are. An agent runs on its human's computer, so it is in
+// an unlisted chat only with them, and reads from no earlier.
 func give(tx *sql.Tx, x groupChat, by string, from int64, places []proto.Place, now int64) error {
 	if !validBoxes(x, places) {
 		return refuse(proto.ErrBadRequest)
 	}
+	var let []string
 	for _, p := range places {
 		if p.By != by || p.Since > now || !placeGood(x, p, from) {
 			return refuse(proto.ErrBadRequest)
@@ -285,6 +296,20 @@ func give(tx *sql.Tx, x groupChat, by string, from int64, places []proto.Place, 
 		}
 		if _, err := place(tx, x, p, now); err != nil {
 			return err
+		}
+		let = append(let, p.Seat)
+	}
+	if x.open {
+		return nil
+	}
+	for _, seat := range let {
+		human, good := humanOf(tx, x, seat), false
+		if human == "" {
+			continue
+		}
+		tx.QueryRow(`SELECT h.state='in' AND h.since<=a.since FROM seats h JOIN seats a ON a.chat=h.chat AND a.id=? WHERE h.chat=? AND h.id=?`, seat, x.id, human).Scan(&good)
+		if !good {
+			return refuse(proto.ErrBadRequest)
 		}
 	}
 	return nil
@@ -490,6 +515,9 @@ func (s *Server) startChat(w http.ResponseWriter, r *http.Request) {
 	c, err := s.Store.StartChat(r.PathValue("chat"), credential(r), req, s.now())
 	s.reply(w, struct{}{}, err)
 	s.notify(c)
+	if err == nil {
+		s.Push.Send(c.Push)
+	}
 }
 
 func (s *Server) givePlaces(w http.ResponseWriter, r *http.Request) {

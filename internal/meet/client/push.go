@@ -94,6 +94,7 @@ func (c *Client) pushesTo(ctx context.Context, server string) ([]string, error) 
 	if err := c.call(ctx, "GET", server, "/v1/health", "", nil, &h); err != nil {
 		return nil, errOffline
 	}
+	c.learnDeletes(server, h)
 	c.mu.Lock()
 	c.pushes[server] = h.Push
 	c.mu.Unlock()

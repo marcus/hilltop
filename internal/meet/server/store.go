@@ -34,7 +34,7 @@ type Store interface {
 	Log(chat, cred string, after int64) (proto.LogResponse, error)
 	Post(chat, cred string, r proto.PostRequest, now int64) (int64, Change, error)
 	State(chat, cred string, now int64) (proto.StateResponse, error)
-	PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error)
+	PutSeat(chat, cred string, r proto.PutSeat, now int64) (ver int64, c Change, err error)
 	EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (Change, error)
 	Replay(chat, cred string, r proto.ReplayRequest, now int64) (Change, error)
 	Watch(chat, cred string) (seat string, c Change, err error)
@@ -561,7 +561,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 	return
 }
 
-const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place,deletes,after`
+const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place,deletes,after,goes_on`
 
 func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 	defer rows.Close()
@@ -569,7 +569,7 @@ func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 		var e proto.Entry
 		var body []byte
 		var deletes string
-		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place, &deletes, &e.After); err != nil {
+		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place, &deletes, &e.After, &e.GoesOn); err != nil {
 			return nil, 0, err
 		}
 		e.Deletes = strings.Fields(deletes)
@@ -701,7 +701,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			tx.QueryRow(`SELECT chats, agent FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats, &r.Agent)
 		}
 		// Seats that ended before this one could see are none of its business.
-		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place, since FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
 		if err != nil {
 			return err
 		}
@@ -709,7 +709,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		for rows.Next() {
 			var x proto.Seat
 			var card, marker []byte
-			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place); err != nil {
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place, &x.Since); err != nil {
 				return err
 			}
 			if len(card) > 0 {
@@ -744,7 +744,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 	return
 }
 
-func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error) {
+func (d *DB) PutSeat(chat, cred string, r proto.PutSeat, now int64) (ver int64, c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
@@ -762,7 +762,9 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 				return err
 			}
 		}
+		tells := false // that it is an agent's, which it hadn't said yet
 		if r.Agent != nil {
+			tx.QueryRow(`SELECT agent=0 AND ? FROM seats WHERE chat=? AND id=?`, *r.Agent, chat, s.id).Scan(&tells)
 			if _, err := tx.Exec(`UPDATE seats SET agent=? WHERE chat=? AND id=?`, *r.Agent, chat, s.id); err != nil {
 				return err
 			}
@@ -779,10 +781,15 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 		if err := tx.QueryRow(`UPDATE seats SET ver=ver+1 WHERE chat=? AND id=? RETURNING ver`, chat, s.id).Scan(&ver); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat)
-		c = heads(tx, chat)
+		if _, err = tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat); err != nil {
+			return err
+		}
+		if c = heads(tx, chat); tells {
+			c, err = endLeftBehind(tx, chat, s.id, now)
+		}
 		return err
 	})
+	d.ended(c, err)
 	return
 }
 
@@ -827,30 +834,10 @@ func endingID(tx *sql.Tx, chat, target string) string {
 // Agents on seats of their own leave with their human.
 func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, err error) {
 	x := inGroup(tx, chat)
-	agents, err := agentsOf(tx, x, target)
-	if err != nil {
-		return c, err
-	}
 	if c, err = endOne(tx, x, target, by, "", sig, at); err != nil {
 		return c, err
 	}
-	for _, a := range agents {
-		if c.Deleted {
-			break
-		}
-		who := by
-		if by == target {
-			who = a
-		}
-		ended, more, why := c.Ended, c.More, c.Reason
-		if c, err = endOne(tx, x, a, who, target, nil, at); err != nil {
-			return c, err
-		}
-		if c.Ended, c.More = append(ended, c.Ended...), append(more, c.More...); !c.Deleted {
-			c.Reason = why
-		}
-	}
-	return c, nil
+	return endAgents(tx, x, target, by, at, c)
 }
 
 // endOne ends one seat. after is the one it leaves with, if it is an agent's.
@@ -965,9 +952,8 @@ func (d *DB) EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (
 			return refuse(proto.ErrBadRequest)
 		}
 		if r.GoesOn != "" && target == s.id && inGroup(tx, chat).group == "" {
-			if err := goesOn(tx, chat, target, r.GoesOn); err != nil {
-				return err
-			}
+			c, err = giveUp(tx, chat, target, r.GoesOn, r.Sig, nextAt(tx, chat, now))
+			return err
 		}
 		c, err = end(tx, chat, target, s.id, r.Sig, nextAt(tx, chat, now))
 		return err
@@ -1108,7 +1094,11 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 				if !proto.EndSigned(e.Sig, chat, by, e.Seat) || (e.Kind == proto.Removed && eldest(tx, chat) != by) {
 					continue
 				}
-				if state == "in" {
+				if state == "in" && e.GoesOn != "" && by == e.Seat {
+					if ch, err = giveUp(tx, chat, e.Seat, e.GoesOn, e.Sig, at); err != nil {
+						return err
+					}
+				} else if state == "in" {
 					if ch, err = end(tx, chat, e.Seat, by, e.Sig, at); err != nil {
 						return err
 					}

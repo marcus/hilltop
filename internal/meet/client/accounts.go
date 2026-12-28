@@ -475,6 +475,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + invitationsConfig + `','` + pushDeviceTagConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
+			`DELETE FROM config WHERE key LIKE '` + deletesConfig + `%'`,
 		} {
 			if _, err := tx.Exec(q); err != nil {
 				return err

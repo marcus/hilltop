@@ -3,6 +3,8 @@ package server
 import (
 	"database/sql"
 	"strings"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // An agent on a computer of its own has a seat of its own, and leaves with its
@@ -15,6 +17,8 @@ func migrateAgents(db *sql.DB) error {
 		`ALTER TABLE seats ADD COLUMN agent INTEGER NOT NULL DEFAULT 0`,
 		// The seat whose ending brought this one along.
 		`ALTER TABLE log ADD COLUMN after TEXT NOT NULL DEFAULT ''`,
+		// The seat that went on for the one that ended here, for a replay.
+		`ALTER TABLE log ADD COLUMN goes_on TEXT NOT NULL DEFAULT ''`,
 	} {
 		if _, err := db.Exec(stmt); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
@@ -49,10 +53,107 @@ func agentsOf(tx *sql.Tx, x groupChat, person string) (seats []string, err error
 	return seats, rows.Err()
 }
 
-// goesOn gives a person's agents to another seat of theirs, for when they give
-// up this one and stay.
-func goesOn(tx *sql.Tx, chat, seat, in string) error {
-	_, err := tx.Exec(`UPDATE seats SET invited_by=?1 WHERE chat=?2 AND invited_by=?3 AND agent=1 AND id<>?1
-		AND EXISTS(SELECT 1 FROM seats WHERE chat=?2 AND id=?1 AND state='in')`, in, chat, seat)
-	return err
+// humanOf is the seat of the person an agent's seat belongs to, or empty for a
+// person's own and for an agent that nobody let in. The other way round from
+// agentsOf.
+func humanOf(tx *sql.Tx, x groupChat, seat string) (human string) {
+	first := x.id
+	if x.group != "" {
+		first = x.group
+	}
+	tx.QueryRow(`WITH RECURSIVE up(id, by, agent) AS (
+		SELECT id, invited_by, agent FROM seats WHERE chat=?1 AND id=?2
+		UNION SELECT s.id, s.invited_by, s.agent FROM seats s JOIN up ON s.id=up.by WHERE s.chat=?1 AND up.agent=1
+	) SELECT id FROM up WHERE agent=0 AND id<>?2`, first, seat).Scan(&human)
+	return
+}
+
+func stateIn(tx *sql.Tx, chat, seat string) (state string) {
+	tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, seat).Scan(&state)
+	return
+}
+
+// endLeftBehind ends the places of an agent whose human has gone, for when its
+// seat says only now that it is an agent's: in the group, or in unlisted chats
+// of it.
+func endLeftBehind(tx *sql.Tx, first, seat string, now int64) (c Change, err error) {
+	c = heads(tx, first)
+	x := inGroup(tx, first)
+	human := humanOf(tx, x, seat)
+	if x.group != "" || human == "" {
+		return c, nil
+	}
+	leave := func(x groupChat) (Change, error) {
+		return endAgents(tx, x, human, human, nextAt(tx, x.id, now), heads(tx, x.id))
+	}
+	if stateIn(tx, first, human) != "in" {
+		return leave(x)
+	}
+	rows, err := tx.Query(`SELECT c.id FROM chats c JOIN seats a ON a.chat=c.id AND a.id=? AND a.state='in' JOIN seats h ON h.chat=c.id AND h.id=? AND h.state<>'in' WHERE c.grp=? AND c.open=0`, seat, human, first)
+	if err != nil {
+		return c, err
+	}
+	var chats []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return c, err
+		}
+		chats = append(chats, id)
+	}
+	if err := rows.Close(); err != nil {
+		return c, err
+	}
+	for _, id := range chats {
+		ended, err := leave(inGroup(tx, id))
+		if err != nil {
+			return c, err
+		}
+		c.More = append(c.More, ended)
+	}
+	return c, nil
+}
+
+// endAgents ends the seats of a person's agents, after the person's own has
+// ended, and adds them to c. by is who ended that.
+func endAgents(tx *sql.Tx, x groupChat, person, by string, at int64, c Change) (Change, error) {
+	agents, err := agentsOf(tx, x, person)
+	if err != nil {
+		return c, err
+	}
+	for _, a := range agents {
+		if c.Deleted {
+			break
+		}
+		who := by
+		if by == person {
+			who = a
+		}
+		ended, more, why := c.Ended, c.More, c.Reason
+		if c, err = endOne(tx, x, a, who, person, nil, at); err != nil {
+			return c, err
+		}
+		if c.Ended, c.More = append(ended, c.Ended...), append(more, c.More...); !c.Deleted && why != "" {
+			c.Reason = why
+		}
+	}
+	return c, nil
+}
+
+// giveUp ends a seat of someone who stays on another seat of theirs, which gets
+// their agents. The log says so, since a restored server may have to do it over.
+func giveUp(tx *sql.Tx, chat, seat, in string, sig []byte, at int64) (c Change, err error) {
+	if !proto.ValidID(in, 32) {
+		return c, refuse(proto.ErrBadRequest)
+	}
+	if _, err := tx.Exec(`UPDATE seats SET invited_by=?1 WHERE chat=?2 AND invited_by=?3 AND agent=1 AND id<>?1
+		AND EXISTS(SELECT 1 FROM seats WHERE chat=?2 AND id=?1 AND state='in')`, in, chat, seat); err != nil {
+		return c, err
+	}
+	if c, err = end(tx, chat, seat, seat, sig, at); err != nil {
+		return c, err
+	}
+	_, err = tx.Exec(`UPDATE log SET goes_on=? WHERE chat=? AND seat=? AND kind='left'`, in, chat, seat)
+	return c, err
 }

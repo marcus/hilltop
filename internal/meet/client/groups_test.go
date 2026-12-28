@@ -99,6 +99,9 @@ func TestAChatBecomesAGroup(t *testing.T) {
 	if !sound.Listed || sound.Direct || sound.Group == "" || sound.Offline {
 		t.Fatalf("%+v", sound)
 	}
+	if v := must(robin.Chat(general)); !v.Listed || v.Direct {
+		t.Errorf("the group's first chat is %+v", v)
+	}
 	must(robin.Send(ctx, sound.ID, "", "What about an engine hum?", ""))
 	ideas := must(robin.StartIn(ctx, sound.Group, Starting{Title: "Ideas", Unlisted: true, With: []string{"Sam"}}))
 	must(robin.Send(ctx, ideas.ID, "", "A surprise for Lee", ""))

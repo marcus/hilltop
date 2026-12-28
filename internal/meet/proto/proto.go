@@ -70,6 +70,8 @@ type Entry struct {
 	// After is, when an agent's seat ends with its human's, that seat. Nobody
 	// signs such an ending. The one it came after is signed.
 	After string `json:"after,omitempty"`
+	// GoesOn is, on a left entry, what EndRequest said of it.
+	GoesOn string `json:"goes_on,omitempty"`
 }
 
 type Seat struct {
@@ -81,6 +83,7 @@ type Seat struct {
 	State     string  `json:"state"` // in, left or removed
 	Ver       int64   `json:"ver,omitempty"`
 	Place     string  `json:"place,omitempty"` // in a chat of a group: the ID of its Place
+	Since     int64   `json:"since,omitempty"` // and the time it reads from
 }
 
 type Link struct {
