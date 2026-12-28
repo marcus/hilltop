@@ -149,8 +149,6 @@ public struct Invitation: Codable, Equatable, Sendable {
     public var iconsTaken: [String]?
     public var inviterSeat: String?
     public var chat: String
-    /// It leads to a whole group.
-    public var group: Bool?
     public var ownDevice: Bool?
     public var person: String?
 

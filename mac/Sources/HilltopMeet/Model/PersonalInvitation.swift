@@ -7,8 +7,7 @@ public struct PersonalInvitation: Codable, Identifiable, Equatable, Sendable {
     public var groupTitle: String?
     /// Who asks, by name and by username.
     public var from, username: String?
-    public var server: String?
-    public var at, expires: Int64?
+    public var at: Int64?
     /// Only of one that is over: “gone”.
     public var state: String?
 

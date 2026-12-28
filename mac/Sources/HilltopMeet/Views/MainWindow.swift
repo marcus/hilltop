@@ -102,7 +102,7 @@ public struct ChatCommands: Commands {
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Chat") { openWindow(id: "main"); store.beginStarting() }.keyboardShortcut("n").disabled(store.phase != .ready)
-            Button("Join with a Link…") { openWindow(id: "main"); store.joining = .init(link: "") }.keyboardShortcut("o").disabled(store.phase != .ready)
+            Button("Join with a Link…") { openWindow(id: "main"); store.beginJoining() }.keyboardShortcut("o").disabled(store.phase != .ready)
         }
         CommandGroup(replacing: .saveItem) {
             // It replaces Close too, so that comes back with it.

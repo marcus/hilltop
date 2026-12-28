@@ -43,7 +43,7 @@ import Observation
     }
     var shown: [Chat] {
         let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? chats : chats.filter { c in c.title.localizedCaseInsensitiveContains(q) || c.members.contains { $0.name.localizedCaseInsensitiveContains(q) } }
+        return q.isEmpty ? chats : chats.filter { c in c.title.localizedCaseInsensitiveContains(q) || group(of: c)?.localizedCaseInsensitiveContains(q) == true || c.members.contains { $0.name.localizedCaseInsensitiveContains(q) } }
     }
     /// Where it goes. Never to a chat that the search hides.
     private var to: Chat.ID? { shown.contains { $0.id == chat } ? chat : nil }

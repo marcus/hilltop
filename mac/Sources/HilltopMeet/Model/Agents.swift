@@ -12,8 +12,6 @@ public struct MyAgent: Codable, Identifiable, Equatable, Sendable {
     public var here: Bool?
     /// Left out when nobody can know, as for one on another device.
     public var listening: Bool?
-    public var chats: [Chat.ID]?
-    public var groups: [ChatGroup.ID]?
 
     /// Under its name in a list.
     var detail: String? {

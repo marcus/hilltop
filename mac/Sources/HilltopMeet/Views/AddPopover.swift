@@ -52,7 +52,7 @@ struct AddPopover: View {
         return MyAgents.shown(store, outside: chat, brought).filter { !there.contains($0.name) }
     }
     private var invite: some View {
-        let talked = (store.messages[place ?? chat.id] ?? []).contains(where: \.isTalk)
+        let talked = store.hasTalk(in: place ?? chat.id)
         return VStack(spacing: 12) {
             if let group = store.group(of: chat), !store.isGeneral(chat) { hint("For someone who isn’t in \(group.title)") }
             if talked {

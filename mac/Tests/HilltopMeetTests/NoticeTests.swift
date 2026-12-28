@@ -3,10 +3,11 @@ import XCTest
 @testable import HilltopMeet
 
 @MainActor private final class Recorder: Notifying {
-    var shown: [Notice] = [], cleared: [Chat.ID] = [], asked = 0
+    var shown: [Notice] = [], cleared: [Chat.ID] = [], deleted: [Message.ID] = [], asked = 0
     func ask() { asked += 1 }
     func show(_ notice: Notice) { shown.append(notice) }
     func clear(_ chat: Chat.ID) { cleared.append(chat) }
+    func deleted(_ message: Message.ID, in chat: Chat.ID) { deleted.append(message) }
 }
 
 @MainActor final class NoticeTests: XCTestCase {
@@ -96,14 +97,12 @@ import XCTest
         for words in ["The curb is wrong.", "The corner is in."] { try await source.say(words, as: robin, in: "kart") }
         let two = try await source.messages("kart", thread: nil, before: nil, limit: 2)
         await store.apply(.changed(try await source.chats().first { $0.id == "kart" }!))
-        await store.apply(.wake("kart", Wake(title: "Tiny Kart", reason: "message", messages: [two[0]])))
-        XCTAssertEqual(seen.shown.count, 1)
+        XCTAssertEqual(Notice("kart", Wake(title: "Tiny Kart", reason: "message", messages: two))?.messages, two.map(\.id))
         store.found = try await source.search("curb")
         XCTAssertTrue(store.found?.messages.contains { $0.id == two[0].id } == true)
-        // One it doesn't show changes nothing.
-        await store.apply(.reacted(two[1].withoutWords)); XCTAssertEqual(seen.cleared, [])
+        // This run of Hilltop has shown nothing. An earlier one or a push may have.
         await store.apply(.reacted(two[0].withoutWords))
-        XCTAssertEqual(seen.cleared, ["kart"])
+        XCTAssertEqual(seen.deleted, [two[0].id]); XCTAssertEqual(seen.cleared, [], "the others in the chat stay")
         XCTAssertFalse(store.found?.messages.contains { $0.id == two[0].id } == true)
     }
 

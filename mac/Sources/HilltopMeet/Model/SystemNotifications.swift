@@ -51,7 +51,7 @@ import UserNotifications
             let content = UNMutableNotificationContent()
             content.title = notice.title
             content.body = notice.text
-            content.leads(to: id, thread: notice.thread, seen: notice.seen)
+            content.leads(to: id, thread: notice.thread, seen: notice.seen, messages: notice.messages)
             if !waiting { content.sound = store.keep.notificationSound.sound }
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             // If the read crossed add(), remove the late delivery without clearing a newer message.
@@ -69,6 +69,16 @@ import UserNotifications
             let chats = clearing
             clearing.removeAll()
             await Self.removeDelivered(in: chats)
+        }
+    }
+
+    public func deleted(_ message: Message.ID, in chat: Chat.ID) {
+        let last = posting[chat]
+        Task {
+            // One on its way has the words too.
+            await last?.value
+            let ids = await center.deliveredNotifications().map(\.request).filter { $0.belongs(to: chat) && $0.shows(message) }.map(\.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }
 

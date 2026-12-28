@@ -56,8 +56,8 @@ extension ChatStore {
     }
     /// Where they are: at the top of the list.
     func showInvitations() {
-        joining = nil; starting = false; search = ""
-        if restsOnList { selection = nil; showsInfo = false; adding = nil; viewing = nil }
+        search = ""
+        move { if restsOnList { selection = nil; showsInfo = false; adding = nil; viewing = nil } }
     }
     private func drop(invitation id: PersonalInvitation.ID) {
         invitations.removeAll { $0.id == id }; notifier?.clear(invitation: id)

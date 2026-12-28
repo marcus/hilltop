@@ -37,7 +37,7 @@ extension SampleSource {
         let general = circles[try groupIndex(group)].general
         return (list + elsewhere).filter { $0.group == group && $0.listed == true && $0.id != general }.map { chat in
             OpenChat(id: chat.id, title: chat.title, members: chat.members.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon, mine: $0.mine) },
-                     count: chat.members.count, lastAt: chat.lastAt, joined: list.contains { $0.id == chat.id } ? true : nil)
+                     lastAt: chat.lastAt, joined: list.contains { $0.id == chat.id } ? true : nil)
         }
     }
     public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) throws -> [Message] { try check(); return try messages(chat, thread: thread, before: before, limit: limit) }
@@ -149,8 +149,8 @@ extension SampleSource {
 extension Sample {
     /// People with an account who can be invited.
     static let usernames: Set<String> = ["robin", "lee", "juniper", "kit"]
-    static let invitations = [PersonalInvitation(id: "i1", groupTitle: "Comic Reader", from: "Juniper", username: "juniper", server: "https://chat.example.org", at: at(9, 48).milliseconds),
-                              PersonalInvitation(id: "i2", groupTitle: "Tuesday game jam and the level editor everyone asks for", from: "Kit", username: "kit-from-the-workshop", server: "https://chat.example.org", at: at(9, 20).milliseconds)]
+    static let invitations = [PersonalInvitation(id: "i1", groupTitle: "Comic Reader", from: "Juniper", username: "juniper", at: at(9, 48).milliseconds),
+                              PersonalInvitation(id: "i2", groupTitle: "Tuesday game jam and the level editor everyone asks for", from: "Kit", username: "kit-from-the-workshop", at: at(9, 20).milliseconds)]
     /// Sam's agents: one on this Mac, and one on a computer that is off.
     static let mine = [MyAgent(id: "a1", name: "Wren", icon: kartPeople[1].icon, here: true, listening: true), MyAgent(id: "a2", name: "Scout", icon: "sky-9", device: "Workshop desktop")]
     private typealias Said = (who: String, text: String, at: Date)

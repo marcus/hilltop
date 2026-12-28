@@ -67,7 +67,7 @@ private struct ChatList: View {
     }
     private var arriving: Binding<Bool> {
         Binding { store.starting || store.joining != nil || store.startingIn != nil || store.browsingIn != nil || store.groupPage != nil } set: {
-            if !$0 { store.starting = false; store.joining = nil; store.startingIn = nil; store.browsingIn = nil; store.groupPage = nil }
+            if !$0 { store.move() }
         }
     }
     /// On a narrow screen everything is on top of the list, once that has its place.

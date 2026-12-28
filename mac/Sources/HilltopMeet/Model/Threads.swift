@@ -74,7 +74,7 @@ extension ChatStore {
 
     /// Opens the next thread with something new, in this chat and then in the others.
     public func openNewReplies() async {
-        if let next = newReplies.first { joining = nil; starting = false; return openThread(next.threadID) }
+        if let next = newReplies.first { move(); return openThread(next.threadID) }
         for chat in chats where chat.id != selection && chat.isActive && (chat.unreadThreads ?? 0) > 0 {
             guard let next = try? await source.threads(in: chat.id).first(where: { $0.replies?.isUnread == true }) else { continue }
             show(chat.id)

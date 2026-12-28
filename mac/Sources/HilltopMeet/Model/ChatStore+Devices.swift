@@ -64,8 +64,7 @@ extension ChatStore {
 
     /// From an invitation this person has already used somewhere else.
     public func alreadyUse() {
-        joining = nil
-        starting = false
+        move()
         accountProblem = nil
         if isNew { arrivalMode = .menu } else { pendingPairingSheet = true }
     }
@@ -395,8 +394,7 @@ extension ChatStore {
             problem = msg
             return
         }
-        joining = nil
-        starting = false
+        move()
         accountProblem = nil
         if isNew {
             arrivalMode = .scanQR

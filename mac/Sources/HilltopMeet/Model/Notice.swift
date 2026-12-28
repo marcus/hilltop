@@ -9,6 +9,8 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
     func ask()
     func show(_ notice: Notice)
     func clear(_ chat: Chat.ID)
+    /// Nobody should read its words any more, also where an earlier run or a push showed them.
+    func deleted(_ message: Message.ID, in chat: Chat.ID)
     /// A message of yours has gone. If you were told that it hadn't yet, that is over.
     func sent(_ message: Message.ID)
     /// It hasn't. Without a reason, it waits until Hilltop is open again.
@@ -21,6 +23,7 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
 }
 
 public extension Notifying {
+    func deleted(_ message: Message.ID, in chat: Chat.ID) {}
     func sent(_ message: Message.ID) {}
     func notSent(_ answer: Answer, why: String?) {}
     func looked(at chat: Chat.ID) {}
@@ -35,12 +38,14 @@ public struct Notice: Equatable, Sendable {
     public var thread: Message.ID?
     /// The last message in it from there. Answering means you've read that far.
     public var seen: Message.ID?
+    /// Those whose words it has.
+    public var messages: [Message.ID]
     public var title: String
     public var text: String
 
     init?(_ chat: Chat.ID, _ wake: Wake) {
         guard !wake.messages.isEmpty else { return nil }
-        self.chat = chat; thread = wake.thread; title = wake.title
+        self.chat = chat; thread = wake.thread; title = wake.title; messages = wake.messages.suffix(noticeLines).map(\.id)
         seen = wake.messages.last { wake.thread == nil ? $0.showsInChat : $0.threadID == wake.thread }?.id
         text = noticeText(wake.messages) { ($0.from?.name, $0.gist) }
     }

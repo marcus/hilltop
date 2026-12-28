@@ -27,7 +27,6 @@ public struct OpenChat: Codable, Identifiable, Equatable, Sendable {
     public var id: Chat.ID
     public var title: String
     public var members: [Author]?
-    public var count: Int?
     public var lastAt: Int64?
     public var joined: Bool?
 

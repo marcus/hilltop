@@ -44,8 +44,8 @@ struct SharedList: Equatable, Sendable {
         var before: Int64?
     }
     static let page = 60
-    /// How far the chat went when this was read.
-    var head: Int64
+    /// The chat when this was read. Its end isn't enough to go by, since a message further up can be edited or deleted.
+    var changed: Int64
     var parts: [SharedKind: Part]
     var kinds: [SharedKind] { SharedKind.allCases.filter { parts[$0]?.items.isEmpty == false } }
     /// “Pictures, Files and Links”, or those there are.
@@ -54,11 +54,12 @@ struct SharedList: Equatable, Sendable {
         return names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + names.last! : names.first ?? ""
     }
 
+    static func mark(of chat: Chat) -> Int64 { chat.changed ?? chat.head }
     /// The newest of each, away from the main thread. As many as were read before, so that a list someone has gone down stays as long.
     static func newest(in chat: Chat, _ had: SharedList?, from source: any ChatSource) async throws -> SharedList {
         let limit = min(max(page, had?.parts.values.map(\.read).max() ?? 0), 1000)
         let all = try await source.shared(in: chat.id, nil, before: nil, limit: limit)
-        var out = SharedList(head: chat.head, parts: [:])
+        var out = SharedList(changed: mark(of: chat), parts: [:])
         for kind in SharedKind.allCases { out.parts[kind] = try await part(kind, all[kind], limit, in: chat.id, from: source) }
         return out
     }
@@ -90,9 +91,9 @@ extension Message: Destination {}
 extension FoundMessage: Destination { var showsInChat: Bool { inChat } }
 
 extension ChatStore {
-    /// Reads it again when the chat has gone on since.
+    /// Reads it again when the chat has changed since.
     func refreshShared() {
-        guard showsInfo, let chat = selected, !readingShared.contains(chat.id), shared[chat.id]?.head != chat.head else { return }
+        guard showsInfo, let chat = selected, !readingShared.contains(chat.id), shared[chat.id]?.changed != SharedList.mark(of: chat) else { return }
         readingShared.insert(chat.id)
         Task { [source] in
             let fresh = try? await SharedList.newest(in: chat, shared[chat.id], from: source)

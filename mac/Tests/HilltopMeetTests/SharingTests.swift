@@ -61,6 +61,12 @@ import XCTest
         XCTAssertTrue(sharing.canSend, "it is still the one you picked")
     }
 
+    func testAGroupIsFoundByItsName() async {
+        let sharing = Sharing(source: Sample.groups())
+        await sharing.open(); sharing.search = "tiny kart"
+        XCTAssertTrue(sharing.shown.contains { $0.id == "kart" && $0.title == "General" }); XCTAssertFalse(sharing.shown.contains { $0.id == "synth" })
+    }
+
     func testWhatItMakesOfThings() async throws {
         func made(_ item: NSExtensionItem) async -> [String] {
             await Shared.all(in: [item]).map { switch $0 { case .link(let a): "link \(a)"; case .words(let w): "words \(w)"; case .item(.file(let f)): "file \(f.lastPathComponent)"; case .item: "item" } }

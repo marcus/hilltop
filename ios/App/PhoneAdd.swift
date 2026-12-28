@@ -56,7 +56,7 @@ struct AddSheetPhone: View {
                 title("Invite Someone")
                 hint(store.isOffline ? "The link will work once you’re back online." : store.group(of: chat).map { store.isGeneral(chat) ? once : "For someone who isn’t in \($0.title). It works once." } ?? once)
             }
-            if (store.messages[place ?? chat.id] ?? []).contains(where: \.isTalk) {
+            if store.hasTalk(in: place ?? chat.id) {
                 let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
                 layout {
                     Text("They’ll see").foregroundStyle(Color(theme.ink)).frame(maxWidth: .infinity, alignment: .leading)

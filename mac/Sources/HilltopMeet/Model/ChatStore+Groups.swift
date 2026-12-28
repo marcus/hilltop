@@ -70,17 +70,17 @@ extension ChatStore {
     /// Out of it, there is nothing to look inside, find or start. Its first chat says why.
     func leaveOff(in group: ChatGroup) {
         if startingIn == group.id { startingIn = nil }; if browsingIn == group.id { browsingIn = nil }
-        if looking?.group == group.id, let first = group.general { show(first) }
+        if looking?.group == group.id, let first = group.general { selection = first }
     }
 
     // MARK: A new chat in it
 
     /// Asks for a name and people, in a group or in the chat that becomes one.
     func beginStarting(in place: String) {
-        joining = nil; starting = false; problem = nil; browsingIn = nil; groupPage = nil; adding = nil
+        problem = nil; adding = nil
         // An iPhone shows one sheet at a time.
         if restsOnList { showsInfo = false }
-        startingIn = place
+        move { startingIn = place }
     }
     /// The group you're in, or were in last.
     var usualGroup: ChatGroup? { [selected?.group, keep.lastGroup].lazy.compactMap { self.group($0) }.first(where: \.isActive) ?? orderedGroups.first(where: \.isActive) }
@@ -107,10 +107,11 @@ extension ChatStore {
             keep.newChats[place] = nil
             // The chat it began with is under a heading from now on, together with this one.
             await refreshGroups()
-            startingIn = nil
             enter(chat)
         } catch { problem = ChatProblem.of(error).message }
     }
+    /// Something to share with someone new. The messages themselves are here only once you have been there.
+    func hasTalk(in id: Chat.ID) -> Bool { chat(id)?.last != nil }
     /// Those of its group who aren't in this chat yet, people first.
     func missing(from chat: Chat) -> [Member] { (group(of: chat)?.others ?? []).filter { m in !chat.members.contains { $0.id == m.id } } }
     /// Puts people and agents of the group in a chat, which is the open one unless you say.
@@ -122,13 +123,12 @@ extension ChatStore {
 
     // MARK: Open chats
 
-    func browse(_ group: ChatGroup.ID) { problem = nil; startingIn = nil; groupPage = nil; adding = nil; if restsOnList { showsInfo = false }; browsingIn = group; Task { await refreshOpenChats(group) } }
+    func browse(_ group: ChatGroup.ID) { problem = nil; adding = nil; if restsOnList { showsInfo = false }; move { browsingIn = group }; Task { await refreshOpenChats(group) } }
     func refreshOpenChats(_ group: ChatGroup.ID) async {
         do { openChats[group] = try await source.openChats(in: group); if browsingIn == group { problem = nil } } catch { if browsingIn == group { problem = ChatProblem.of(error).message } }
     }
     /// Goes to one you're in, and looks inside another.
     func visit(_ open: OpenChat, in group: ChatGroup) {
-        browsingIn = nil
         if chats.contains(where: { $0.id == open.id && $0.isActive }) { return show(open.id) }
         look(inside: open.chat(in: group))
     }
@@ -146,7 +146,8 @@ extension ChatStore {
         }
     }
     private func look(inside chat: Chat) {
-        if chats.contains(where: { $0.id == chat.id }) { Task { await lookAgain(at: chat) } } else { looking = chat; show(chat.id) }
+        guard chats.contains(where: { $0.id == chat.id }) else { looking = chat; return show(chat.id) }
+        Task { if await lookAgain(at: chat) { looking = chat; show(chat.id) } }
     }
     /// Joins the open chat you look inside.
     @discardableResult func joinOpen() async -> Bool {
@@ -165,7 +166,7 @@ extension ChatStore {
     /// Its page. A Mac has it beside a chat of the group, and an iPhone over whatever is there.
     func showInfo(ofGroup id: ChatGroup.ID) {
         guard let group = group(id) else { return }
-        if restsOnList, !showsInfo { groupPage = id; refreshLinks(for: id); return }
+        if restsOnList, !showsInfo { move { groupPage = id }; refreshLinks(for: id); return }
         if selected?.group != id { guard let first = group.general.flatMap(chat) ?? chats(in: group).first else { return }; show(first.id) }
         adding = nil; showsInfo = true; showsGroup = true; refreshLinks(for: id)
     }

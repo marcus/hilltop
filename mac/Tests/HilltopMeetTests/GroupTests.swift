@@ -282,6 +282,90 @@ import Testing
         #expect(read())
     }
 
+    @Test func aNotificationWaitsForItsChat() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        // Someone added you while Hilltop slept. The app is back before the news is.
+        let new = try await source.start("Paint", in: "g-kart", groupTitle: "", with: [], open: false)
+        store.open(notified: new.id)
+        for _ in 0..<200 where store.selection != new.id { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selection == new.id)
+        // It can come even later, and by then you may have gone somewhere else.
+        func late(_ id: Chat.ID) -> Chat { var chat = new; chat.id = id; return chat }
+        store.open(notified: "late"); await store.apply(.changed(late("late")))
+        #expect(store.selection == "late")
+        store.open(notified: "later"); store.show("menu"); await store.apply(.changed(late("later")))
+        #expect(store.selection == "menu")
+    }
+
+    @Test func goingSomewhereClosesWhatCoversIt() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        await source.offer(Sample.invitation, link: Sample.link)
+        store.restsOnList = true
+        let covers: [(String, () -> Void)] = [("New Chat", { store.beginStarting(in: "g-kart") }), ("Browse Chats", { store.browse("g-kart") }), ("a group", { store.showInfo(ofGroup: "g-kart") }), ("a new chat", { store.startApart() })]
+        func isClear() -> Bool { store.startingIn == nil && store.browsingIn == nil && store.groupPage == nil && !store.starting }
+        for (what, cover) in covers {
+            cover(); #expect(!isClear(), "\(what)")
+            store.open(notified: "menu"); #expect(isClear() && store.joining == nil && store.selection == "menu", "a notification over \(what)")
+            store.selection = nil
+            cover(); await store.open(link: Sample.link); #expect(isClear() && store.joining?.invitation != nil, "a link over \(what)")
+            cover(); #expect(store.joining == nil, "\(what) over a link")
+            store.enter(store.chat("sound")!); #expect(isClear() && store.selection == "sound", "an invitation over \(what)")
+            store.selection = nil
+            cover(); store.showInvitations(); #expect(isClear(), "the list over \(what)")
+        }
+    }
+
+    @Test func leavingASheetForAnotherChatReadsNothingInTheFirst() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.isWatching = true
+        func news() async throws {
+            store.show("menu"); await store.reload("menu"); await store.reload("menu")
+            for _ in 0..<100 where store.chat("menu")?.isUnread == true { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(store.chat("menu")?.isUnread == false)
+        }
+        let ways: [(String, () -> Void, () async -> Void)] = [
+            ("Start Chat", { store.beginStarting(in: "g-kart") }, { store.keep.newChats["g-kart"] = NewChat(title: "Paint"); await store.startChat(in: "g-kart") }),
+            ("Browse Chats", { store.browse("g-kart") }, { store.visit(OpenChat(id: "sound", title: "Sound"), in: Sample.kartGroup) }),
+            ("New Chat from Browse Chats", { store.browse("g-kart") }, { store.beginStarting(in: "g-kart") }),
+            ("a link", { store.browse("g-kart") }, { await store.open(link: "hello") }),
+        ]
+        for (what, cover, go) in ways {
+            try await news(); cover()
+            try await source.say("Are you there?", as: Sample.kartGroup.others[0], in: "menu"); await tell(store, "menu", from: source)
+            await go(); try await Task.sleep(for: .milliseconds(60))
+            #expect(store.chat("menu")?.isUnread == true, "\(what)")
+            #expect(await source.list.first { $0.id == "menu" }?.isUnread == true, "\(what), for everyone")
+        }
+    }
+
+    @Test func lookingInsideAgainShowsEverythingSince() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.show("sound"); await store.reload("sound")
+        _ = try await source.leave("sound"); await tell(store, "sound", from: source)
+        store.show("menu")
+        try await source.say("After you left", as: Sample.kartGroup.others[0], in: "sound")
+        store.visit(OpenChat(id: "sound", title: "Sound"), in: Sample.kartGroup)
+        for _ in 0..<200 where store.messages["sound"] == nil || store.selected?.isOpen != true { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.messages["sound"]?.last?.text == "After you left")
+    }
+
+    @Test func lateNewsOfAChatYouLeftChangesNothing() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.show("sound"); await store.reload("sound")
+        var ended = try #require(store.chat("sound")); ended.state = "left"; ended.changed = (ended.changed ?? 0) + 50
+        await store.leave()
+        #expect(store.selected?.isOpen == true)
+        await store.apply(.changed(ended))
+        #expect(store.selected?.isOpen == true && !store.chats.contains { $0.id == "sound" })
+    }
+
+    @Test func someoneNewCanSeeEverythingAlsoWhereYouHaveNotBeen() async {
+        let store = ChatStore(source: Sample.groups())
+        store.restsOnList = true; await store.load()
+        #expect(store.messages["kart"] == nil && store.hasTalk(in: "kart"))
+        #expect(!ChatStore(source: Sample.groups()).hasTalk(in: "kart"))
+    }
+
     @Test func anEmptyOpenChatSaysWhoCanJoin() async throws {
         let store = await loaded(Sample.groups())
         func chat(_ id: String) throws -> Chat { try #require(store.chat(id)) }

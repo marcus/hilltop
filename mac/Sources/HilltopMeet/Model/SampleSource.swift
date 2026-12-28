@@ -76,7 +76,7 @@ public actor SampleSource: ShareSource {
     }
     func check() throws { if let failure { throw failure } }
     func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
-    func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
+    func changed(_ i: Int) -> Chat { list[i].changed = (list[i].changed ?? 0) + 1; emit(.changed(list[i])); return list[i] }
 
     func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds

@@ -1,8 +1,10 @@
 import UserNotifications
 
+/// How many messages a notification has the words of.
+let noticeLines = 3
 /// Shared by the foreground listener and the notification extension.
 func noticeText<M>(_ messages: [M], line: (M) -> (String?, String)) -> String {
-    let shown = messages.suffix(3).map { message in
+    let shown = messages.suffix(noticeLines).map { message in
         let (name, words) = line(message)
         return name.map { "\($0): \(words)" } ?? words
     }
@@ -28,9 +30,10 @@ enum ReplyAction {
 
 extension UNMutableNotificationContent {
     /// Where the messages were, for opening them and for answering.
-    func leads(to chat: String, thread: String?, seen: String?) {
+    func leads(to chat: String, thread: String?, seen: String?, messages: [String]) {
         threadIdentifier = chat
         userInfo["chat"] = chat
+        userInfo["messages"] = messages
         if let thread { userInfo["thread"] = thread }
         if let seen { userInfo["seen"] = seen; categoryIdentifier = ReplyAction.category }
     }
@@ -46,6 +49,8 @@ extension UNNotificationRequest {
     // Apple gives remote notifications their own identifiers. Local ones use the chat.
     var chat: String { content.userInfo["chat"] as? String ?? identifier }
     var invitation: PersonalInvitation.ID? { content.userInfo["invitation"] as? String }
+    /// It has the words of this message. One from an older Hilltop says only which was the last.
+    func shows(_ message: String) -> Bool { (content.userInfo["messages"] as? [String] ?? [content.userInfo["seen"] as? String].compactMap { $0 }).contains(message) }
     var passive: Bool { content.interruptionLevel == .passive }
 
     func belongs(to id: String) -> Bool {
@@ -91,7 +96,7 @@ struct PushWakeView: Decodable {
         content.badge = NSNumber(value: unreadTotal)
         var previous: [UNNotificationRequest] = []
         if found, let chat {
-            content.leads(to: chat, thread: wake?.thread, seen: shouldNotify ? wake?.seen : nil)
+            content.leads(to: chat, thread: wake?.thread, seen: shouldNotify ? wake?.seen : nil, messages: shouldNotify ? wake?.messages.suffix(noticeLines).compactMap(\.id) ?? [] : [])
             previous = delivered.filter { $0.belongs(to: chat) }
         }
         if shouldNotify {

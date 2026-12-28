@@ -81,6 +81,18 @@ final class PushTests: XCTestCase {
         }
     }
 
+    func testANotificationSaysWhoseWordsItHas() throws {
+        let view: PushWakeView = try CommandSource.read(Data(#"""
+        {"found":true,"chat":"kart","should_notify":true,"already_read":false,"unread_total":4,
+         "wake":{"title":"Tiny Kart","messages":[{"id":"a","text":"One"},{"id":"b","text":"Two"},{"id":"c","text":"Three"},{"id":"d","text":"Four"}]}}
+        """#.utf8))
+        let push = UNNotificationRequest(identifier: "uuid", content: view.notification(request("uuid").content, delivered: [], sound: .system).content, trigger: nil)
+        XCTAssertEqual(["a", "b", "c", "d"].map(push.shows), [false, true, true, true], "“1 earlier” has no words")
+        // One that 0.16.3 showed.
+        let old = UNMutableNotificationContent(); old.userInfo["seen"] = "d"
+        XCTAssertTrue(UNNotificationRequest(identifier: "kart", content: old, trigger: nil).shows("d")); XCTAssertFalse(request("kart").shows("d"))
+    }
+
     func testPassiveReplacesOnlyPassiveUnlessAlreadyRead() throws {
         let previous = [request("old", thread: "kart", passive: true), request("alert", chat: "kart"), request("editor")]
         for read in [false, true] {

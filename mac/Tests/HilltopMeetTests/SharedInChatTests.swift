@@ -34,6 +34,20 @@ import XCTest
         XCTAssertEqual(store.shared["kart"]?.parts[.links]?.items.first?.name, "https://example.org/new")
     }
 
+    func testWhatIsDeletedOrEditedAwayGoes() async throws {
+        let mine = Sample.kart.members.first(where: \.isMe)!, me = Author(seat: mine.seat, name: mine.name, label: mine.label, mine: true)
+        func said(_ n: Int, _ text: String) -> Message { Message(id: "k\(n)", chat: "kart", pos: Int64(n), at: Int64(n), kind: "message", from: me, text: text, inChat: true) }
+        let (store, source) = await opened([said(1, "https://example.org/one"), said(2, "https://example.org/two"), said(3, "Hello")])
+        defer { store.stop() }
+        await store.reload("kart")
+        store.delete(try XCTUnwrap(store.messages["kart"]?.first { $0.id == "k1" }))
+        await until { store.shared["kart"]?.parts[.links]?.items.count == 1 }
+        XCTAssertEqual(store.shared["kart"]?.parts[.links]?.items.map(\.name), ["https://example.org/two"])
+        _ = try await source.edit("Never mind", message: "k2", in: "kart")
+        await until { store.shared["kart"]?.kinds == [] }
+        XCTAssertEqual(store.shared["kart"]?.kinds, [])
+    }
+
     func testAChatWithoutAnyShowsNothing() async {
         let (store, _) = await opened([said(1, "Hello"), said(2, "```\ncurl https://example.org/a\n```")])
         defer { store.stop() }
