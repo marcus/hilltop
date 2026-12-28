@@ -26,6 +26,7 @@
   import BrowseChats from './screens/BrowseChats.svelte'
   import Chat from './screens/Chat.svelte'
   import DeleteMessage from './screens/DeleteMessage.svelte'
+  import Info from './screens/Info.svelte'
   import LeaveGroup from './screens/LeaveGroup.svelte'
   import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
@@ -76,8 +77,9 @@
     $effect(() => { void store.listing; if (store.phase === 'ready') store.keep() })
     $effect(() => { if (talks && tight && inChat) return closes(() => (store.listing = true), 1) })
     $effect(() => { if (talks && inChat && store.thread) return closes(() => store.closeThread(), 2) })
+    $effect(() => { void store.selection; void store.listing; untrack(() => (info.of = undefined)) })
     $effect(() => { if (store.starting) return closes(() => (store.starting = false)) })
-    $effect(() => { if (store.arriving && isNew) return closes(() => { you.stopWaiting(); store.arriving = undefined }) })
+    $effect(() => { if (store.arriving && isNew) return closes(() => { you.stopWaiting(); you.problem = ''; store.arriving = store.arriving === 'menu' ? undefined : 'menu' }) })
     $effect(() => { if (store.joining) return closes(() => (store.joining = undefined)) })
   }
 
@@ -176,6 +178,7 @@
     {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
     {/if}
   {/if}
+  {#if info.of}{const c = store.chat(info.of.chat)}{#if c}<Info chat={c} narrow done={() => info.close()} />{/if}{/if}
   {#if files.viewing}<Pictures />{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
   {#if store.startingIn}{#key store.startingIn}<NewChat place={store.startingIn} />{/key}{/if}

@@ -19,7 +19,7 @@ export const slides = (_: Element): TransitionConfig => ({ ...time(280), css: (_
 /** Makes a sheet of it. Back closes it, and so does pulling it down, from anywhere in it that isn't scrolled. */
 export const sheet = (close: () => void) => (el: HTMLElement) => {
   if (!phone) return
-  el.classList.add('drawer')
+  el.dataset.sheet = ''
   const gone = closes(close), stop = new AbortController(), on = { signal: stop.signal }
   let from: { x: number; y: number; at: number } | undefined, down = 0, takes = false, last = { y: 0, at: 0 }, speed = 0
   const scrolled = (t: EventTarget | null) => { for (let o = t as HTMLElement | null; o && el.contains(o); o = o.parentElement) if (o.scrollTop > 0 || o.isContentEditable || o instanceof HTMLTextAreaElement) return true; return false }

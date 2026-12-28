@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { phone } from '../lib/phone'
   import { sharePlace as place } from '../lib/chats'
   import { markup } from '../lib/markup.svelte'
   import { sharing } from '../lib/share.svelte'
@@ -12,7 +13,7 @@
   let list = $state<HTMLElement>(), words = $state<HTMLTextAreaElement>(), ok = $state<HTMLElement>()
   const nowhere = $derived(!sharing.chats.length)
   // The keyboard starts among the chats, and is there again after Mark Up.
-  $effect(() => { const to = nowhere ? ok : list; if (!markup.open) requestAnimationFrame(() => { const on = document.activeElement; if (!on || on === document.body || on.getAttribute('role') === 'dialog') to?.focus() }) })
+  $effect(() => { const to = nowhere ? ok : list; if (!markup.open && !phone) requestAnimationFrame(() => { const on = document.activeElement; if (!on || on === document.body || on.getAttribute('role') === 'dialog') to?.focus() }) })
   $effect(() => { const id = sharing.chat; if (id) list?.querySelector('#to-' + id)?.scrollIntoView({ block: 'nearest' }) })
 
   function arrows(e: KeyboardEvent) {
@@ -69,5 +70,5 @@
   .to b { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
   .to small { flex: 0 1 auto; min-width: 0; font-size: var(--t-second); color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ends { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  :global(.phone) .find { min-height: 48px; padding: 0 16px; } :global(.phone) input { height: 48px; } :global(.phone) .to { min-height: 56px; gap: 14px; } :global(.phone) .list { max-height: 45vh; } :global(.phone) .ends { justify-content: space-between; }
+  :global(.phone) .find { min-height: 48px; padding: 0 16px; background: var(--control); } :global(.phone) input { height: 48px; } :global(.phone) .to { min-height: 56px; gap: 14px; } :global(.phone) .list { max-height: 45vh; } :global(.phone) .ends { justify-content: space-between; }
 </style>

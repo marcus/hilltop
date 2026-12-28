@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isWhole } from '../lib/chats'
   import { isWholePairing, stillSignedIn, whereTheCodeIs } from '../lib/devices'
+  import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import { you } from '../lib/you.svelte'
   import Field from './Field.svelte'
@@ -9,7 +10,7 @@
   // This computer has no chats yet, and you have some elsewhere.
   const mode = $derived(store.arriving ?? 'menu')
   let link = $state(''), username = $state(''), password = $state(''), who = $state(''), code = $state(''), next = $state(''), sent = $state(false)
-  const title = $derived({ menu: 'I Already Use Hilltop', pair: 'Add This Computer', signIn: 'Sign In', forgot: 'Forgot Password' }[mode])
+  const title = $derived({ menu: 'I Already Use Hilltop', pair: { computer: 'Add This Computer', phone: 'Add This Phone', tablet: 'Add This Tablet' }[room.here], signIn: 'Sign In', forgot: 'Forgot Password' }[mode])
   function go(to: typeof store.arriving) { you.stopWaiting(); you.problem = ''; store.arriving = to }
   async function pair() { if (link.trim() && await you.pair(link)) link = '' }
   function submit(e: SubmitEvent) {

@@ -4,6 +4,7 @@ import { canAddChat, chatsInGroup, isGeneral, isOpenChat } from './groups'
 import * as hilltop from './hilltop'
 import { Revision } from './live'
 import { people } from './people.svelte'
+import { phone } from './phone'
 import { store, type Item } from './store.svelte'
 import type { Attention, Chat, ChatGroup, Member, Open } from './types'
 
@@ -12,6 +13,8 @@ class Info {
   #open = $state(false)
   /** One panel at a time. A thread takes the place of this one. */
   showing = $derived(this.#open && !store.thread)
+  /** On a phone it comes up over the list too, about a chat you didn't go into. */
+  of = $state<{ chat: string; group: boolean }>()
   /** Showing the group's own page inside the panel. */
   showsGroup = $state(false)
   /** The keyboard should go into the panel. */
@@ -23,18 +26,23 @@ class Info {
   #rev(id: string) { let r = this.#linksRev.get(id); if (!r) this.#linksRev.set(id, r = new Revision()); return r }
 
   open(byKeyboard = false) { store.closeThread(); this.#open = true; this.showsGroup = false; this.asked = byKeyboard }
+  #over(chat: string, group = false) { people.adding = undefined; this.showsGroup = group; this.of = { chat, group } }
   openGroup(groupId: string, byKeyboard = false) {
     const g = store.group(groupId)
     if (!g) return
+    const first = () => (g.general ? store.chat(g.general) : undefined) ?? chatsInGroup(store.chats, g, store.looking)[0]
+    if (phone) { const c = first(); if (c) this.#over(c.id, true); return }
     if (store.selected?.group !== groupId) {
-      const first = (g.general ? store.chat(g.general) : undefined) ?? chatsInGroup(store.chats, g, store.looking)[0]
-      if (!first) return
-      store.show(first.id)
+      const c = first()
+      if (!c) return
+      store.show(c.id)
     }
+    // In a narrow window the list is all there is, also when that chat is the one behind it.
+    store.listing = false
     store.closeThread(); people.adding = undefined; this.#open = true; this.showsGroup = true; this.asked = byKeyboard
     void this.refreshLinks(groupId)
   }
-  close() { this.#open = false; this.showsGroup = false }
+  close() { this.#open = false; this.showsGroup = false; this.of = undefined }
   toggle(byKeyboard = false) { if (this.showing) this.close(); else this.open(byKeyboard) }
 
   /** What the chats in the list don't say. */
@@ -68,7 +76,7 @@ class Info {
     if (ok && m.mine && m.agent) void store.refreshAgents()
     return ok
   }
-  leave(c: Chat) { if (c.id === store.selection) this.close(); return store.act(['leave', c.id]) }
+  leave(c: Chat) { if (c.id === (this.of?.chat ?? store.selection)) this.close(); return store.act(['leave', c.id]) }
 
   /** What you can do to a chat from the list. Only Chat Info and Invite go to it. */
   choices(c: Chat, byKeyboard: boolean): Item[] {
@@ -81,7 +89,7 @@ class Info {
     return [
       { name: c.pinned_at ? 'Unpin' : 'Pin', go: () => this.pin(c) },
       ...(active ? [{ name: isUnread(c) ? 'Mark as Read' : 'Mark as Unread', key: key('Ctrl Shift R'), go: () => store.toggle(c) }] : []),
-      { name: 'Chat Info', key: key('Ctrl Alt I'), go: () => { store.show(c.id); this.open(byKeyboard) } },
+      { name: 'Chat Info', key: key('Ctrl Alt I'), go: () => { if (phone) { this.#over(c.id); return } store.show(c.id); this.open(byKeyboard) } },
       ...(active ? [{ name: 'Invite', key: key('Ctrl Shift I'), go: () => people.invite(c.id) }] : []),
       ...(canAddChat(c) ? [{ name: 'Add a Chat', go: () => store.beginStartingIn(c.id) }] : []),
       ...(!general ? [active ? { name: 'Leave Chat', line: true, alert: true, go: () => void this.leave(c) } : { name: 'Delete Chat', line: true, alert: true, go: () => void store.forget(c.id) }] : []),

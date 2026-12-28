@@ -64,6 +64,6 @@
   .switch { flex: none; position: relative; width: 32px; height: 18px; border-radius: var(--pill); background: var(--outline); transition: background var(--quick); }
   .switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 14px; border-radius: inherit; background: var(--page); transition: translate var(--quick); }
   .switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
-  :global(.phone) :is(li, .toggle-row) { min-height: 56px; } :global(.phone) .dots { width: 48px; height: 48px; margin-right: -12px; } :global(.phone) .end { justify-content: space-between; }
+  :global(.phone) :is(li, .toggle-row) { min-height: 56px; } :global(.phone .panel) .toggle-row > .who { flex: 1; white-space: normal; } :global(.phone) .dots { width: 48px; height: 48px; margin-right: -12px; } :global(.phone) .end { justify-content: space-between; }
   :global(.phone) .switch { width: 46px; height: 28px; } :global(.phone) .switch::after { inset: 3px auto 3px 3px; width: 22px; } :global(.phone) .switch.on::after { translate: 18px 0; }
 </style>

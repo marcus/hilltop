@@ -190,9 +190,13 @@
     footer { flex: none; padding: 6px 12px calc(8px + var(--foot)); }
     .surface { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: end; } .surface > :global(.tray) { grid-column: 1 / -1; }
     .tools { display: contents; } .gap { display: none; }
-    .words { order: 1; grid-column: 2; padding: 12.4px 2px; } .tools > :global(:is(.bar, .linking)) { order: 3; grid-column: 1 / -1; } .tools > :global(button:first-child) { order: 0; }
+    /* What the keyboard leaves is shared with the conversation, and with the files that wait here. */
+    .surface { --room: calc(100vh - var(--keyboard) - var(--header) - 76px); } .surface:has(> :global(.tray)) { --room: calc(100vh - var(--keyboard) - var(--header) - 172px); } footer:has(> label) .surface { --room: calc(100vh - var(--keyboard) - var(--header) - 124px); }
+    .words { order: 1; grid-column: 2; padding: 12.4px 2px; max-height: max(calc(1.6em + 24px), min(220px, 45vh, var(--room))); } .tools > :global(:is(.bar, .linking)) { order: 3; grid-column: 1 / -1; } .tools > :global(button:first-child) { order: 0; }
     .surface:not(:focus-within) .tools > :global(.bar) { display: none; }
-    .send { order: 2; width: 48px; height: 48px; margin: 0; background: none; } .send::before { inset: 6px; border-radius: 50%; } .send:disabled { background: none; }
+    /* In the middle of the last line, however large. */
+    .tools > :global(button) { margin-bottom: max(0px, (var(--t-message) * 1.45 - 23.2px) / 2); }
+    .send.send { order: 2; width: 48px; height: 48px; margin-left: 0; background: none; } .send::before { inset: 6px; border-radius: 50%; } .send:disabled { background: none; }
     label { min-height: 48px; margin: 0 0 -8px 8px; gap: 10px; } input { width: 20px; height: 20px; } input:checked::after { width: 6px; height: 11px; }
     .names { left: 12px; width: calc(100% - 24px); max-width: 420px; max-height: 40vh; overflow-y: auto; } .names button { height: auto; min-height: 48px; gap: 12px; } .names :is(img, .ev) { width: 32px; height: 32px; }
   }
