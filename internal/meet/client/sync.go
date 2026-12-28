@@ -158,18 +158,13 @@ func (c *Client) end(chat, state string) error {
 
 // endTx is end, and with a group's first chat the others end too.
 func endTx(tx *sql.Tx, chat, state string) error {
-	rows, err := tx.Query(`SELECT id FROM chats WHERE id=?1 OR (grp=?1 AND state IN ('active','leaving'))`, chat)
+	ids, err := idsOf(tx, `SELECT id FROM chats WHERE id=?1 OR (grp=?1 AND state IN ('active','leaving'))`, chat)
 	if err != nil {
 		return err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		rows.Scan(&id)
-		ids = append(ids, id)
-	}
-	rows.Close()
+	tx.Exec(`UPDATE chats SET group_rev=? WHERE id=? AND `+firstSQL, overAsGroup, chat) // before nothing shows that it was one
 	tx.Exec(`DELETE FROM around WHERE grp=?`, chat)
+	tx.Exec(`UPDATE chats SET changed=changed+1 WHERE id=(SELECT grp FROM chats WHERE id=?)`, chat)
 	for _, id := range ids {
 		tx.Exec(`DELETE FROM outbox WHERE chat=?`, id)
 		tx.Exec(`DELETE FROM uploads WHERE chat=?`, id)
@@ -444,6 +439,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			}
 			cursor = r.e.Pos
 		}
+		if err := takeDeleted(tx, ch.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
 			return err
 		}
@@ -603,7 +601,7 @@ func (c *Client) nextToSend(chat string) (n int64, op, ref string, ok bool) {
 			SELECT 1 AS turn, n AS place, n, op, ref FROM outbox x WHERE chat=?1 AND op<>'leave' AND NOT `+heldSQL+`
 			UNION ALL SELECT 2, u.rowid, 0, 'post', u.entry FROM uploads u JOIN entries e ON e.chat=u.chat AND e.id=u.entry WHERE u.chat=?1 AND u.state='sent'
 				AND NOT EXISTS(SELECT 1 FROM uploads w JOIN entries b ON b.chat=w.chat AND b.id=w.entry WHERE w.chat=?1 AND w.state='waiting' AND w.rowid<u.rowid AND b.agent=e.agent)
-			UNION ALL SELECT 3, n, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE chat=?1 AND state='waiting')
+			UNION ALL SELECT 3, n, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE state='waiting' AND (chat=?1 OR chat IN (SELECT id FROM chats WHERE grp=?1)))
 		) ORDER BY turn, place LIMIT 1`, chat).Scan(&n, &op, &ref)
 	}) == nil
 	return
@@ -733,7 +731,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 				ids = append(ids, a.ID)
 			}
 		}
-		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit"}, nil)
+		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit" || b.Kind == "delete"}, nil)
 	case opSeat:
 		return c.sendSeat(ctx, ch)
 	case opPlace:
@@ -742,9 +740,10 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		return c.sendAbout(ctx, ch)
 	case opLink:
 		var secret []byte
-		var history string
+		var history, enter string
+		var group bool // only where whoever joins sees another chat
 		if c.Store.View(func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT secret, history FROM links WHERE chat=? AND id=? AND state='open'`, ch.ID, ref).Scan(&secret, &history)
+			return tx.QueryRow(`SELECT secret, history, enter, EXISTS(SELECT 1 FROM around WHERE grp=?1) FROM links WHERE chat=?1 AND id=?2 AND state='open'`, ch.ID, ref).Scan(&secret, &history, &enter, &group)
 		}) != nil || secret == nil {
 			return nil
 		}
@@ -752,7 +751,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return nil
 		}
-		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon, InviterSeat: ch.Seat}
+		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon, InviterSeat: ch.Seat, Group: group, Enter: enter}
 		if history == "seat" {
 			n.Device = true
 			n.SeatPrivate = ch.SeatPrivate
@@ -780,6 +779,11 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		}
 		if ch.Group != "" {
 			return c.sendEndPlace(ctx, ch, target)
+		}
+		if op == opLeave {
+			if err := c.flushBeside(ctx, ch); err != nil {
+				return err
+			}
 		}
 		sig, err := proto.SignEnd(ch.SeatPrivate, ch.ID, ch.Seat, target)
 		if err != nil {
@@ -1281,7 +1285,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 // there, so there is room.
 func (c *Client) settle(ch *chatRow, base int64) {
 	c.Store.Update(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN `+kindsSQL+`
+		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND (kind='deleted' OR kind IN `+kindsSQL+`)
 			AND id NOT IN (SELECT ref FROM outbox WHERE chat=?) ORDER BY was_pos`, ch.ID, ch.ID)
 		if err != nil {
 			return err

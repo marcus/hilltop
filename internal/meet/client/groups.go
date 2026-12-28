@@ -22,13 +22,6 @@ import (
 // chat, because the two are different things to someone who picks one.
 func groupID(first string) string { return "g" + first }
 
-// hasOthers says whether a chat is the first of a group, as far as this seat may
-// know. One whose other chats are all over is a chat on its own again.
-func hasOthers(tx *sql.Tx, chat string) (yes bool) {
-	tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM around WHERE grp=?1) OR EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND state=?2)`, chat, Active).Scan(&yes)
-	return
-}
-
 // invitations says who invited whom to a chat, and what each card there says.
 func invitations(tx *sql.Tx, chat string) (by map[string]string, cards map[string]Card, err error) {
 	rows, err := tx.Query(`SELECT seat, invited_by, card FROM members WHERE chat=?`, chat)
@@ -191,12 +184,21 @@ func sit(tx *sql.Tx, ch *chatRow) error {
 	if err := insertChat(tx, ch); err != nil {
 		return err
 	}
+	touch(tx, ch.Group) // it is a group now, or has one more
 	if ch.Person == "" {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, device_id, device_name) SELECT ?, name, icon, mode, device_id, device_name FROM agents WHERE chat=? AND name<>''`, ch.ID, ch.Group); err != nil {
+		if err := seatAgents(tx, ch, ""); err != nil {
 			return err
 		}
 	}
 	return saveOwnCard(tx, ch)
+}
+
+// seatAgents takes this seat's agents along from the group into a chat of it,
+// or only one of them.
+func seatAgents(tx *sql.Tx, ch *chatRow, one string) error {
+	_, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, device_id, device_name) SELECT ?1, name, icon, mode, ?2, device_id, device_name FROM agents WHERE chat=?3 AND name<>'' AND (?4='' OR name=?4)`,
+		ch.ID, ch.Cursor, ch.Group, one)
+	return err
 }
 
 // syncGroup learns which chats a group has: the open ones, and the others this
@@ -211,8 +213,14 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 		return err
 	}
 	var fresh []string
+	var folders []string
+	defer func() { forgetFiles(folders) }()
 	private, _ := proto.SeatKey(first.SeatPrivate)
 	if err := c.Store.Update(func(tx *sql.Tx) error {
+		gone, err := idsOf(tx, `SELECT chat FROM around WHERE grp=? AND chat NOT IN (SELECT id FROM chats)`, id)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM around WHERE grp=?`, id); err != nil {
 			return err
 		}
@@ -261,7 +269,12 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 			}
 			fresh = append(fresh, g.Chat)
 		}
-		_, err := tx.Exec(`UPDATE chats SET group_rev=?, changed=changed+1 WHERE id=?`, list.Rev, id)
+		for _, chat := range gone { // files someone looked at in a chat that is over
+			if !slices.ContainsFunc(list.Chats, func(g proto.GroupChat) bool { return g.Chat == chat }) {
+				folders = append(folders, c.fileFolder(chat))
+			}
+		}
+		_, err = tx.Exec(`UPDATE chats SET group_rev=?1, changed=changed+(group_rev<>?1) WHERE id=?2`, list.Rev, id)
 		return err
 	}); err != nil {
 		return err
@@ -280,10 +293,13 @@ type Starting struct {
 	Unlisted   bool
 	With       []string // members of the group who are in it from the start
 	GroupTitle string   // for a chat without a title that becomes a group
+	As         string   // the agent who starts it, if it isn't the person
 }
 
 // StartIn starts a chat beside another. Where there was only one until now,
-// this makes them a group. It works offline, like Start.
+// this makes them a group. It works offline, like Start. An unlisted chat
+// without a title and with one other person is the one there is with them, if
+// there is one.
 func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView, error) {
 	first, err := c.group(ref)
 	if err != nil {
@@ -291,6 +307,12 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 	}
 	if s.Title, err = cleanTitle(s.Title, true); err != nil {
 		return nil, err
+	}
+	if s.GroupTitle, err = cleanTitle(s.GroupTitle, true); err != nil {
+		return nil, err
+	}
+	if s.Title == "" && len(s.With) == 0 {
+		return nil, fail("bad_title", "Give the chat a name, or say who it is with.")
 	}
 	s.Unlisted = s.Unlisted || s.Title == ""
 	if err := c.groups(ctx, first); err != nil {
@@ -307,27 +329,65 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 	ch := beside(first, a, id, first.Seat, !s.Unlisted, c.now())
 	ch.Eldest, ch.Creator, ch.Place = ch.Seat, true, id
 	if err := c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, first, s.As)
+		if err != nil {
+			return err
+		}
+		if s.Title == "" {
+			seats, err := c.pickAll(tx, ch, s.With)
+			if err != nil {
+				return err
+			}
+			if len(seats) == 1 {
+				if there, err := c.direct(tx, first, seats[0]); err != nil || there != "" {
+					id = there
+					return err
+				}
+			}
+		}
+		if first.Title == "" && !hasOthers(tx, first.ID) {
+			if s.GroupTitle == "" {
+				return fail("needs_group_title", "This chat has no name, and a group needs one. Give it one with --group-title.")
+			}
+			if err := c.renameTx(tx, first, who, s.GroupTitle); err != nil {
+				return err
+			}
+		}
 		if err := begin(tx, ch); err != nil {
 			return err
 		}
 		if err := sit(tx, ch); err != nil {
 			return err
 		}
+		if who != "" {
+			if err := seatAgents(tx, ch, who); err != nil {
+				return err
+			}
+			if err := saveOwnCard(tx, ch); err != nil {
+				return err
+			}
+		}
 		if err := enqueue(tx, id, opCreate, ""); err != nil {
 			return err
+		}
+		if ch.Open {
+			if _, err := c.post(tx, first, Body{Kind: "opened", Agent: who, Chat: id, Title: ch.Title}); err != nil {
+				return err
+			}
 		}
 		return c.putIn(tx, ch, s.With, false)
 	}); err != nil {
 		return nil, err
 	}
-	return c.chatView(id, c.Sync(ctx, id))
+	offline := c.Sync(ctx, id)
+	if ch.Open {
+		c.Sync(ctx, first.ID)
+	}
+	return c.chatView(id, offline)
 }
 
 // group finds the first chat of a group by the group's ID, or by any chat in it.
 func (c *Client) group(ref string) (*chatRow, error) {
-	if id := strings.TrimPrefix(ref, "g"); proto.ValidID(id, 16) {
-		ref = id
-	}
 	ch, err := c.active(ref)
 	if err == nil && ch.Group != "" {
 		ch, err = c.active(ch.Group)
@@ -358,37 +418,52 @@ type placing struct {
 	All  bool   `json:"all,omitempty"` // with everything said so far
 }
 
-// putIn queues members of the group for a chat.
+// putIn queues members of the group for a chat. They show there at once.
 func (c *Client) putIn(tx *sql.Tx, ch *chatRow, members []string, all bool) error {
-	first, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, ch.Group))
+	seats, err := c.pickAll(tx, ch, members)
 	if err != nil {
 		return err
-	}
-	r, err := c.loadRoster(tx, first)
-	if err != nil {
-		return err
-	}
-	var seats []string
-	for _, m := range members {
-		who, err := pick(r.members(), m)
-		if err != nil {
-			return err
-		}
-		if who.Seat == ch.Seat || slices.Contains(seats, who.Seat) {
-			continue
-		}
-		if !ch.Open && len(r.cards[who.Seat].Key) == 0 {
-			return fail("needs_update", who.Label+" has to update Hilltop before they can be in an unlisted chat.")
-		}
-		seats = append(seats, who.Seat)
 	}
 	for _, seat := range seats {
 		ref, _ := json.Marshal(placing{ID: cryptokit.ID(), Seat: seat, All: all})
 		if err := enqueue(tx, ch.ID, opPlace, string(ref)); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`INSERT INTO members(chat, seat, invited_by, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET state='in'`, ch.ID, seat, ch.Seat); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// pickAll finds the seats of members of the group who can be put in a chat. It
+// leaves out this one.
+func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []string, err error) {
+	first, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, ch.Group))
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.loadRoster(tx, first)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range members {
+		who, err := pick(r.members(), m)
+		if err != nil {
+			return nil, err
+		}
+		if who.Agent != "" && r.cards[who.Seat].Person != "" {
+			return nil, fail("needs_human", who.Name+" is on "+who.Owner+"'s computer, so only "+who.Owner+" can bring it here.")
+		}
+		if who.Seat == ch.Seat || slices.Contains(seats, who.Seat) {
+			continue
+		}
+		if !ch.Open && len(r.cards[who.Seat].Key) == 0 {
+			return nil, fail("needs_update", who.Label+" has to update Hilltop before they can be in an unlisted chat.")
+		}
+		seats = append(seats, who.Seat)
+	}
+	return seats, nil
 }
 
 // pick finds a member by name, by seat, or by SEAT:AGENT.
@@ -428,26 +503,35 @@ func (c *Client) Add(ctx context.Context, ref string, members []string, all bool
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
-// Enter joins an open chat of a group this profile is in.
-func (c *Client) Enter(ctx context.Context, ref string) (*ChatView, error) {
-	if ch, err := c.Store.Chat(ref); err == nil && ch.State == Active {
-		return c.chatView(ch.ID, false)
+// Enter joins an open chat of a group this profile is in, and brings the agent
+// who asks for it along.
+func (c *Client) Enter(ctx context.Context, ref, as string) (*ChatView, error) {
+	o := c.nearby(ref)
+	if o == nil {
+		ch, err := c.active(ref)
+		if err == errNoChat {
+			return nil, fail("not_open", "No open chat here goes by that. See `browse`.")
+		} else if err != nil {
+			return nil, err
+		}
+		return c.withAgent(ctx, ch, as)
 	}
-	var group string
-	if c.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT grp FROM around WHERE chat=?`, ref).Scan(&group) }) != nil {
-		return nil, fail("not_open", "No open chat here has that ID. See `browse`.")
-	}
-	first, err := c.active(group)
+	first, err := c.active(o.Group)
 	if err != nil {
 		return nil, err
 	}
-	p := proto.Place{ID: cryptokit.ID(), Seat: first.Seat, By: first.Seat}
-	if err := proto.SignPlace(first.SeatPrivate, ref, &p); err != nil {
+	if err := c.Store.View(func(tx *sql.Tx) error { _, err := actor(tx, first, as); return err }); err != nil && as != "" {
 		return nil, err
 	}
-	// Sync first, so that a restored server knows who is asking.
-	if err = c.syncChat(ctx, group, -1); err == nil {
-		err = c.call(ctx, "POST", first.Server, "/v1/chats/"+ref+"/places", c.chatBearer(first), proto.PlacesRequest{Places: []proto.Place{p}}, nil)
+	p := proto.Place{ID: cryptokit.ID(), Seat: first.Seat, By: first.Seat}
+	if err := proto.SignPlace(first.SeatPrivate, o.ID, &p); err != nil {
+		return nil, err
+	}
+	if err = errOffline; !c.Local {
+		// Sync first, so that a restored server knows who is asking.
+		if err = c.syncChat(ctx, o.Group, -1); err == nil {
+			err = c.call(ctx, "POST", first.Server, "/v1/chats/"+o.ID+"/places", c.chatBearer(first), proto.PlacesRequest{Places: []proto.Place{p}}, nil)
+		}
 	}
 	switch {
 	case err == errOffline:
@@ -457,10 +541,44 @@ func (c *Client) Enter(ctx context.Context, ref string) (*ChatView, error) {
 	case err != nil:
 		return nil, err
 	}
-	if err := c.syncGroup(ctx, group); err != nil && err != errOffline {
+	if err := c.syncGroup(ctx, o.Group); err != nil && err != errOffline {
 		return nil, err
 	}
-	return c.chatView(ref, c.Sync(ctx, ref))
+	offline := c.Sync(ctx, o.ID)
+	ch, err := c.active(o.ID)
+	if err != nil {
+		return nil, err
+	}
+	if as != "" {
+		return c.withAgent(ctx, ch, as)
+	}
+	return c.chatView(ch.ID, offline)
+}
+
+// withAgent brings one of this seat's agents in the group into a chat of it
+// that this seat is in, unless it is there.
+func (c *Client) withAgent(ctx context.Context, ch *chatRow, as string) (*ChatView, error) {
+	bring, icon := "", ""
+	if err := c.Store.View(func(tx *sql.Tx) error {
+		if _, err := actor(tx, ch, as); err == nil || as == "" || ch.Group == "" {
+			return nil
+		}
+		first, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, ch.Group))
+		if err != nil {
+			return err
+		}
+		if bring, err = actor(tx, first, as); err != nil {
+			return err
+		}
+		tx.QueryRow(`SELECT icon FROM agents WHERE chat=? AND name=?`, first.ID, bring).Scan(&icon)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if bring != "" {
+		return c.bring(ctx, ch, bring, icon, "")
+	}
+	return c.chatView(ch.ID, false)
 }
 
 // startOf is what starts a chat in its group, or starts it again after a restore.

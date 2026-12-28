@@ -246,6 +246,10 @@ type Note struct {
 	// icon as it will inside the chat.
 	InviterSeat string   `json:"inviter_seat,omitempty"`
 	Icons       []string `json:"icons,omitempty"`
+	// Group says that there are open chats beside this one, and Enter names the
+	// one to go into after joining.
+	Group bool   `json:"group,omitempty"`
+	Enter string `json:"enter,omitempty"`
 	// Device, SeatPrivate, Credential and Person are set on a one-time
 	// seat-copy link that opens the maker's seat on another device.
 	Device      bool   `json:"device,omitempty"`

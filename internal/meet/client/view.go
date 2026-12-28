@@ -3,12 +3,13 @@ package client
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
-	"os"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/marcus/hilltop/internal/meet/proto"
 )
@@ -40,9 +41,10 @@ type ChatView struct {
 	OnOtherDevice  bool     `json:"on_other_device,omitempty"` // opened there with a device link
 	// For a chat in a group: which one, whether anyone in it can enter, and
 	// whether it is just the two of you.
-	Group  string `json:"group,omitempty"`
-	Listed bool   `json:"listed,omitempty"`
-	Direct bool   `json:"direct,omitempty"`
+	Group      string `json:"group,omitempty"`
+	GroupTitle string `json:"group_title,omitempty"`
+	Listed     bool   `json:"listed,omitempty"`
+	Direct     bool   `json:"direct,omitempty"`
 }
 
 type Member struct {
@@ -60,6 +62,8 @@ type Member struct {
 	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
 	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
 	DeviceName string `json:"device_name,omitempty"`
+	// Contact is the same for one person in every group they are in.
+	Contact string `json:"contact,omitempty"`
 	// Replying is where they have said a reply is coming, while it still is.
 	Replying []Replying `json:"replying,omitempty"`
 	marks    marks
@@ -91,7 +95,10 @@ type Message struct {
 	From     *Author  `json:"from,omitempty"`
 	Text     string   `json:"text"`
 	Edited   bool     `json:"edited,omitempty"` // Text is not what it said at first
+	Deleted  bool     `json:"deleted,omitempty"` // by whoever wrote it. It only shows where it has replies
 	Mentions []Author `json:"mentions,omitempty"`
+	Everyone bool     `json:"everyone,omitempty"` // it has @everyone in it
+	Opened   *Opened  `json:"opened,omitempty"`   // the chat this says was started
 	ReplyTo  *Reply   `json:"reply_to,omitempty"`
 	// Thread is the ID of the thread's first message, which is this one's own
 	// until someone answers it. InChat is false for a reply that shows only in
@@ -115,6 +122,12 @@ type Message struct {
 	Fetch   string `json:"fetch,omitempty"`
 }
 
+// Opened is an open chat of the group that someone started.
+type Opened struct {
+	Chat  string `json:"chat"`
+	Title string `json:"title"`
+}
+
 type LinkView struct {
 	ID       string `json:"id"`
 	URL      string `json:"url,omitempty"` // only for links made here that are still open
@@ -136,6 +149,7 @@ type roster struct {
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 	replying     map[Ref][]Replying
 	group        bool   // whether other chats stand beside this one
+	contacts     map[string][]byte
 	asking       string // the member of this seat who looks, empty for the person
 	err          error  // why the reactions to a message could not be read
 }
@@ -189,6 +203,7 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		}
 	}
 	invitedBy, whose := map[string]string{}, r.cards
+	r.contacts = map[string][]byte{}
 	for i, m := range r.rows {
 		if invitedBy[m.seat] = m.invitedBy; m.invitedBy == m.seat {
 			r.rows[i].invitedBy = "" // started this chat of the group, or entered it
@@ -198,6 +213,9 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		if invitedBy, whose, err = invitations(tx, ch.Group); err != nil {
 			return nil, err
 		}
+	}
+	for seat, card := range whose {
+		r.contacts[seat] = card.Contact
 	}
 	for i := range r.rows {
 		m := &r.rows[i]
@@ -265,8 +283,26 @@ func (r *roster) seatLabel(seat string) string {
 // in invitations or identifies a chat in commands. Names can change at any time.
 func (r *roster) displayTitle() string {
 	if r.group && r.ch.Group == "" {
-		return "General" // its title is the group's
+		return general
 	}
+	return r.ownTitle()
+}
+
+// general is what the first chat of a group goes by, whose title is the group's.
+const general = "General"
+
+// groupTitle is what the group is called, or empty for a chat on its own.
+func (r *roster) groupTitle(tx *sql.Tx) string {
+	if !r.group {
+		return ""
+	}
+	if r.ch.Group == "" {
+		return r.ownTitle()
+	}
+	return r.c.groupTitle(tx, r.ch.Group)
+}
+
+func (r *roster) ownTitle() string {
 	if r.ch.Title != "" {
 		return r.ch.Title
 	}
@@ -319,7 +355,7 @@ func (r *roster) members() []Member {
 		mine := m.seat == r.ch.Seat
 		if m.card.Person != "" {
 			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Kind: "person", Mine: mine, State: m.state,
-				InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
+				Contact: hex.EncodeToString(r.contacts[m.seat]), InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
 		}
 		owner := m.card.Person
 		if owner == "" {
@@ -398,6 +434,22 @@ func (b Body) quoted() string {
 	return summary(fs)
 }
 
+// forEveryone says whether a message calls everyone. That notifies each person
+// in the chat, unless they chose nothing, and is no agent's name.
+func forEveryone(text string) bool {
+	const call = "@everyone"
+	for lower := strings.ToLower(text); ; {
+		i := strings.Index(lower, call)
+		if i < 0 {
+			return false
+		}
+		lower = lower[i+len(call):]
+		if next := []rune(lower); len(next) == 0 || !unicode.IsLetter(next[0]) && !unicode.IsDigit(next[0]) {
+			return true
+		}
+	}
+}
+
 // mentions finds @Name in text for the members of a chat. The longest name
 // wins, and a name shared by two members mentions both. unknown reports an
 // @word that matched nobody this installation knows of, who may be someone
@@ -430,7 +482,7 @@ func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unkn
 				out = append(out, ref)
 			}
 		}
-		if next := []rune(rest); matched == 0 && len(next) > 0 && (unicode.IsLetter(next[0]) || unicode.IsDigit(next[0])) {
+		if next := []rune(rest); matched == 0 && len(next) > 0 && (unicode.IsLetter(next[0]) || unicode.IsDigit(next[0])) && !forEveryone(lower[i:min(len(lower), i+10+utf8.UTFMax)]) {
 			unknown = true
 		}
 	}
@@ -466,8 +518,10 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	m := Message{ID: e.id, Chat: r.ch.ID, Pos: max(e.pos.Int64, 0), At: e.at, Kind: e.kind, InChat: e.inChat, Edited: e.edit != "", opens: e.opens, Pending: !e.pos.Valid, Failed: e.failed}
 	b, who := e.said(), r.seatLabel(e.seat)
 	switch e.kind {
+	case deletedKind:
+		m.Kind, m.From, m.Deleted, m.Thread = "message", r.author(e.seat, e.agent), true, b.Thread
 	case "message":
-		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.shown(), b.Thread
+		m.From, m.Text, m.Thread, m.Everyone = r.author(e.seat, e.agent), b.shown(), b.Thread, b.Everyone
 		r.carry(&m, b)
 		r.react(tx, &m)
 		for _, x := range b.Mentions {
@@ -477,6 +531,9 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			m.ReplyTo = &Reply{ID: b.ReplyTo}
 			if to, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo)); err == nil {
 				m.ReplyTo.From, m.ReplyTo.Seat, m.ReplyTo.Agent, m.ReplyTo.Excerpt = r.author(to.seat, to.agent).Label, to.seat, to.agent, to.said().quoted()
+				if to.kind == deletedKind {
+					m.ReplyTo.Excerpt = "Message deleted"
+				}
 			}
 		}
 		if e.pos.Valid && e.pos.Int64 > 0 {
@@ -507,7 +564,14 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	case proto.Removed:
 		m.Text = who + " was removed by " + r.seatLabel(e.by)
 	case "title":
-		m.From, m.Text = r.author(e.seat, e.agent), r.author(e.seat, e.agent).Label+" renamed the chat to "+b.Title
+		what := "chat"
+		if r.group && r.ch.Group == "" {
+			what = "group"
+		}
+		m.From, m.Text = r.author(e.seat, e.agent), r.author(e.seat, e.agent).Label+" renamed the "+what+" to "+b.Title
+	case "opened":
+		m.From, m.Opened = r.author(e.seat, e.agent), &Opened{Chat: b.Chat, Title: b.Title}
+		m.Text = m.From.Label + " started " + b.Title
 	case "agent":
 		m.From = r.author(e.seat, "")
 		label := agentLabel(r.cards[e.seat], b.Name)
@@ -594,6 +658,7 @@ func (c *Client) messageAs(chat, as, id string) (*Message, error) {
 type CatchUp struct {
 	Chat     string    `json:"chat"`
 	Title    string    `json:"title"`
+	Group    string    `json:"group_title,omitempty"`
 	As       string    `json:"as"`
 	Messages []Message `json:"messages"`
 	More     bool      `json:"more"` // there is more unread: run it again
@@ -616,7 +681,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	var who, title string
+	var who, title, group string
 	var reader reader
 	var readTo int64
 	var pausedNow bool
@@ -625,7 +690,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 		if err != nil {
 			return err
 		}
-		title, pausedNow = r.displayTitle(), agentsPaused(tx, ch.ID)
+		title, group, pausedNow = r.displayTitle(), r.groupTitle(tx), agentsPaused(tx, ch.ID)
 		who, err = actor(tx, ch, as)
 		reader, readTo = readerOf(tx, r, who), ownMarks(tx, ch.ID)[who].chat()
 		return err
@@ -637,7 +702,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	if err != nil {
 		return nil, err
 	}
-	out := &CatchUp{Chat: ch.ID, Title: title, As: who, Offline: offline, ReadTo: readTo, AgentsPaused: pausedNow}
+	out := &CatchUp{Chat: ch.ID, Title: title, Group: group, As: who, Offline: offline, ReadTo: readTo, AgentsPaused: pausedNow}
 	if out.As == "" {
 		out.As = ch.Person
 	}
@@ -676,7 +741,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		}
 		v.Title, v.AgentsPaused = r.displayTitle(), agentsPaused(tx, ch.ID)
 		if r.group {
-			v.Group, v.Listed, v.Direct = groupID(ch.first()), ch.Open, r.direct()
+			v.Group, v.GroupTitle, v.Listed, v.Direct = groupID(ch.first()), r.groupTitle(tx), ch.Open, r.direct()
 			v.AutomaticTitle = v.AutomaticTitle && ch.Group != ""
 		}
 		for _, m := range r.members() {
@@ -717,6 +782,9 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
 		tx.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT CASE WHEN NOT `+inChatSQL+` THEN thread END) FROM entries WHERE chat=? `+othersSQL+unreadSQL+theirsSQL, reader.with(ch.ID)...).Scan(&v.Unread, &v.UnreadThreads)
 		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox x WHERE chat=?1 AND op='post' AND NOT `+heldSQL+`) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)
+		if ch.State == Open { // nobody reads on in a chat they only look into
+			v.Agents, v.Unread, v.UnreadThreads = []string{}, 0, 0
+		}
 		return nil
 	})
 	return v, err
@@ -779,32 +847,39 @@ func (c *Client) ChatsByUse() ([]ChatView, error) {
 	return out, nil
 }
 
-// Forget deletes this installation's copy of a chat it is no longer in.
+// Forget deletes this installation's copy of a chat or group it is no longer in.
 func (c *Client) Forget(ref string) error {
-	ch, err := c.Find(ref)
+	ch, _, err := c.whole(ref, "Delete the group instead.")
 	if err != nil {
 		return err
 	}
 	if ch.State == Active || ch.State == Leaving {
 		return fail("still_here", "You are still in this chat. Leave it first.")
 	}
-	defer os.RemoveAll(c.fileFolder(ch.ID))
-	return c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads"} {
-			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
+	var folders []string
+	defer func() { forgetFiles(folders) }()
+	return c.Store.Update(func(tx *sql.Tx) (err error) {
+		if ch.Group == "" {
+			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+				a.LocalRemoved[ch.ID] = max(ts, ch.Created)
+			})
+		} else {
+			// The group's own number goes on from here without this chat's.
+			tx.Exec(`UPDATE chats SET changed=changed+1+(SELECT changed FROM chats WHERE id=?1) WHERE id=?2`, ch.ID, ch.Group)
 		}
-		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-			a.LocalRemoved[ch.ID] = max(ts, ch.Created)
-		})
-		_, err := tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)
+		folders, err = c.dropTx(tx, ch.ID)
 		return err
 	})
 }
 
-// Links lists a chat's open links, and the finished ones made here.
+// Links lists a chat's open links, and the finished ones made here. A chat in a
+// group has the group's.
 func (c *Client) Links(ref string) (out []LinkView, err error) {
 	ch, err := c.Find(ref)
 	if err != nil {
+		return nil, err
+	}
+	if ch, err = c.ofGroup(ch); err != nil {
 		return nil, err
 	}
 	out = []LinkView{}

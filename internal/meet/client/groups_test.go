@@ -113,10 +113,10 @@ func TestAChatBecomesAGroup(t *testing.T) {
 	// Lee hears of the open one only, and is in neither.
 	expect(t, "Lee in Ideas", reads(lee, ideas.ID), "nothing")
 	expect(t, "Lee in Sound", reads(lee, sound.ID), "nothing")
-	if _, err := lee.Enter(ctx, ideas.ID); code(err) != "not_open" {
+	if _, err := lee.Enter(ctx, ideas.ID, ""); code(err) != "not_open" {
 		t.Errorf("Lee enters Ideas: %v", err)
 	}
-	expect(t, "who is in Sound", people(must(lee.Enter(ctx, sound.ID))), "Robin, Lee")
+	expect(t, "who is in Sound", people(must(lee.Enter(ctx, sound.ID, ""))), "Robin, Lee")
 	expect(t, "Lee in Sound", reads(lee, sound.ID), "What about an engine hum?")
 	must(lee.Send(ctx, sound.ID, "", "Yes", ""))
 	robin.Sync(ctx, "")
@@ -124,8 +124,8 @@ func TestAChatBecomesAGroup(t *testing.T) {
 	// Someone who joins later finds the open one too.
 	kit := p.person("Kit")
 	must(kit.Join(ctx, p.invite(robin, general, "all"), "", "", ""))
-	expect(t, "Kit in Sound", people(must(kit.Enter(ctx, sound.ID))), "Robin, Lee, Kit")
-	must(kit.Leave(ctx, general))
+	expect(t, "Kit in Sound", people(must(kit.Enter(ctx, sound.ID, ""))), "Robin, Lee, Kit")
+	must(kit.Leave(ctx, groupID(general)))
 	syncAll(all...)
 	for _, c := range all {
 		v := must(c.Chat(general))
@@ -185,16 +185,16 @@ func TestLeavingAGroupAndItsChats(t *testing.T) {
 	robin.Sync(ctx, "")
 	expect(t, "who is in Sound", people(must(robin.Chat(sound))), "Robin, Lee")
 	expect(t, "who is in the group", people(must(robin.Chat(general))), "Robin, Sam, Lee")
-	must(sam.Enter(ctx, sound))
+	must(sam.Enter(ctx, sound, ""))
 	expect(t, "Sam back in Sound", reads(sam, sound), "")
 
-	must(robin.Remove(ctx, general, "Lee"))
+	must(robin.Remove(ctx, groupID(general), "Lee"))
 	syncAll(all...)
 	for _, chat := range []string{general, sound, ideas} {
 		expect(t, "Lee after being removed", reads(lee, chat), Removed)
 		expect(t, "who is left", people(must(sam.Chat(chat))), "Robin, Sam")
 	}
-	must(sam.Leave(ctx, general))
+	must(sam.Leave(ctx, groupID(general)))
 	for _, chat := range []string{general, sound, ideas} {
 		expect(t, "Sam after leaving", reads(sam, chat), LeftIt)
 	}
@@ -217,7 +217,7 @@ func TestAGroupComesBackAfterARestore(t *testing.T) {
 	sound := must(robin.StartIn(ctx, general, Starting{Title: "Sound"})).ID
 	must(robin.Send(ctx, sound, "", "hum", ""))
 	lee.Sync(ctx, "")
-	must(lee.Enter(ctx, sound))
+	must(lee.Enter(ctx, sound, ""))
 	ideas := must(lee.StartIn(ctx, general, Starting{Title: "Ideas", Unlisted: true, With: []string{"Sam", "Kit"}})).ID
 	must(lee.Send(ctx, ideas, "", "secret", ""))
 	syncAll(all...)
@@ -335,7 +335,7 @@ func TestHearingOfAChatAtOnce(t *testing.T) {
 	must(robin.Remove(ctx, ideas, "Sam"))
 	eventually(t, "it ends", func() bool { return reads(sam, ideas) == Removed })
 	sound := must(robin.StartIn(ctx, general, Starting{Title: "Sound"})).ID
-	eventually(t, "the open chat is known", func() bool { _, err := sam.Enter(ctx, sound); return err == nil })
+	eventually(t, "the open chat is known", func() bool { _, err := sam.Enter(ctx, sound, ""); return err == nil })
 	must(robin.Send(ctx, sound, "", "Hum", ""))
 	eventually(t, "its message arrives", func() bool { return reads(sam, sound) == "Hum" })
 }

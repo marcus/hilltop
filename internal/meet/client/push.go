@@ -49,6 +49,7 @@ type PushWakeView struct {
 	Found bool   `json:"found"` // false when no chat here has this tag
 	Chat  string `json:"chat,omitempty"`
 	Title string `json:"title,omitempty"`
+	Group string `json:"group_title,omitempty"`
 	// ShouldNotify is whether to tell the person. Wake then has the messages,
 	// unless the server could not be reached in time, when Offline is true.
 	ShouldNotify  bool  `json:"should_notify"`
@@ -421,7 +422,7 @@ func (c *Client) PushWake(ctx context.Context, tag string) (*PushWakeView, error
 		if err != nil {
 			return err
 		}
-		v.Title, unread = r.displayTitle(), r.unread(tx)
+		v.Title, v.Group, unread = r.displayTitle(), r.groupTitle(tx), r.unread(tx)
 		return tx.QueryRow(`SELECT mode='nothing' OR snooze_until>? FROM agents WHERE chat=? AND name=''`, c.now(), id).Scan(&hushed)
 	}); err != nil && err != sql.ErrNoRows {
 		return nil, err

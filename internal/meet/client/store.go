@@ -71,6 +71,22 @@ CREATE TABLE IF NOT EXISTS around(chat TEXT PRIMARY KEY, grp TEXT NOT NULL, star
 CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '');
 `
 
+// memoryStore is a profile that is gone once it is closed. dir is where the
+// copies of files are.
+func memoryStore(dir string) (Store, error) {
+	db, err := sql.Open("sqlite", "file::memory:?_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // each connection has a memory of its own
+	if _, err := db.Exec(schema + uploadSchema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	addGroupColumns(db)
+	return &sqlStore{db, dir}, nil
+}
+
 type sqlStore struct {
 	db  *sql.DB
 	dir string
@@ -121,13 +137,9 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_files ON entries(chat, pos) WHERE ` + carriesSQL)
-	// Profiles made before groups.
-	for _, col := range []string{`chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
-		`chats ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN places TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN group_rev INTEGER NOT NULL DEFAULT 0`,
-		`chats ADD COLUMN group_pinned INTEGER NOT NULL DEFAULT 0`, `members ADD COLUMN place TEXT NOT NULL DEFAULT ''`} {
-		db.Exec(`ALTER TABLE ` + col)
-	}
-	db.Exec(`CREATE INDEX IF NOT EXISTS chats_grp ON chats(grp) WHERE grp<>''`)
+	addGroupColumns(db) // profiles made before groups
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_everyone ON entries(chat) WHERE kind='message' AND instr(body, '"everyone":')>0`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_delete ON entries(chat, reply_to) WHERE kind='delete'`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {
@@ -141,6 +153,15 @@ func OpenProfile(dir string) (Store, error) {
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
 	return s, nil
+}
+
+func addGroupColumns(db *sql.DB) {
+	for _, col := range []string{`chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
+		`chats ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN places TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN group_rev INTEGER NOT NULL DEFAULT 0`,
+		`chats ADD COLUMN group_pinned INTEGER NOT NULL DEFAULT 0`, `members ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `links ADD COLUMN enter TEXT NOT NULL DEFAULT ''`} {
+		db.Exec(`ALTER TABLE ` + col)
+	}
+	db.Exec(`CREATE INDEX IF NOT EXISTS chats_grp ON chats(grp) WHERE grp<>''`)
 }
 
 // dropSets moves any 0.14.0 original credential from chats.token back into
@@ -232,7 +253,7 @@ type chatRow struct {
 	Group, Starter string
 	Open           bool
 	Place, Places  string
-	GroupRev       int64 // on a group's first chat: how far the list of the others is known
+	GroupRev       int64 // on a group's first chat: how far the list of the others is known, or overAsGroup
 }
 
 // first is the chat where the server knows this seat's credential.
@@ -296,6 +317,54 @@ func enqueueCardSeat(tx *sql.Tx, chat string) error {
 		return err
 	}
 	return enqueue(tx, chat, opSeat, "")
+}
+
+// chatTables have what a profile keeps of a chat besides its row in chats.
+var chatTables = []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads"}
+
+// dropTx deletes what this profile has of a chat, and with a group's first chat
+// that of the others. The folders with their files are for the caller to delete.
+func (c *Client) dropTx(tx *sql.Tx, chat string) (folders []string, err error) {
+	folders = append(folders, c.fileFolder(chat))
+	beside, err := c.dropBeside(tx, chat)
+	for _, t := range chatTables {
+		tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, chat)
+	}
+	if err == nil {
+		_, err = tx.Exec(`DELETE FROM chats WHERE id=?`, chat)
+	}
+	return append(folders, beside...), err
+}
+
+// dropBeside is dropTx for the chats beside a group's first one, without that.
+// Those this seat is still in come back when the group is next heard of.
+func (c *Client) dropBeside(tx *sql.Tx, first string) (folders []string, err error) {
+	ids, err := idsOf(tx, `SELECT id FROM chats WHERE grp=?1 UNION SELECT chat FROM around WHERE grp=?1`, first)
+	for _, id := range ids {
+		if err == nil {
+			var more []string
+			more, err = c.dropTx(tx, id)
+			folders = append(folders, more...)
+		}
+	}
+	tx.Exec(`DELETE FROM around WHERE grp=?`, first)
+	return
+}
+
+func idsOf(tx *sql.Tx, q string, args ...any) (ids []string, err error) {
+	rows, err := tx.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // touch marks a chat as changed so a listening process tells its app.

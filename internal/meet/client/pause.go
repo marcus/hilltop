@@ -244,6 +244,9 @@ func reopen(s Store) error {
 			if !opened {
 				continue
 			}
+			if err := takeDeleted(tx, ch.ID); err != nil {
+				return err
+			}
 			touch(tx, ch.ID)
 			if ch.State == Active {
 				if err := enqueueCardSeat(tx, ch.ID); err != nil {
