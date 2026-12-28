@@ -47,6 +47,13 @@ test('an input method', () => {
   w.show('**速い**'); w.took('速い日本', 4, 4); w.took('速い日本語', 5, 5); assert.equal(w.markdown, '**速い日本語**')
   w.show('- one'); w.took('one二', 4, 4); assert.equal(w.markdown, '- one二')
 })
+// An Android keyboard composes nearly every word. The draft and Send go by what is there so far, and the words themselves wait.
+test('a word that is still being composed', () => {
+  const w = new Written()
+  w.show('**fast** '); const so = w.soon('fast kar', 8, 8)
+  assert.equal(so.markdown, '**fast** kar'); assert.equal(w.markdown, '**fast** ')
+  w.took('fast kart', 9, 9); assert.equal(w.markdown, '**fast** kart')
+})
 
 /** The same numbers each time. */
 function roller(seed: bigint) { return (n: number) => { seed = BigInt.asUintN(64, seed * 6364136223846793005n + 1442695040888963407n); return Number((seed >> 33n) % BigInt(n)) } }
