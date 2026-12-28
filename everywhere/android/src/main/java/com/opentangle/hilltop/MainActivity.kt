@@ -84,7 +84,7 @@ class MainActivity : Activity() {
     }
 
     private fun take(intent: Intent) {
-        if (intent.action == Intent.ACTION_VIEW && intent.scheme == "hilltop") {
+        if (intent.action == Intent.ACTION_VIEW && intent.scheme in setOf("hilltop", "https")) {
             invitation = client.link(intent.dataString.orEmpty())
             deliver()
         }
@@ -127,6 +127,7 @@ class MainActivity : Activity() {
             }
             "Pasted" -> reply(getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString().orEmpty())
             "Close", "Quit" -> { reply(JSONObject.NULL); moveTaskToBack(true) }
+            "RestartToUpdate" -> { reply(JSONObject.NULL); Updates.install(this, client) }
             "AtLogin", "Given", "Pressed", "Choose", "PastedFiles", "Notify", "Withdraw", "Play" -> reply(JSONObject.NULL)
             else -> client.call(text)
         }
@@ -197,6 +198,11 @@ class MainActivity : Activity() {
         event("front", true)
     }
 
+    override fun onResume() {
+        super.onResume()
+        Updates.onResume(this, client)
+    }
+
     override fun onPause() {
         // WebView doesn't navigate when the user presses Home. Flush the
         // page's pending draft through the same hook used when closing it.
@@ -209,6 +215,7 @@ class MainActivity : Activity() {
         event("front", false)
         if (!gone) web.onPause()
         client.stop()
+        Updates.installInBackground(this, client)
         super.onStop()
     }
 

@@ -60,6 +60,7 @@ func exchange(action string, data []byte) []byte {
 		if active == nil {
 			active, stop = context.WithCancel(context.Background())
 			running.Go(func() { shared.Listen(active, emit) })
+			running.Go(func() { updater.KeepUpdated(active) })
 		}
 	case "stop":
 		if active != nil {
@@ -74,6 +75,10 @@ func exchange(action string, data []byte) []byte {
 		return shared.Image(&client, string(data))
 	case "link":
 		return []byte(shared.LinkIn([]string{string(data)}))
+	case "update-path":
+		return []byte(updater.Path())
+	case "update-failed":
+		updater.SetFailed()
 	case "call":
 		var r request
 		if json.Unmarshal(data, &r) == nil {
@@ -93,8 +98,8 @@ func (r request) start() {
 	case "Begin":
 		r.reply(map[string]any{
 			"kept": shared.Kept(), "look": map[string]any{"theme": "", "dark": false, "round": 1},
-			"link": "", "front": active != nil, "version": "", "byHand": false,
-			"update": map[string]string{"state": "off"},
+			"link": "", "front": active != nil, "version": appVersion, "byHand": false,
+			"update": updater.State(),
 		})
 		return
 	case "Keep":
@@ -191,6 +196,9 @@ func (r request) call(ctx context.Context) any {
 		}
 	case "ForgetFiles":
 		client.ForgetFiles()
+		return nil
+	case "CheckForUpdate":
+		updater.Check(ctx)
 		return nil
 	}
 	return failed

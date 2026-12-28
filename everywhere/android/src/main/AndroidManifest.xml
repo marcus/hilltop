@@ -16,6 +16,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="hilltop" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="hilltop.opentangle.com" android:path="/join" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

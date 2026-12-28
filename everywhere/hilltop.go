@@ -24,22 +24,21 @@ type Hilltop struct {
 	hands   func() // lets files be dragged in and out
 	leaving atomic.Bool
 
-	mu        sync.Mutex
-	link      string   // an invitation it was opened with, until the screens take it
-	given     []string // and files, the same way
-	update    Update   // how far along a newer Hilltop is
-	installer string   // which puts it in
-	posted    map[string]bool
-	presses   []press // notifications, until the screens ask
-	stop      context.CancelFunc
-	hush      context.CancelFunc // stops the sound that is playing
-	playing   []byte             // the sound itself, where the system reads it from here
-	begun     bool
+	mu         sync.Mutex
+	link       string   // an invitation it was opened with, until the screens take it
+	given      []string // and files, the same way
+	posted     map[string]bool
+	presses    []press // notifications, until the screens ask
+	stop       context.CancelFunc
+	hush       context.CancelFunc // stops the sound that is playing
+	playing    []byte             // the sound itself, where the system reads it from here
+	begun      bool
 	// Light, dark or whichever the system is using, as chosen in Settings.
 	appearance string
 
 	shared.Client
-	checking sync.Mutex // held while we look for a newer Hilltop
+	updateOnce sync.Once
+	upd        *shared.Updater
 }
 
 // Beginning is what the screens need before they can show anything.
