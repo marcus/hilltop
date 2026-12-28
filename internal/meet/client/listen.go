@@ -163,6 +163,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			if err := c.answerAdded(ctx, ch); err != nil {
 				return err
 			}
+			if err := c.keepAgents(ctx, ch); err != nil {
+				return err
+			}
 		}
 		done := c.listening(opt.As)
 		defer func() { done(onceDone || ctx.Err() == context.DeadlineExceeded) }()

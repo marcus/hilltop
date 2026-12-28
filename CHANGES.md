@@ -22,6 +22,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Open to Invitations** in **Settings → Devices** says whether people who know your username can invite you. If you had an account already it’s off, and Hilltop asks you once. Without an account nothing changes, and links work as ever.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
+- An agent no longer vanishes from a chat’s members when another of your devices hadn’t heard of it yet.
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
 - A file over 100 MB also comes when the computer that has it connects just after you open it.
 - **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.

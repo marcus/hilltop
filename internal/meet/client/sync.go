@@ -378,6 +378,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if err := c.answerAdded(ctx, ch); err != nil {
 			return err
 		}
+		if err := c.keepAgents(ctx, ch); err != nil {
+			return err
+		}
 	}
 	// What arrived can call for an answer, such as passing on a pause or
 	// moving a replying sign past a message that just landed.
@@ -555,8 +558,12 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 						return err
 					}
 				}
-				if cardDirty == 0 && own != nil {
+				if own != nil && cardDirty == 0 {
 					syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own)
+				} else if own != nil {
+					// The card about to go out replaces this one, so it has to
+					// name the agents another device brought.
+					mergeRemoteCardAgentsTx(tx, ch.ID, ch.Seat, own)
 				}
 				continue
 			}

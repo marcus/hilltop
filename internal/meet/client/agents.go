@@ -288,6 +288,41 @@ func (c *Client) answerAdded(ctx context.Context, ch *chatRow) error {
 	return err
 }
 
+// keepAgents says again which agents live here when another device, which hadn't
+// heard of one, sent this seat's card without it.
+func (c *Client) keepAgents(ctx context.Context, ch *chatRow) error {
+	missing := func(tx *sql.Tx) bool {
+		now, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=? AND state='active'`, ch.ID))
+		if err != nil || now.CardDirty > 0 {
+			return false
+		}
+		names, err := idsOf(tx, `SELECT name FROM agents WHERE chat=? AND name<>'' AND (device_id='' OR instr(?, device_id)>0)`, ch.ID, strings.Join(devicesHere(tx), " "))
+		on := cardOf(tx, ch.ID, now.Seat).Agents
+		return err == nil && slices.ContainsFunc(names, func(name string) bool {
+			return !slices.ContainsFunc(on, func(a string) bool { return strings.EqualFold(a, name) })
+		})
+	}
+	lost := false
+	c.Store.View(func(tx *sql.Tx) error { lost = missing(tx); return nil })
+	if !lost {
+		return nil
+	}
+	if c.loadAccount() != nil { // it may have been dismissed there
+		if _, err := c.pullVault(ctx); err != nil {
+			return nil // asked again with the next news
+		}
+	}
+	return c.Store.Update(func(tx *sql.Tx) error {
+		if !missing(tx) {
+			return nil
+		}
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		return enqueueCardSeat(tx, ch.ID)
+	})
+}
+
 // expect puts the agents who were added, and whose computers haven't answered,
 // among those who are here. One that someone else added has to be in the group
 // still.
