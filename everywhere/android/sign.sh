@@ -40,3 +40,4 @@ fi
   --out "$out"
 
 "$tools/apksigner" verify --min-sdk-version 29 "$out"
+chmod 0644 "$out"
