@@ -22,13 +22,18 @@ const (
 // It is sealed client-side with AES-256-GCM using vault_key and AAD bound to
 // the account ID ("hilltop/v1/vault\n<account_id>").
 type Vault struct {
-	Version          int                    `json:"v"`
-	Name             string                 `json:"name,omitempty"`
-	NameAt           int64                  `json:"name_at,omitempty"`
-	Icon             string                 `json:"icon,omitempty"`
-	IconAt           int64                  `json:"icon_at,omitempty"`
-	NotifDefaults    map[string]string      `json:"notif_defaults,omitempty"`
-	Chats            map[string]VaultChat   `json:"chats"`
+	Version       int                  `json:"v"`
+	Name          string               `json:"name,omitempty"`
+	NameAt        int64                `json:"name_at,omitempty"`
+	Icon          string               `json:"icon,omitempty"`
+	IconAt        int64                `json:"icon_at,omitempty"`
+	NotifDefaults map[string]string    `json:"notif_defaults,omitempty"`
+	Chats         map[string]VaultChat `json:"chats"`
+	// Beside has what the person chose for each chat beside a group's first one,
+	// and for a group as a whole under the group's ID. The chats themselves come
+	// from the group. A version from before groups drops this, and the next
+	// device that has it puts it back.
+	Beside           map[string]VaultChat   `json:"beside,omitempty"`
 	Removed          map[string]int64       `json:"removed,omitempty"` // chat_id -> removed_at_ms tombstone
 	Agents           map[string]VaultAgent  `json:"agents,omitempty"`  // "<chat_id>:<lower_name>" -> agent
 	Devices          map[string]string      `json:"devices,omitempty"` // device_id -> friendly name (fallback for password login)
@@ -37,21 +42,21 @@ type Vault struct {
 
 // VaultChat stores one chat membership inside the encrypted vault.
 type VaultChat struct {
-	ID          string `json:"id"`
-	Server      string `json:"server"`
-	Key         []byte `json:"key"`
-	KeyNumber   int    `json:"key_number"`
-	Seat        string `json:"seat"`
-	SeatPrivate []byte `json:"seat_private"`
-	Credential  string `json:"credential,omitempty"` // required for third-party servers
-	Title       string `json:"title,omitempty"`
-	State       string `json:"state,omitempty"`
-	Created     int64  `json:"created,omitempty"`
-	Pinned      int64  `json:"pinned,omitempty"`
-	PinnedAt    int64  `json:"pinned_at,omitempty"`
-	Mode        string `json:"mode,omitempty"` // person notification mode in this chat
-	ModeAt      int64  `json:"mode_at,omitempty"`
-	SnoozeUntil int64  `json:"snooze_until,omitempty"`
+	ID            string `json:"id,omitempty"`
+	Server        string `json:"server,omitempty"`
+	Key           []byte `json:"key,omitempty"`
+	KeyNumber     int    `json:"key_number,omitempty"`
+	Seat          string `json:"seat,omitempty"`
+	SeatPrivate   []byte `json:"seat_private,omitempty"`
+	Credential    string `json:"credential,omitempty"` // required for third-party servers
+	Title         string `json:"title,omitempty"`
+	State         string `json:"state,omitempty"`
+	Created       int64  `json:"created,omitempty"`
+	Pinned        int64  `json:"pinned,omitempty"`
+	PinnedAt      int64  `json:"pinned_at,omitempty"`
+	Mode          string `json:"mode,omitempty"` // person notification mode in this chat
+	ModeAt        int64  `json:"mode_at,omitempty"`
+	SnoozeUntil   int64  `json:"snooze_until,omitempty"`
 	SnoozeAt      int64  `json:"snooze_at,omitempty"`
 	CredUpdatedAt int64  `json:"cred_updated_at,omitempty"`
 	UpdatedAt     int64  `json:"updated_at,omitempty"`
@@ -81,6 +86,7 @@ func newVault() *Vault {
 	return &Vault{
 		Version: vaultVersion,
 		Chats:   map[string]VaultChat{},
+		Beside:  map[string]VaultChat{},
 		Removed: map[string]int64{},
 		Agents:  map[string]VaultAgent{},
 		Devices: map[string]string{},
@@ -94,6 +100,9 @@ func normalizeVault(v *Vault) *Vault {
 	v.Version = vaultVersion
 	if v.Chats == nil {
 		v.Chats = map[string]VaultChat{}
+	}
+	if v.Beside == nil {
+		v.Beside = map[string]VaultChat{}
 	}
 	if v.Removed == nil {
 		v.Removed = map[string]int64{}
@@ -318,6 +327,11 @@ func mergeVaults(remote, local *Vault) *Vault {
 		out.Chats[id] = ch
 	}
 
+	maps.Copy(out.Beside, r.Beside)
+	for id, x := range l.Beside {
+		out.Beside[id] = mergeVaultChat(out.Beside[id], x)
+	}
+
 	// Merge agents (including tombstones so dismissed agents stay dismissed).
 	maps.Copy(out.Agents, r.Agents)
 	for k, la := range l.Agents {
@@ -432,6 +446,28 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 				vc.SnoozeUntil = snooze
 			}
 			v.Chats[vc.ID] = *vc
+		}
+		if acc != nil {
+			brows, err := tx.Query(`SELECT chats.id, pinned, COALESCE(mode,''), COALESCE(snooze_until,0) FROM chats LEFT JOIN agents ON chat=chats.id AND name='' WHERE grp<>''
+				UNION ALL SELECT 'g'||id, group_pinned, '', 0 FROM chats WHERE grp=''`)
+			if err != nil {
+				return err
+			}
+			defer brows.Close()
+			for brows.Next() {
+				var id string
+				var x VaultChat
+				if err := brows.Scan(&id, &x.Pinned, &x.Mode, &x.SnoozeUntil); err != nil {
+					return err
+				}
+				m := acc.ChatMeta[id]
+				if x.PinnedAt, x.ModeAt, x.SnoozeAt = m.PinnedAt, m.ModeAt, m.SnoozeAt; x.PinnedAt+x.ModeAt+x.SnoozeAt > 0 {
+					v.Beside[id] = x
+				}
+			}
+			if err := brows.Err(); err != nil {
+				return err
+			}
 		}
 
 		// Active local agents (name <> '').
@@ -671,14 +707,42 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 
 		// Apply tombstones: remove locally forgotten chats.
 		for id, remAt := range v.Removed {
-			var created int64
-			if tx.QueryRow(`SELECT created FROM chats WHERE id=?`, id).Scan(&created) == nil && remAt >= created {
-				for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads"} {
-					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
+			ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=? AND created<=?`, id, remAt))
+			if err != nil {
+				continue
+			}
+			if ch.Group != "" { // if this seat is in it again, the group brings it back
+				tx.Exec(`UPDATE chats SET rev=-1, group_rev=-1, changed=changed+1+(SELECT changed FROM chats WHERE id=?1) WHERE id=?2`, id, ch.Group)
+			}
+			folders, err := c.dropTx(tx, id)
+			if err != nil {
+				return err
+			}
+			removeDirs = append(removeDirs, folders...)
+			chatsChanged = true
+		}
+
+		// What was chosen for a chat, where the vault has it later than here.
+		choose := func(id string, vc VaultChat, meta *chatVaultMeta) {
+			if vc.PinnedAt > meta.PinnedAt {
+				if first, group := strings.CutPrefix(id, "g"); group {
+					tx.Exec(`UPDATE chats SET group_pinned=?, changed=changed+1 WHERE id=?`, vc.Pinned, first)
+				} else {
+					tx.Exec(`UPDATE chats SET pinned=?, changed=changed+1 WHERE id=?`, vc.Pinned, id)
 				}
-				tx.Exec(`DELETE FROM chats WHERE id=?`, id)
-				removeDirs = append(removeDirs, c.fileFolder(id))
-				chatsChanged = true
+				meta.PinnedAt = vc.PinnedAt
+			}
+			if vc.ModeAt > meta.ModeAt {
+				tx.Exec(`INSERT INTO agents(chat, name, mode, wake_cursor, join_wake) VALUES(?, '', ?, 0, 0)
+					ON CONFLICT(chat, name) DO UPDATE SET mode=excluded.mode`, id, vc.Mode)
+				meta.ModeAt = vc.ModeAt
+				touch(tx, id)
+			}
+			if vc.SnoozeAt > meta.SnoozeAt {
+				tx.Exec(`INSERT INTO agents(chat, name, snooze_until, wake_cursor, join_wake) VALUES(?, '', ?, 0, 0)
+					ON CONFLICT(chat, name) DO UPDATE SET snooze_until=excluded.snooze_until`, id, vc.SnoozeUntil)
+				meta.SnoozeAt = vc.SnoozeAt
+				touch(tx, id)
 			}
 		}
 
@@ -763,6 +827,11 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 						tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
 					}
 					tx.Exec(unplaceReplying, id)
+					folders, err := c.dropBeside(tx, id)
+					if err != nil {
+						return err
+					}
+					removeDirs = append(removeDirs, folders...)
 					cred := vc.Credential
 					if cred == "" {
 						cred = localCred
@@ -771,7 +840,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 					if state == "" {
 						state = Active
 					}
-					tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, changed=changed+1 WHERE id=?`,
+					tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, group_rev=0, changed=changed+1 WHERE id=?`,
 						vc.Server, vc.Key, max(vc.KeyNumber, 1), vc.Seat, vc.SeatPrivate, cred, vc.Title, state, vc.Created, id)
 					removeDirs = append(removeDirs, c.fileFolder(id))
 					chatsChanged = true
@@ -797,32 +866,31 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 					}
 					chatsChanged = true
 				}
-				if vc.PinnedAt > meta.PinnedAt {
-					tx.Exec(`UPDATE chats SET pinned=?, changed=changed+1 WHERE id=?`, vc.Pinned, id)
-					meta.PinnedAt = vc.PinnedAt
-				}
-				if vc.ModeAt > meta.ModeAt {
-					tx.Exec(`INSERT INTO agents(chat, name, mode, wake_cursor, join_wake) VALUES(?, '', ?, 0, 0)
-						ON CONFLICT(chat, name) DO UPDATE SET mode=excluded.mode`, id, vc.Mode)
-					meta.ModeAt = vc.ModeAt
-					touch(tx, id)
-				}
-				if vc.SnoozeAt > meta.SnoozeAt {
-					tx.Exec(`INSERT INTO agents(chat, name, snooze_until, wake_cursor, join_wake) VALUES(?, '', ?, 0, 0)
-						ON CONFLICT(chat, name) DO UPDATE SET snooze_until=excluded.snooze_until`, id, vc.SnoozeUntil)
-					meta.SnoozeAt = vc.SnoozeAt
-					touch(tx, id)
-				}
+				choose(id, vc, &meta)
 				if endedState(vc.State) && !endedState(localState) {
-					tx.Exec(`DELETE FROM outbox WHERE chat=?`, id)
-					tx.Exec(`DELETE FROM uploads WHERE chat=?`, id)
-					if _, err := tx.Exec(dropReactions, id); err != nil {
+					if err := endTx(tx, id, vc.State); err != nil {
 						return err
 					}
-					tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, vc.State, id)
 					chatsChanged = true
 				}
 			}
+			acc.ChatMeta[id] = meta
+		}
+
+		// The same for the others of each group. One that has yet to be heard of
+		// here gets its choices once it has been.
+		for id, x := range v.Beside {
+			ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=? AND (grp='')=(?1<>?2)`, strings.TrimPrefix(id, "g"), id))
+			if err != nil {
+				continue
+			}
+			if id == ch.ID {
+				if err := wakeRow(tx, ch, ""); err != nil {
+					return err
+				}
+			}
+			meta := acc.ChatMeta[id]
+			choose(id, x, &meta)
 			acc.ChatMeta[id] = meta
 		}
 
@@ -831,7 +899,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 			if va.Chat == "" || va.Name == "" {
 				continue
 			}
-			if _, ok := v.Chats[va.Chat]; !ok {
+			if _, ok := v.Chats[va.Chat]; !ok && tx.QueryRow(`SELECT 1 FROM chats WHERE id=? AND grp<>''`, va.Chat).Scan(new(int)) != nil {
 				continue
 			}
 			if va.RemovedAt > 0 && va.RemovedAt >= va.UpdatedAt {

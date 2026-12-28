@@ -29,12 +29,13 @@ type Client struct {
 	// running Listen. What is written still waits in the profile to be sent.
 	Local bool
 
-	self   string // names this process, to others using the profile
-	mu     sync.Mutex
-	epochs map[string]string       // server -> epoch last seen by this process
-	takes  map[string]proto.Health // server -> what it says about files
-	pushes map[string][]string     // server -> the push environments it can send to
-	closed map[string]bool         // chat -> the server would not let this profile create it
+	self    string // names this process, to others using the profile
+	mu      sync.Mutex
+	epochs  map[string]string       // server -> epoch last seen by this process
+	takes   map[string]proto.Health // server -> what it says about files
+	pushes  map[string][]string     // server -> the push environments it can send to
+	merging bool                    // signing in, with seats of this profile and the account yet to be compared
+	closed  map[string]bool         // chat -> the server would not let this profile create it
 }
 
 func New(store Store) *Client {

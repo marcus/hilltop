@@ -47,6 +47,9 @@ type PushStore interface {
 type PushTarget struct {
 	Chat, Seat, DeviceID    string
 	Token, Environment, Tag string
+	// Beside is set when Chat is the first one of a group, and something was
+	// said in another that the device has not heard of yet.
+	Beside bool
 }
 
 func (d *DB) PutChatPush(chat, cred string, r proto.PutChatPush, now int64) error {
@@ -79,13 +82,17 @@ func (d *DB) DeleteChatPush(chat, cred string) error {
 
 // chatTargets are the devices to tell about something from did: all but the one
 // that did it. An agent on someone's Mac is another device than their phone, so
-// its answers reach the phone.
+// its answers reach the phone. A device that has said nothing about this chat
+// may not know of it. It is told by way of the group's first chat, however that
+// one is snoozed, and finds the new one by itself.
 func chatTargets(tx *sql.Tx, chat string, from seat, now int64) ([]PushTarget, error) {
-	not, args := `NOT (seat=? AND device_id='')`, []any{chat, now, from.id}
+	not, args := `NOT (p.seat=?3 AND p.device_id='')`, []any{chat, now, from.id}
 	if from.deviceID != "" {
-		not, args[2] = `device_id<>?`, from.deviceID
+		not, args[2] = `p.device_id<>?3`, from.deviceID
 	}
-	return pushTargets(tx, `SELECT chat, seat, device_id, token, environment, tag FROM chat_push WHERE chat=? AND snooze_until<=? AND `+not, args...)
+	return pushTargets(tx, `SELECT p.chat, p.seat, p.device_id, p.token, p.environment, p.tag, 0 FROM chat_push p WHERE p.chat=?1 AND p.snooze_until<=?2 AND `+not+`
+		UNION ALL SELECT p.chat, p.seat, p.device_id, p.token, p.environment, p.tag, 1 FROM chats c JOIN chat_push p ON p.chat=c.grp JOIN seats s ON s.chat=c.id AND s.id=p.seat
+		WHERE c.id=?1 AND s.state='in' AND NOT EXISTS(SELECT 1 FROM chat_push o WHERE o.chat=?1 AND o.seat=p.seat AND o.device_id=p.device_id) AND `+not, args...)
 }
 
 func pushTargets(tx *sql.Tx, q string, args ...any) (out []PushTarget, err error) {
@@ -96,7 +103,7 @@ func pushTargets(tx *sql.Tx, q string, args ...any) (out []PushTarget, err error
 	defer rows.Close()
 	for rows.Next() {
 		var t PushTarget
-		if err := rows.Scan(&t.Chat, &t.Seat, &t.DeviceID, &t.Token, &t.Environment, &t.Tag); err != nil {
+		if err := rows.Scan(&t.Chat, &t.Seat, &t.DeviceID, &t.Token, &t.Environment, &t.Tag, &t.Beside); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -151,7 +158,7 @@ func (d *DB) PutReadMark(bearer string, r proto.PutReadMark, now int64) (others 
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO read_marks(device_id,account_id,epoch,marker,updated_at) VALUES(?,?,?,?,?)`, dev.id, dev.accountID, r.Epoch, r.Marker, now); err != nil {
 			return err
 		}
-		others, err = pushTargets(tx, `SELECT '', '', p.device_id, p.token, p.environment, '' FROM device_push p JOIN devices d ON d.id=p.device_id
+		others, err = pushTargets(tx, `SELECT '', '', p.device_id, p.token, p.environment, '', 0 FROM device_push p JOIN devices d ON d.id=p.device_id
 			WHERE p.account_id=? AND p.device_id<>? AND d.revoked_at=0`, dev.accountID, dev.id)
 		return err
 	})
@@ -190,8 +197,8 @@ func (d *DB) PushWanted(t PushTarget, now int64) (yes bool) {
 		d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM device_push WHERE device_id=? AND token=? AND environment=?)`, t.DeviceID, t.Token, t.Environment).Scan(&yes)
 		return
 	}
-	d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_push WHERE chat=? AND seat=? AND device_id=? AND token=? AND environment=? AND tag=? AND snooze_until<=?)`,
-		t.Chat, t.Seat, t.DeviceID, t.Token, t.Environment, t.Tag, now).Scan(&yes)
+	d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_push WHERE chat=? AND seat=? AND device_id=? AND token=? AND environment=? AND tag=? AND (snooze_until<=? OR ?))`,
+		t.Chat, t.Seat, t.DeviceID, t.Token, t.Environment, t.Tag, now, t.Beside).Scan(&yes)
 	return
 }
 

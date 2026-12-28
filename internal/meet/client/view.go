@@ -49,16 +49,16 @@ type ChatView struct {
 }
 
 type Member struct {
-	Seat      string `json:"seat"`
-	Agent     string `json:"agent,omitempty"`
-	Name      string `json:"name"`
-	Label     string `json:"label"` // "Scout (Sam's agent)"
-	Icon      string `json:"icon,omitempty"`
-	Kind      string `json:"kind"` // person or agent
-	Owner     string `json:"owner,omitempty"`
-	Mine      bool   `json:"mine,omitempty"` // on this installation
-	State     string `json:"state"`          // in, left, removed or lost
-	InvitedBy string `json:"invited_by,omitempty"`
+	Seat       string `json:"seat"`
+	Agent      string `json:"agent,omitempty"`
+	Name       string `json:"name"`
+	Label      string `json:"label"` // "Scout (Sam's agent)"
+	Icon       string `json:"icon,omitempty"`
+	Kind       string `json:"kind"` // person or agent
+	Owner      string `json:"owner,omitempty"`
+	Mine       bool   `json:"mine,omitempty"` // on this installation
+	State      string `json:"state"`          // in, left, removed or lost
+	InvitedBy  string `json:"invited_by,omitempty"`
 	ReadTo     int64  `json:"read_to"`              // in the chat
 	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
 	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
@@ -95,7 +95,7 @@ type Message struct {
 	Kind     string   `json:"kind"` // message, joined, left, removed, title, agent, pause, unknown, unverified
 	From     *Author  `json:"from,omitempty"`
 	Text     string   `json:"text"`
-	Edited   bool     `json:"edited,omitempty"` // Text is not what it said at first
+	Edited   bool     `json:"edited,omitempty"`  // Text is not what it said at first
 	Deleted  bool     `json:"deleted,omitempty"` // by whoever wrote it. It only shows where it has replies
 	Mentions []Author `json:"mentions,omitempty"`
 	Everyone bool     `json:"everyone,omitempty"` // it has @everyone in it
@@ -104,10 +104,10 @@ type Message struct {
 	// Thread is the ID of the thread's first message, which is this one's own
 	// until someone answers it. InChat is false for a reply that shows only in
 	// its thread. Replies sums up the thread under its first message.
-	Thread  string   `json:"thread,omitempty"`
-	InChat  bool     `json:"in_chat"`
-	Replies *Replies `json:"replies,omitempty"`
-	opens   bool
+	Thread     string   `json:"thread,omitempty"`
+	InChat     bool     `json:"in_chat"`
+	Replies    *Replies `json:"replies,omitempty"`
+	opens      bool
 	Pending    bool     `json:"pending,omitempty"`
 	Failed     string   `json:"failed,omitempty"`
 	SeenBy     []string `json:"seen_by,omitempty"`
@@ -149,7 +149,7 @@ type roster struct {
 	rows         []memberRow
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 	replying     map[Ref][]Replying
-	group        bool   // whether other chats stand beside this one
+	group        bool // whether other chats stand beside this one
 	contacts     map[string][]byte
 	asking       string // the member of this seat who looks, empty for the person
 	err          error  // why the reactions to a message could not be read
@@ -561,9 +561,9 @@ func ticks(s string) int { return len(s) - len(strings.TrimLeft(s, "`")) }
 
 type entryRow struct {
 	id, kind, seat, agent, by, body, edit, failed, thread string
-	pos                                             sql.NullInt64
-	wasPos, at                                      int64
-	opens, inChat                                   bool
+	pos                                                   sql.NullInt64
+	wasPos, at                                            int64
+	opens, inChat                                         bool
 }
 
 const entryCols = `id, kind, seat, agent, by, body, COALESCE(` + editSQL + `, ''), failed, thread, pos, was_pos, at, ` + opensSQL + `, ` + inChatSQL
@@ -932,11 +932,10 @@ func (c *Client) Forget(ref string) error {
 	var folders []string
 	defer func() { forgetFiles(folders) }()
 	return c.Store.Update(func(tx *sql.Tx) (err error) {
-		if ch.Group == "" {
-			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-				a.LocalRemoved[ch.ID] = max(ts, ch.Created)
-			})
-		} else {
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			a.LocalRemoved[ch.ID] = max(ts, ch.Created)
+		})
+		if ch.Group != "" {
 			// The group's own number goes on from here without this chat's.
 			tx.Exec(`UPDATE chats SET changed=changed+1+(SELECT changed FROM chats WHERE id=?1) WHERE id=?2`, ch.ID, ch.Group)
 		}

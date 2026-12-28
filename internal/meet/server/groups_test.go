@@ -5,6 +5,7 @@ package server
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -60,14 +61,13 @@ func (w *world) startIn(p *who, open bool, others ...*who) room {
 	}
 	card := p.at(r).seal(proto.ForCard, "", `{"person":"Robin"}`)
 	r.Card = &card
-	r.Places = []proto.Place{p.place(r.Chat, r.Chat, p.id, 0)}
-	for _, o := range others {
-		x := p.place(r.Chat, cryptokit.ID(), o.id, 0)
-		x.Box = []byte("sealed to them")
-		r.Places = append(r.Places, x)
-	}
+	own := p.place(r.Chat, r.Chat, p.id, 0)
+	r.Place = &own
 	if code, _, b := w.do("POST", "/v1/chats/"+p.chat+"/chats", p.cred, r.StartChat, nil); code != 200 {
 		w.t.Fatalf("start in a group: %d %s", code, b)
+	}
+	for _, o := range others {
+		w.add(p.at(r), o, 0)
 	}
 	return r
 }
@@ -635,7 +635,7 @@ func (w *world) giveBack(p *who, k copyOf) string {
 		return code
 	}
 	start := k.r.StartChat
-	start.Places, start.Card = nil, nil
+	start.Place, start.Card = nil, nil
 	if start.Open {
 		start.About = p.about(k.r)
 	}
@@ -1126,4 +1126,133 @@ func TestNowComesAfterWhatWasSaid(t *testing.T) {
 func (w *world) first(p *who) int64 {
 	st, _ := w.state(p)
 	return st.Chats
+}
+
+// A phone that has said nothing about a chat may not know of it, so it is told
+// by way of the group's first one. Only those who are in the new chat are.
+func TestAPushFindsItsWayToANewChat(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	sam, lee := w.mustJoin(robin, "now"), w.mustJoin(robin, "now")
+	hears := func(p *who, chat string, snooze int64) {
+		t.Helper()
+		if code, _, b := w.do("PUT", "/v1/chats/"+chat+"/push", p.cred, proto.PutChatPush{Token: p.id, Environment: "production", Tag: cryptokit.ID(), SnoozeUntil: snooze}, nil); code != 200 {
+			t.Fatalf("%d %s", code, b)
+		}
+	}
+	for _, p := range []*who{robin, sam, lee} {
+		hears(p, p.chat, 1<<53) // notified of nothing in the first chat
+	}
+	db := w.s.Store.(*DB)
+	told := func(chat string, from *who, want ...*who) {
+		t.Helper()
+		var got []PushTarget
+		if err := db.tx(func(tx *sql.Tx) (err error) { got, err = chatTargets(tx, chat, seat{id: from.id}, w.tick()); return }); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("told %+v, want %d", got, len(want))
+		}
+		for i, p := range want {
+			if got[i].Seat != p.id || got[i].Token != p.id || !db.PushWanted(got[i], w.tick()) {
+				t.Errorf("told %+v", got[i])
+			}
+		}
+	}
+	ideas := w.startIn(robin, false, sam)
+	told(robin.chat, robin)
+	told(ideas.Chat, robin, sam)
+	told(ideas.Chat, sam, robin)
+	hears(sam, ideas.Chat, 1<<53)
+	told(ideas.Chat, robin) // Sam wants to hear nothing of it
+	hears(sam, ideas.Chat, 0)
+	told(ideas.Chat, robin, sam)
+}
+
+// back sets the server's clock back.
+func (w *world) back(by time.Duration) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.now = w.now.Add(-by)
+}
+
+// "From now on" holds when all of it happens in the same moment, when a lot was
+// said in it, and when the server's clock was set back since.
+func TestFromNowOnWhateverTheClockSays(t *testing.T) {
+	for name, change := range map[string]func(w *world){
+		"in the same moment":      func(w *world) {},
+		"with the clock set back": func(w *world) { w.back(time.Hour) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			robin := w.start()
+			kit := w.mustJoin(robin, "all")
+			sound := w.startIn(robin, true)
+			var before string
+			for range 5 {
+				before, _ = w.post(robin.at(sound), "before Sam")
+			}
+			change(w)
+			sam := w.mustJoin(robin, "now")
+			after, _ := w.post(robin.at(sound), "after Sam")
+			if w.sees(sam.at(sound), before) || !w.sees(sam.at(sound), after) {
+				t.Error("looking inside, Sam reads from the wrong moment")
+			}
+			w.enter(sam, sound)
+			if w.sees(sam.at(sound), before) || !w.sees(sam.at(sound), after) {
+				t.Error("in the chat, Sam reads from the wrong moment")
+			}
+			// The other way round, someone who joined first misses nothing.
+			change(w)
+			if id, _ := w.post(robin, "hello Sam"); !w.sees(sam, id) || !w.sees(kit, id) {
+				t.Error("Sam misses what was said in the first chat")
+			}
+			// Someone who goes can be added back at once.
+			ideas := w.startIn(robin, false)
+			for range 3 {
+				w.post(robin.at(ideas), "hi")
+			}
+			w.add(robin.at(ideas), sam, 0)
+			change(w)
+			if code := w.endPlace(sam.at(ideas), sam.id); code != "" {
+				t.Fatal(code)
+			}
+			w.add(robin.at(ideas), sam, 0)
+			if _, code := w.post(sam.at(ideas), "back"); code != "" {
+				t.Errorf("Sam was added back and gets %q", code)
+			}
+		})
+	}
+}
+
+// Two people add someone, and one of them doesn't hear that it worked. Asking
+// again doesn't bring them back once they have left.
+func TestAddingTwiceBringsNobodyBack(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		w := newWorld(t)
+		robin := w.start()
+		sam, lee := w.mustJoin(robin, "all"), w.mustJoin(robin, "all")
+		r := w.startIn(robin, open)
+		w.add(robin.at(r), sam, 0)
+		first, second := robin.place(r.Chat, cryptokit.ID(), lee.id, 0), sam.place(r.Chat, cryptokit.ID(), lee.id, 0)
+		for range 2 {
+			if a, b := w.give(robin.at(r), first), w.give(sam.at(r), second); a != "" || b != "" {
+				t.Fatalf("open %v: %q, %q", open, a, b)
+			}
+		}
+		w.tick()
+		if code := w.endPlace(lee.at(r), lee.id); code != "" {
+			t.Fatal(code)
+		}
+		w.tick()
+		w.give(robin.at(r), first)
+		w.give(sam.at(r), second)
+		if _, code := w.post(lee.at(r), "why am I here"); code == "" {
+			t.Errorf("open %v: Lee left and is back in", open)
+		}
+		w.add(sam.at(r), lee, 0) // asked anew, it is meant
+		if _, code := w.post(lee.at(r), "hi"); code != "" {
+			t.Errorf("open %v: Lee was added again and gets %q", open, code)
+		}
+	}
 }

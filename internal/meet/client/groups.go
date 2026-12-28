@@ -102,6 +102,21 @@ func (a about) is(first string, g proto.GroupChat) bool {
 	return len(a.Key) == cryptokit.KeySize && proto.ChatIn(first, g.Starter, g.Open, proto.KeyID(a.Key)) == g.Chat
 }
 
+// opens reads what the server says of a chat of the group, seen from its first
+// one: the key and title of an open chat, or of one this seat has a place in.
+func (first *chatRow) opens(g proto.GroupChat) (a about, ok bool) {
+	if g.Open && g.About != nil {
+		if b, err := proto.Open(first.Key, *g.About, proto.ForAbout, g.Chat, g.AboutBy, ""); err == nil {
+			json.Unmarshal(b, &a)
+		}
+	} else if private, _ := proto.SeatKey(first.SeatPrivate); !g.Open {
+		if b, err := cryptokit.Unbox(private, g.Box, proto.PlaceBox(g.Chat, first.Seat)); err == nil {
+			json.Unmarshal(b, &a)
+		}
+	}
+	return a, a.is(first.ID, g)
+}
+
 // box seals a chat's key to a seat of the group, or is nil when its app is too
 // old to have said what to.
 func box(tx *sql.Tx, ch *chatRow, seat string) []byte {
@@ -178,11 +193,22 @@ func beside(first *chatRow, a about, id, starter string, open bool, now int64) *
 		Group: first.ID, Starter: starter, Open: open}
 }
 
+// fromJoining is the wake_cursor of someone in a chat of a group who is to be
+// told of all that was said since they came in. Someone else can have put them
+// there, and said the first word before this profile heard of it.
+const fromJoining = -2
+
 // sit stores a chat of a group that this seat has a place in. An agent on a
-// seat of its own is who sits there, so it comes along.
-func sit(tx *sql.Tx, ch *chatRow) error {
+// seat of its own is who sits there, so it comes along. news is false on a
+// device that hears of the whole group for the first time.
+func sit(tx *sql.Tx, ch *chatRow, news bool) error {
 	if err := insertChat(tx, ch); err != nil {
 		return err
+	}
+	if ch.Person != "" && news {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, mode, wake_cursor, join_wake) VALUES(?,'','',?,0)`, ch.ID, fromJoining); err != nil {
+			return err
+		}
 	}
 	touch(tx, ch.Group) // it is a group now, or has one more
 	if ch.Person == "" {
@@ -197,13 +223,13 @@ func sit(tx *sql.Tx, ch *chatRow) error {
 // or only one of them.
 func seatAgents(tx *sql.Tx, ch *chatRow, one string) error {
 	_, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, device_id, device_name) SELECT ?1, name, icon, mode, ?2, device_id, device_name FROM agents WHERE chat=?3 AND name<>'' AND (?4='' OR name=?4)`,
-		ch.ID, ch.Cursor, ch.Group, one)
+		ch.ID, fromJoining, ch.Group, one)
 	return err
 }
 
 // syncGroup learns which chats a group has: the open ones, and the others this
 // seat is in, which may have been given on another device or by someone else.
-func (c *Client) syncGroup(ctx context.Context, id string) error {
+func (c *Client) syncGroup(ctx context.Context, id string, news bool) error {
 	first, err := c.Store.Chat(id)
 	if err != nil || first.State != Active {
 		return err
@@ -212,10 +238,9 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 	if err := c.in(ctx, first, "GET", "/chats", nil, &list); err != nil {
 		return err
 	}
-	var fresh []string
-	var folders []string
+	var fresh, folders []string
+	elsewhere := false
 	defer func() { forgetFiles(folders) }()
-	private, _ := proto.SeatKey(first.SeatPrivate)
 	if err := c.Store.Update(func(tx *sql.Tx) error {
 		gone, err := idsOf(tx, `SELECT chat FROM around WHERE grp=? AND chat NOT IN (SELECT id FROM chats)`, id)
 		if err != nil {
@@ -225,20 +250,13 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 			return err
 		}
 		for n, g := range list.Chats {
-			var a about
 			ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, g.Chat))
 			known := err == nil
-			if g.Open && g.About != nil {
-				if b, err := proto.Open(first.Key, *g.About, proto.ForAbout, g.Chat, g.AboutBy, ""); err == nil {
-					json.Unmarshal(b, &a)
-				}
-			}
+			a, ok := first.opens(g)
 			if known {
 				a.Key = ch.Key
-			} else if b, err := cryptokit.Unbox(private, g.Box, proto.PlaceBox(g.Chat, first.Seat)); err == nil && !g.Open {
-				json.Unmarshal(b, &a)
 			}
-			if !a.is(id, g) {
+			if !ok && !(known && a.is(id, g)) {
 				continue // not for this seat yet, or not what it says it is
 			}
 			if g.Open {
@@ -252,7 +270,17 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 			}
 			switch {
 			case !known:
-				if err := sit(tx, beside(first, a, g.Chat, g.Starter, g.Open, c.now())); err != nil {
+				ch := beside(first, a, g.Chat, g.Starter, g.Open, c.now())
+				if acc, _ := loadAccountTx(tx); acc != nil {
+					// Another device may have chosen something for it, or
+					// forgotten it once before.
+					ch.Created = max(ch.Created, acc.LocalRemoved[ch.ID]+1)
+					acc.VaultVer, elsewhere = 0, true
+					if err := saveAccountTx(tx, acc); err != nil {
+						return err
+					}
+				}
+				if err := sit(tx, ch, news); err != nil {
 					return err
 				}
 			case ch.State == Active || ch.State == Leaving:
@@ -266,6 +294,8 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 				}
 			default:
 				tx.Exec(`UPDATE chats SET state=?, rev=-1, seat_ver=-1, changed=changed+1 WHERE id=?`, Active, ch.ID)
+				tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=?`, fromJoining, ch.ID)
+				tx.Exec(`UPDATE members SET joined=0 WHERE chat=? AND seat=?`, ch.ID, ch.Seat)
 			}
 			fresh = append(fresh, g.Chat)
 		}
@@ -284,7 +314,39 @@ func (c *Client) syncGroup(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	if elsewhere && !c.merging {
+		c.pullVault(ctx) // what doesn't come now comes with the next sync
+	}
 	return nil
+}
+
+// handOver gives a seat a place wherever another seat of the same person has
+// one, with all that one can read. first is the group as seen from the seat that
+// is given up, which may only end once this reports that nothing is left behind.
+func (c *Client) handOver(ctx context.Context, first *chatRow, to string) bool {
+	try := func() error {
+		var list proto.GroupChats
+		if err := c.in(ctx, first, "GET", "/chats", nil, &list); err != nil {
+			return err
+		}
+		for _, g := range list.Chats {
+			a, ok := first.opens(g)
+			if !ok || !g.In || slices.Contains(g.Seats, to) {
+				continue
+			}
+			ref, _ := json.Marshal(placing{ID: cryptokit.ID(), Seat: to, All: true})
+			if err := c.sendPlace(ctx, beside(first, a, g.Chat, g.Starter, g.Open, 0), string(ref)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for range 3 {
+		if err := try(); !isTransientClaimErr(err) {
+			return true // or there is no group, or no server that knows of any
+		}
+	}
+	return false
 }
 
 // Starting is how a chat in a group begins.
@@ -356,7 +418,7 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 		if err := begin(tx, ch); err != nil {
 			return err
 		}
-		if err := sit(tx, ch); err != nil {
+		if err := sit(tx, ch, true); err != nil {
 			return err
 		}
 		if who != "" {
@@ -541,7 +603,7 @@ func (c *Client) Enter(ctx context.Context, ref, as string) (*ChatView, error) {
 	case err != nil:
 		return nil, err
 	}
-	if err := c.syncGroup(ctx, o.Group); err != nil && err != errOffline {
+	if err := c.syncGroup(ctx, o.Group, true); err != nil && err != errOffline {
 		return nil, err
 	}
 	offline := c.Sync(ctx, o.ID)
@@ -635,7 +697,7 @@ func (c *Client) sendStart(ctx context.Context, ch *chatRow) error {
 	if err != nil {
 		return err
 	}
-	r.Card, r.Places = &sealed, []proto.Place{p}
+	r.Card, r.Place = &sealed, &p
 	return c.in(ctx, first, "POST", "/chats", r, nil)
 }
 

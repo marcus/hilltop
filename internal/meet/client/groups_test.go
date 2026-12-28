@@ -3,6 +3,9 @@ package client
 import (
 	"bytes"
 	"database/sql"
+	"io"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -363,5 +366,135 @@ func TestWhatTheServerSaysOfAGroupIsChecked(t *testing.T) {
 	}
 	if g.Open = true; a.is(general, g) {
 		t.Error("the server made an unlisted chat open")
+	}
+}
+
+// The app knows the server, and the first chat's start fails on its way there.
+// A chat started beside it waits for it.
+func TestAChatBesideOneThatIsStillOnItsWay(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	must(robin.Start(ctx, "Earlier", "", "", "")) // reaches the server
+	base, failed := http.RoundTripper(http.DefaultTransport), false
+	robin.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if !failed && r.Method == "POST" && r.URL.Path == "/v1/chats" {
+			failed = true
+			return &http.Response{StatusCode: http.StatusBadGateway, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		}
+		return base.RoundTrip(r)
+	})
+	kart := must(robin.Start(ctx, "Tiny Kart", "", "", ""))
+	if !kart.Offline || !failed {
+		t.Fatalf("the start got through: %+v", kart)
+	}
+	sound := must(robin.StartIn(ctx, kart.ID, Starting{Title: "Sound"}))
+	must(robin.Send(ctx, sound.ID, "", "hum", ""))
+	syncAll(robin)
+	expect(t, "Sound", reads(robin, sound.ID), "hum")
+	if n := len(p.serverLog(robin, sound.ID)); n != 2 {
+		t.Errorf("the server has %d entries of it", n)
+	}
+}
+
+// An open chat was renamed since the snapshot. Someone who isn't in it sees its
+// new name again, also when someone who missed the rename comes back last.
+func TestANameHoldsAfterARestore(t *testing.T) {
+	p := newPlace(t)
+	general, all := p.meet("Robin", "Sam", "Lee", "Kit")
+	robin, sam, lee, kit := all[0], all[1], all[2], all[3]
+	sound := must(robin.StartIn(ctx, general, Starting{Title: "Sound"})).ID
+	syncAll(all...)
+	must(sam.Enter(ctx, sound, ""))
+	must(kit.Enter(ctx, sound, ""))
+	syncAll(all...)
+	snap := p.snapshot()
+	must(robin.Rename(ctx, sound, "", "Noise"))
+	kit.Sync(ctx, "")
+	must(robin.Rename(ctx, sound, "", "Audio"))
+	sam.Sync(ctx, "")
+	p.restore(snap)
+	for _, c := range []*Client{sam, kit, robin} {
+		c.Sync(ctx, "")
+		if c == kit {
+			expect(t, "what Kit calls it", must(kit.Chat(sound)).Title, "Audio")
+		}
+		b := must(lee.Browse(ctx, general))
+		if len(b) != 1 || b[0].Title != "Audio" {
+			t.Errorf("Lee sees %+v", b)
+		}
+	}
+}
+
+// Someone who joined since the snapshot has to be let in again. With the seat
+// they had, their chats and all they had read come back, whoever is first.
+func TestJoiningAgainAfterARestore(t *testing.T) {
+	for _, first := range []string{"Robin", "Sam"} {
+		t.Run(first+" first", func(t *testing.T) {
+			p := newPlace(t)
+			general, all := p.meet("Robin")
+			robin, sam := all[0], p.person("Sam")
+			snap := p.snapshot()
+			must(sam.Join(ctx, p.invite(robin, general, "all"), "", "", ""))
+			must(robin.Send(ctx, general, "", "one", ""))
+			ideas := must(robin.StartIn(ctx, general, Starting{Title: "Ideas", Unlisted: true, With: []string{"Sam"}})).ID
+			must(robin.Send(ctx, ideas, "", "secret", ""))
+			sam.Sync(ctx, "")
+			must(sam.Send(ctx, general, "", "two", ""))
+			must(sam.Send(ctx, ideas, "", "yes", ""))
+			syncAll(robin, sam)
+			seat := must(sam.Store.Chat(general)).Seat
+
+			p.restore(snap)
+			if first == "Robin" {
+				syncAll(robin, sam)
+			} else {
+				sam.Sync(ctx, "")
+			}
+			must(sam.Join(ctx, p.invite(robin, general, "now"), "", "", ""))
+			syncAll(sam, robin)
+			syncAll(sam, robin)
+			if now := must(sam.Store.Chat(general)).Seat; now != seat {
+				t.Error("Sam has another seat")
+			}
+			must(robin.Send(ctx, general, "", "three", ""))
+			must(robin.Send(ctx, ideas, "", "good", ""))
+			syncAll(sam, robin)
+			for name, c := range map[string]*Client{"Robin": robin, "Sam": sam} {
+				expect(t, name+" in the first chat", reads(c, general), "one | two | three")
+				expect(t, name+" in Ideas", reads(c, ideas), "secret | yes | good")
+				expect(t, "who "+name+" sees in Ideas", people(must(c.Chat(ideas))), "Robin, Sam")
+			}
+		})
+	}
+}
+
+// The same, and someone who has more than whoever let them in comes back last.
+// What they give back is older than Sam's new place. Sam has it already.
+func TestJoiningAgainKeepsWhatWasRead(t *testing.T) {
+	p := newPlace(t)
+	general, all := p.meet("Robin", "Lee")
+	robin, lee := all[0], all[1]
+	snap := p.snapshot()
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, general, "all"), "", "", ""))
+	must(robin.Send(ctx, general, "", "one", ""))
+	must(lee.Send(ctx, general, "", "two", ""))
+	must(lee.Send(ctx, general, "", "three", ""))
+	sam.Sync(ctx, "")
+	p.restore(snap) // before Robin has heard of two and three
+	link := p.invite(robin, general, "now")
+	sam.Sync(ctx, "")
+	must(sam.Join(ctx, link, "", "", ""))
+	must(robin.Send(ctx, general, "", "four", ""))
+	sam.Sync(ctx, "")
+	expect(t, "Sam, before Lee is back", reads(sam, general), "one | two | three | four")
+	syncAll(lee, robin, sam)
+	must(lee.Send(ctx, general, "", "five", ""))
+	syncAll(lee, robin, sam)
+	expect(t, "Sam", reads(sam, general), "one | two | three | four | five")
+	for _, c := range []*Client{robin, lee} {
+		got := strings.Split(reads(c, general), " | ")
+		slices.Sort(got)
+		expect(t, "the others have", strings.Join(got, " "), "five four one three two")
 	}
 }
