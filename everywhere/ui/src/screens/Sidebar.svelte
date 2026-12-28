@@ -218,7 +218,7 @@
         </button>
       {:else}
         {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}
-        {const who = $derived(finds ? matching(chat, search.query)?.join(', ') || undefined : undefined)}
+        {const who = $derived(finds ? matching(chat, search.query, chat.group_title ?? line.group?.title)?.join(', ') || undefined : undefined)}
         <button class={['row', { chosen: chat.id === marked, first: line.id === firstUnpinned, loose: line.id === firstLoose }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
           aria-current={chat.id === marked ? 'true' : undefined} aria-label={small ? `${chat.title}. ${preview(chat)}${unread ? '. Unread' : ''}${chat.pinned_at ? '. Pinned' : ''}` : undefined}
           onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}

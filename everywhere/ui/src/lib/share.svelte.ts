@@ -21,7 +21,7 @@ class Sharing {
 
   chats = $derived(store.chats.filter(isActive).toSorted((a, b) => this.#rank(a.id) - this.#rank(b.id)))
   hasMany = $derived(this.chats.length > Sharing.few)
-  shown = $derived(this.search.trim() ? this.chats.filter(c => matching(c, this.search.trim())) : this.chats)
+  shown = $derived(this.search.trim() ? this.chats.filter(c => matching(c, this.search.trim(), c.group_title ?? store.groupOf(c)?.title)) : this.chats)
   showing = $derived(this.#open && store.phase === 'ready' && !(this.#aside && (!this.chats.length || !!store.joining)))
   /** With one chat there is nothing to pick. One that the search hides isn't picked: nothing goes to a chat you can't see here. */
   chat = $derived(this.chats.length === 1 ? this.chats[0]!.id : this.shown.find(c => c.id === this.#picked)?.id)

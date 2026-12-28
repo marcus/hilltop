@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { hasTalked } from '../src/lib/chats.ts'
+import { matching } from '../src/lib/found.ts'
 import { chatsInGroup } from '../src/lib/groups.ts'
 import {
   allowsKeyBehindModal,
@@ -13,6 +15,7 @@ import {
   Revision,
   settleLooking,
   shouldWithdrawOnDelete,
+  takePendingNotice,
   withoutFoundMessage,
 } from '../src/lib/live.ts'
 import type { Found } from '../src/lib/found.ts'
@@ -77,9 +80,11 @@ test('deleting a message removes it from open search results and withdraws poste
 
   // Even when another unread message remains in the chat, deleting a notified message withdraws the notification.
   const posted = new Map<string, Set<string>>([['gen', new Set(['m1', 'm2'])]])
-  assert.equal(shouldWithdrawOnDelete(posted, 'gen', 'm1'), true)
-  assert.equal(shouldWithdrawOnDelete(posted, 'gen', 'm999'), false)
-  assert.equal(shouldWithdrawOnDelete(posted, 'other', 'm1'), false)
+  assert.equal(shouldWithdrawOnDelete(posted, 'gen', 'm1', true), true)
+  assert.equal(shouldWithdrawOnDelete(posted, 'gen', 'm999', true), false)
+  // An unread chat with no posted record in this run (e.g. notification left over from before a restart) also withdraws.
+  assert.equal(shouldWithdrawOnDelete(posted, 'other', 'm1', true), true)
+  assert.equal(shouldWithdrawOnDelete(posted, 'other', 'm1', false), false)
 })
 
 test('leaving an open chat still allows looking inside and rejoining it', () => {
@@ -119,4 +124,24 @@ test('messages behind New Chat or other modal dialogs are not marked read', () =
   assert.equal(isLookingAtChat(base), true)
   assert.equal(isLookingAtChat({ ...base, hasModal: true }), false)
   assert.equal(isLookingAtChat({ ...base, helping: true }), false)
+})
+
+test('notification for an unloaded chat waits until that chat arrives', () => {
+  const pending = { chat: 'unlisted-1', thread: 't1' }
+  assert.equal(takePendingNotice(pending, [mkChat('gen', 'General')]), undefined)
+  assert.deepEqual(takePendingNotice(pending, [mkChat('gen', 'General'), mkChat('unlisted-1', 'Secret')]), pending)
+})
+
+test('matching finds a group’s General by the group’s title', () => {
+  const gen = mkChat('gen', 'General', { group: kart.id, group_title: 'Tiny Kart', listed: true })
+  assert.deepEqual(matching(gen, 'tiny kart'), [])
+  assert.deepEqual(matching(mkChat('gen', 'General', { group: kart.id }), 'tiny kart', 'Tiny Kart'), [])
+  assert.equal(matching(gen, 'unrelated'), undefined)
+})
+
+test('hasTalked knows a chat has messages from chat.last before its messages load', () => {
+  const last = { id: 'm1', chat: 'gen', pos: 1, at: 1000, kind: 'message', text: 'hello' }
+  assert.equal(hasTalked(mkChat('gen', 'General', { last }), undefined), true)
+  assert.equal(hasTalked(mkChat('gen', 'General'), undefined), false)
+  assert.equal(hasTalked(mkChat('gen', 'General'), [last]), true)
 })

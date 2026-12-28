@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { isTalk } from '../lib/chats'
+  import { hasTalked } from '../lib/chats'
   import { cannotAdd, groupRoom, isGeneral, isListed, myAgentId, stranded } from '../lib/groups'
   import { copy, problemOf } from '../lib/hilltop'
   import { idOf } from '../lib/icons'
@@ -30,7 +30,7 @@
   const group = $derived(adding.place ? undefined : store.groupOf(chat))
   const missing = $derived(adding.place || adding.kind === 'agent' ? [] : store.missingFrom(chat))
   const onlyGroup = $derived(!!group && !isListed(chat, group))
-  const talked = $derived(!!store.messages.get(target)?.some(isTalk)), kind = $derived(adding.kind)
+  const talked = $derived(hasTalked(store.chat(target), store.messages.get(target))), kind = $derived(adding.kind)
   const close = () => { if (onclose) onclose(); else if (people.adding === adding) people.adding = undefined }
   // Another chat has its own.
   onDestroy(() => { if (!onclose && people.adding === adding) people.adding = undefined })

@@ -21,7 +21,7 @@ class Search {
 
   query = $derived(this.#words.trim())
   /** Every chat, or those whose name or people match. */
-  chats = $derived(this.query ? store.chats.filter(c => matching(c, this.query)) : store.chats)
+  chats = $derived(this.query ? store.chats.filter(c => matching(c, this.query, c.group_title ?? store.groupOf(c)?.title)) : store.chats)
   /** Nothing before the first answer. A chat that has gone takes what was found in it along. */
   messages = $derived(this.query ? this.#found?.messages.filter(m => store.chats.some(c => c.id === m.chat)) : undefined)
   /** There are older ones. */
