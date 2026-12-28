@@ -15,6 +15,9 @@ struct PictureViewer: View {
     @State private var settled = false
     @FocusState private var focused: Bool
     private static let edge = EdgeInsets(top: 64, leading: 72, bottom: 32, trailing: 72)
+    /// The choice of a question it belongs to, and room under it to choose it.
+    private var choice: Int? { store.viewing?.among == true ? store.choice(with: file, of: message) : nil }
+    private var foot: CGFloat { choice != nil && store.chat(message.chat).map(message.canAnswer) == true ? 68 : 0 }
 
     var body: some View {
         GeometryReader { window in
@@ -27,7 +30,7 @@ struct PictureViewer: View {
                 // While it is being drawn on it isn't here.
                 Group { if settled, let image {
                     ZoomingPicture(image: image, fit: target.size, pixels: file.shape, onBackdrop: close)
-                        .padding(.top, 56).accessibilityElement().accessibilityLabel("Picture, \(file.name)").accessibilityAddTraits(.isImage)
+                        .padding(.top, 56).padding(.bottom, foot).accessibilityElement().accessibilityLabel("Picture, \(file.name)").accessibilityAddTraits(.isImage)
                 } else {
                     Color(theme.code).overlay {
                         if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
@@ -75,11 +78,11 @@ struct PictureViewer: View {
     }
 
     private func fitted(in window: CGSize) -> CGRect {
-        let room = CGSize(width: max(window.width - Self.edge.leading - Self.edge.trailing, 40), height: max(window.height - Self.edge.top - Self.edge.bottom, 40))
+        let room = CGSize(width: max(window.width - Self.edge.leading - Self.edge.trailing, 40), height: max(window.height - Self.edge.top - max(Self.edge.bottom, foot), 40))
         let scale = min(1, room.width / file.shape.width, room.height / file.shape.height)
         let size = CGSize(width: max(file.shape.width * scale, 1), height: max(file.shape.height * scale, 1))
         // Centered in what is left under the buttons, where the zooming view puts it too.
-        return CGRect(x: (window.width - size.width) / 2, y: 56 + (window.height - 56 - size.height) / 2, width: size.width, height: size.height)
+        return CGRect(x: (window.width - size.width) / 2, y: 56 + (window.height - 56 - foot - size.height) / 2, width: size.width, height: size.height)
     }
 
     private func close() {
@@ -95,8 +98,8 @@ struct PictureViewer: View {
     private var controls: some View {
         ZStack {
             VStack(spacing: 1) {
-                Text(file.name).font(theme.type.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
-                Text([message.from?.isMe == true ? "You" : message.from?.name, ChatTime.brief(message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
+                Text(choice.map { message.question!.options[$0].name } ?? file.name).font(theme.type.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
+                Text(choice.map { place($0) } ?? [message.from?.isMe == true ? "You" : message.from?.name, ChatTime.brief(message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
                     .font(theme.type.detail).foregroundStyle(Color(theme.secondary))
             }
             .lineLimit(1).padding(.horizontal, 150).frame(height: 56).frame(maxHeight: .infinity, alignment: .top)
@@ -112,8 +115,13 @@ struct PictureViewer: View {
                 Spacer()
                 step(1, "Next Picture", "chevron.right")
             }.padding(.horizontal, 16)
+            if let choice, foot > 0 {
+                ChoosePicture(store: store, message: message, choice: choice, done: close).keyboardShortcut(.defaultAction)
+                    .frame(height: foot).frame(maxHeight: .infinity, alignment: .bottom)
+            }
         }
     }
+    private func place(_ choice: Int) -> String { message.place(of: choice, among: store.gallery.count, at: store.gallery.firstIndex { $0.file.id == file.id } ?? 0) }
 
     @ViewBuilder private func step(_ by: Int, _ label: String, _ symbol: String) -> some View {
         let all = store.gallery

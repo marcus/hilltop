@@ -174,7 +174,7 @@ struct Sidebar: View {
         .overlay { if selected && listFocused { shape.strokeBorder(Color(theme.accent), lineWidth: 2) } }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([chat.title, store.group(of: chat)?.title].compactMap { $0 }.joined(separator: ", ") + ". \(store.who(in: chat) ?? chat.preview)")
+        .accessibilityLabel([chat.title, store.group(of: chat)?.title].compactMap { $0 }.joined(separator: ", ") + ". \(store.who(in: chat) ?? chat.line)")
         .accessibilityValue([chat.isUnlisted ? "Unlisted" : nil, chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -190,9 +190,9 @@ private struct ChatTile: View {
             .frame(width: 56, height: 56)
             .overlay(alignment: .topTrailing) {
                 // The gap around it keeps it apart from a blue icon.
-                if chat.isUnread { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(2).background(behind, in: Circle()).padding(4) }
+                if chat.isUnread || chat.asks != nil { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(2).background(behind, in: Circle()).padding(4) }
             }
-            .help(chat.title)
+            .help(chat.asks == nil ? chat.title : "\(chat.title)\n\(chat.line)")
     }
 }
 
@@ -210,7 +210,7 @@ private struct GroupTile: View {
                 .opacity(group.isActive ? 1 : 0.55)
                 .frame(width: 56, height: 56)
                 .overlay(alignment: .topTrailing) {
-                    if chats.contains(where: { $0.isUnread && !$0.isPinned }) { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(2).background(behind, in: Circle()).padding(4) }
+                    if chats.contains(where: { ($0.isUnread || $0.asks != nil) && !$0.isPinned }) { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(2).background(behind, in: Circle()).padding(4) }
                 }
                 .background(selected ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
         }
@@ -339,7 +339,7 @@ private struct ChatRow: View {
                     if !separateTime { time.layoutPriority(1) }
                 }
                 HStack(spacing: 6) {
-                    Text(line ?? chat.preview).font(theme.type.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    LastLine(chat: chat, instead: line)
                     Spacer(minLength: 0)
                     if unread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
                 }

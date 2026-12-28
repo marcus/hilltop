@@ -79,7 +79,20 @@ struct GroupChoices: View {
     }
 }
 
-/// A chat under the heading of its group, on one line. Everyone in a group is in much the same chats, so their icons would say little here.
+/// Under the name of a chat: what was said last, or the question that waits for you.
+struct LastLine: View {
+    @Environment(\.theme) private var theme
+    let chat: Chat
+    /// Whom a search found, if it did.
+    var instead: String?
+    var body: some View {
+        let asks = instead == nil ? chat.asks : nil, strong = chat.isUnread || asks != nil
+        Group { if let asks { Text("\(Text("Asks you:").fontWeight(.bold)) \(asks.title)") } else { Text(instead ?? chat.preview) } }
+            .font(theme.type.secondaryText.weight(chat.isUnread ? .medium : .regular)).foregroundStyle(Color(strong ? theme.ink : theme.secondary))
+    }
+}
+
+/// A chat under the heading of its group, on one line, with a question that waits for you under it. Everyone in a group is in much the same chats, so their icons would say little here.
 struct GroupedChatRow: View {
     @Environment(\.theme) private var theme
     let chat: Chat, behind: Color
@@ -97,7 +110,10 @@ struct GroupedChatRow: View {
                     Image(systemName: chat.listed == true ? "number" : "lock").font(theme.type.control).dynamicTypeSize(...DynamicTypeSize.accessibility1).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
                 }
             }.frame(width: Self.column).accessibilityHidden(true)
-            Text(chat.title).font(theme.type.control.weight(unread ? .semibold : .regular)).foregroundStyle(Color(theme.ink)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(chat.title).font(theme.type.control.weight(unread ? .semibold : .regular)).foregroundStyle(Color(theme.ink))
+                if chat.asks != nil { LastLine(chat: chat) }
+            }.lineLimit(1).padding(.vertical, chat.asks == nil ? 0 : 5)
             Spacer(minLength: 0)
             if unread { Circle().fill(Color(theme.accent)).frame(width: Self.dot, height: Self.dot) }
         }

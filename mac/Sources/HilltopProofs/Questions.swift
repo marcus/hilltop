@@ -1,5 +1,5 @@
 import AppKit
-import HilltopMeet
+@testable import HilltopMeet
 import SwiftUI
 
 /// An agent's question in every state: wide, in the smallest window, in a thread, and with large text.
@@ -28,6 +28,14 @@ import SwiftUI
     let v = await store(Sample.question(.asked, looks: looks))
     v.viewChoice(0, of: "ask")
     try await shoot(MainWindow(store: v), "viewer", to: out, size: usual)
-    v.keep.sidebarCollapsed = true; v.viewing = nil
+    v.viewing = nil; v.answer("ask", with: nil, choices: [1]); v.viewChoice(1, of: "ask")
+    try await shoot(MainWindow(store: v), "viewer-chosen", to: out, size: usual)
+    v.keep.sidebarCollapsed = true; v.viewing = nil; v.answer("ask", with: nil, choices: nil)
     try await shoot(MainWindow(store: v), "sidebar-collapsed", to: out, size: usual)
+    let g = await store(Sample.groups())
+    await g.ask("Which look for the start screen?", in: "menu"); await g.ask("May I move the save files?", in: "tracks")
+    try await shoot(MainWindow(store: g), "groups", to: out, size: usual)
+    try await shoot(MainWindow(store: g).dynamicTypeSize(.accessibility2), "groups-large-text", to: out, size: usual)
+    g.keep.folded = ["g-kart"]
+    try await shoot(MainWindow(store: g), "groups-folded", to: out, size: usual)
 }

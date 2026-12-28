@@ -292,7 +292,7 @@ private struct ChatRow: View {
                     }
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    Text(line ?? chat.preview).font(.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    LastLine(chat: chat, instead: line)
                         .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     if unread { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(.top, 5) }
                 }
@@ -300,7 +300,7 @@ private struct ChatRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([chat.title, group].compactMap { $0 }.joined(separator: ", ") + ". \(line ?? chat.preview)")
+        .accessibilityLabel([chat.title, group].compactMap { $0 }.joined(separator: ", ") + ". \(line ?? chat.line)")
         .accessibilityValue([chat.isUnlisted ? "Unlisted" : nil, chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

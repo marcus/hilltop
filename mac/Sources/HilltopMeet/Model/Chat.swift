@@ -241,6 +241,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var last: Message?
     /// A question that waits for you, until you answer it. Reading it isn't enough.
     public var asks: Asks?
+    /// The last line in the list as VoiceOver says it. A question that waits for you stays there until it is gone.
+    var line: String { asks.map { "Asks you: \($0.title)" } ?? preview }
     /// In the chat, and in threads you're part of.
     public var unread: Int
     /// How many threads some of those are in.

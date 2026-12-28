@@ -102,5 +102,11 @@ extension ChatStore {
         guard let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) else { return }
         keep.answering[message] = Answering(chat: m.chat, choices: choices, text: words)
     }
+    /// Wren asks something in a chat that isn't open.
+    public func ask(_ title: String, in chat: Chat.ID) async {
+        guard var asked = chats.first(where: { $0.id == chat }) else { return }
+        asked.asks = Asks(message: "ask", title: title, from: Author(Sample.room.first { $0.name == "Wren" }!), count: 1)
+        await apply(.changed(asked))
+    }
     public func viewChoice(_ n: Int, of message: Message.ID) { let all = choices(of: message); if all.indices.contains(n) { view(all[n].file, of: all[n].message, among: true) } }
 }

@@ -33,6 +33,16 @@ public struct Theme: Sendable {
     /// Scannable QR codes always use black on white, even in dark mode.
     public let qrDark: UInt32 = 0x000000
     public let qrLight: UInt32 = 0xFFFFFF
+
+    /// Code has a color that stands out from what it is on.
+    func code(_ code: UInt32) -> Theme {
+        Theme(page: page, sidebar: sidebar, field: field, selection: selection, ink: ink, secondary: secondary, accent: accent, button: button, code: code,
+              divider: divider, outline: outline, control: control, alert: alert, codeString: codeString, codeNumber: codeNumber, codeWord: codeWord, codeAdded: codeAdded, codeRemoved: codeRemoved)
+    }
+    /// A card has the color of code. In a thread that is the page's.
+    var onCard: Theme { code(code == page ? sidebar : page) }
+    /// A choice on it has the page's.
+    var onChoice: Theme { code(code == page ? sidebar : code) }
 }
 
 #if os(macOS)

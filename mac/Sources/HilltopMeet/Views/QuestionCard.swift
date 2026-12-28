@@ -11,6 +11,8 @@ struct QuestionCard: View {
     let field: (AnswerWriting) -> AnyView
     /// Goes up when you ask for the field, which then takes the keyboard.
     @State private var asks = 0
+    /// What the foot said when the card came.
+    @State private var firstFoot: String?
 
     #if os(macOS)
     static let inset: CGFloat = 14, gap: CGFloat = 10, target: CGFloat = 28
@@ -24,7 +26,7 @@ struct QuestionCard: View {
         VStack(alignment: .leading, spacing: Self.gap) {
             Group {
                 Words(text: question.title, names: names).font(theme.type.heading)
-                if let body = question.body, !body.isEmpty { QuestionBody(store: store, message: message, parts: QuestionPart.parts(of: body), names: names) }
+                if let body = question.body, !body.isEmpty { QuestionBody(store: store, message: message, parts: QuestionPart.parts(of: body), names: names).environment(\.theme, theme.onCard) }
             }.accessibilityHidden(true)
             if !question.options.isEmpty {
                 Choices(store: store, chat: chat, message: message, question: question, marks: marks, can: can, names: names) { store.choose($0, on: message, in: thread) }
@@ -32,7 +34,7 @@ struct QuestionCard: View {
             if !question.spoken.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(question.spoken) { AnswerWords(store: store, chat: chat, message: message, answer: $0, names: names) }
-                }
+                }.environment(\.theme, theme.onCard)
             }
             if writes {
                 field(AnswerWriting(text: Binding { store.keep.answering[message.id]?.text ?? "" } set: { store.write($0, on: message) }, label: question.options.isEmpty ? "Your answer" : question.mine?.choices == nil ? "Answer in words" : "Your note",
@@ -40,11 +42,13 @@ struct QuestionCard: View {
             }
             foot(can: can, writes: writes, drafted: draft?.text != nil)
         }
-        .padding(Self.inset).frame(maxWidth: Metrics.measure, alignment: .leading)
+        // The foot has room of its own around its words.
+        .padding(EdgeInsets(top: Self.inset, leading: Self.inset, bottom: Self.inset - 4, trailing: Self.inset)).frame(maxWidth: Metrics.measure, alignment: .leading)
         .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .environment(\.landing, nil)
         .animation(motion.quick, value: marks).animation(motion.quick, value: question)
         .padding(.top, 2)
+        .onAppear { if firstFoot == nil { firstFoot = question.foot } }
     }
 
     private func send() { store.sendAnswer(to: message, in: thread) }
@@ -61,7 +65,7 @@ struct QuestionCard: View {
     private func foot(can: Bool, writes: Bool, drafted: Bool) -> some View {
         let words = ZStack(alignment: .topLeading) {
             // While it waits for you, its room stays. An answer that comes in then moves nothing you are about to press.
-            if question.waiting == true { FootWords(text: untouched.foot).hidden().accessibilityHidden(true) }
+            if question.waiting == true, let firstFoot { FootWords(text: firstFoot).hidden().accessibilityHidden(true) }
             FootWords(text: question.foot).modifier(Whose(text: question.whoAnswered))
         }
         return FootRow {
@@ -72,19 +76,21 @@ struct QuestionCard: View {
             if can { controls(writes: writes, drafted: drafted) }
         }
     }
-    /// As it was before anyone answered.
-    private var untouched: Question { var q = question; q.answered = 0; q.answers = nil; return q }
 
     private func controls(writes: Bool, drafted: Bool) -> some View {
         let ready = store.hasAnswer(to: message), nothing = store.response(to: message).isNothing
-        return HStack(spacing: 14) {
+        let all = Group {
             if writes, drafted, !question.options.isEmpty || question.mine != nil { link("Cancel", cancel) }
             else if !writes { link(question.mine == nil || question.mine?.pass == true ? "Answer in Words" : question.mine?.words.isEmpty == false ? (question.options.isEmpty ? "Change Answer" : "Change Note") : "Add a Note", write) }
             if writes || question.takesSeveral && (question.mine == nil || ready) {
                 Button(ready && nothing ? "Take Back" : "Answer", action: send).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)).disabled(!ready)
             }
         }
-        .lineLimit(1).fixedSize().frame(minHeight: Self.target)
+        .lineLimit(1).fixedSize()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { all }.frame(minHeight: Self.target)
+            VStack(alignment: .leading, spacing: 4) { all }
+        }
     }
     private func link(_ title: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Text(title).font(theme.type.button).foregroundStyle(Color(theme.accent)).frame(minHeight: Self.target).contentShape(Rectangle()) }.buttonStyle(.plain)
@@ -280,11 +286,17 @@ private struct Choices: View {
         if let shape = files.lazy.compactMap({ $0?.isPicture == true ? $0?.shape : nil }).first {
             // Side by side, or else under each other with a small picture. In very large text that leaves no room for the words, so they go under it.
             ViewThatFits(in: .horizontal) {
-                if question.options.count > 1 { Columns(least: Self.tile * scale) { all(files, .tile, shape) } }
+                // A file that isn't a picture needs a line for its name.
+                if question.options.count > 1, files.allSatisfy({ $0?.isPicture != false }) { Columns(least: Self.tile * scale) { all(files, .tile, shape) } }
                 rows(files, .row, shape).frame(idealWidth: 170 + 90 * scale, maxWidth: .infinity)
                 rows(files, .large, shape)
             }
-        } else { rows(files, .plain, nil) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                rows(files, .plain, nil).frame(idealWidth: 110 + 90 * scale, maxWidth: .infinity)
+                rows(files, .large, nil)
+            }
+        }
     }
     private func rows(_ files: [Attachment?], _ form: ChoiceView.Form, _ shape: CGSize?) -> some View { VStack(spacing: Self.between) { all(files, form, shape) } }
     private func all(_ files: [Attachment?], _ form: ChoiceView.Form, _ shape: CGSize?) -> some View {
@@ -306,7 +318,7 @@ private struct ChoiceView: View {
     #if os(macOS)
     private static let icon: CGFloat = 20, small: CGFloat = 88, inset: CGFloat = 12
     #else
-    private static let icon: CGFloat = 24, small: CGFloat = 92, inset: CGFloat = 12
+    private static let icon: CGFloat = 24, small: CGFloat = 76, inset: CGFloat = 12
     #endif
     private var choice: Question.Choice { question.options[at] }
     /// How a closed question ended here. Nil while it is open.
@@ -316,7 +328,7 @@ private struct ChoiceView: View {
 
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        content
+        content.environment(\.theme, theme.onChoice)
             .frame(maxWidth: .infinity, maxHeight: form == .tile ? .infinity : nil, alignment: .topLeading)
             .background { outline.fill(Color(theme.page)).opacity(steppedBack ? 0 : 1) }
             .overlay { if hovering, can, !isOn { outline.fill(Color(theme.ink).opacity(0.03)).allowsHitTesting(false) } }
@@ -345,25 +357,28 @@ private struct ChoiceView: View {
                 HStack(alignment: .top, spacing: 8) {
                     if question.takesSeveral, went == nil { mark }
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .top, spacing: 8) { name; who }.frame(minHeight: Self.icon)
+                        if form == .tile { HStack(alignment: .top, spacing: 8) { name; who }.frame(minHeight: Self.icon) } else { name }
                         about
+                        if let file, !isPicture { FileRow(store: store, file: file, message: message).padding(.top, 4) }
+                        if form == .large, !choice.who.isEmpty { who.padding(.top, 4) }
                     }
                 }.padding(Self.inset)
             }
         case .row:
-            HStack(spacing: 12) {
+            withFile(HStack(spacing: 12) {
                 if question.takesSeveral { mark }
                 picture.frame(width: Self.small, height: (Self.small / PictureTile.ratio(shape ?? .zero)).rounded()).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) { name; about }; who
-            }.padding(8).padding(.trailing, Self.inset - 8).frame(minHeight: QuestionCard.target)
+            }).padding(8).padding(.trailing, Self.inset - 8).frame(minHeight: QuestionCard.target)
         case .plain:
-            HStack(spacing: 12) { mark; VStack(alignment: .leading, spacing: 2) { name; about }; who }.padding(.horizontal, Self.inset).padding(.vertical, 10).frame(minHeight: QuestionCard.target)
+            // When it ended in words alone there is nothing to mark.
+            withFile(HStack(spacing: 12) { if went == nil || question.closed?.choices?.isEmpty == false { mark }; VStack(alignment: .leading, spacing: 2) { name; about }; who }).padding(.horizontal, Self.inset).padding(.vertical, 10).frame(minHeight: QuestionCard.target)
         }
     }
 
     /// Its place is there for a choice without one too, so that they line up.
     @ViewBuilder private var picture: some View {
-        if let file, isPicture { PictureTile(store: store, file: file, message: message, corner: 0, among: true).opacity(steppedBack ? 0.45 : 1) } else { Color(theme.code) }
+        if let file, isPicture { PictureTile(store: store, file: file, message: message, corner: 0, among: true).opacity(steppedBack ? 0.45 : 1) } else if form == .tile { Color(theme.code) } else { Color.clear }
     }
     private func look() { if let file { store.view(file, of: message, in: thread, among: true) } }
 
@@ -380,15 +395,18 @@ private struct ChoiceView: View {
     }
     @ViewBuilder private var about: some View {
         Group {
-            if choice.isSuggested { Text("\(message.from?.isMe == true ? "You suggest" : "\(message.from?.name ?? "They") suggests") this") }
+            if choice.isSuggested { Text(message.suggests) }
             if let about = choice.about, !about.isEmpty { Words(text: about, names: names) }
         }.font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        if let file, !isPicture { FileRow(store: store, file: file, message: message).padding(.top, 4) }
+    }
+    /// A file that isn't a picture goes under all of it, where there is room for its name.
+    private func withFile(_ row: some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) { row; if let file, !isPicture { FileRow(store: store, file: file, message: message) } }
     }
 
     /// Their icons. There is room for them from the start, so the words stay where they are when one comes.
     private var who: some View {
-        let all = choice.who, shown = Array(all.prefix(all.count > 3 ? 2 : 3)), step = Self.icon * 0.72, room = went == nil ? min(max(question.asked, all.count, 1), 3) : min(all.count, 3)
+        let all = choice.who, shown = Array(all.prefix(all.count > 3 ? 2 : 3)), step = Self.icon * 0.72, room = went == nil && form != .large ? min(max(question.asked, all.count, 1), 3) : min(all.count, 3)
         return HStack(spacing: step - Self.icon) {
             ForEach(shown, id: \.id) { MemberIcon(author: $0, in: chat, size: Self.icon) }
             if all.count > shown.count {
@@ -440,6 +458,30 @@ private struct HoldsNames: ViewModifier {
     }
 }
 #endif
+
+// MARK: A picture of a choice, up close
+
+extension Message {
+    /// “2 of 3 · Wren suggests this”
+    func place(of choice: Int, among count: Int, at i: Int) -> String {
+        ["\(i + 1) of \(count)", question?.options[choice].isSuggested == true ? suggests : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+    fileprivate var suggests: String { "\(from?.isMe == true ? "You suggest" : "\(from?.name ?? "They") suggests") this" }
+}
+
+/// Chooses what you see. A single answer goes back to the question, and pressing it again takes it back.
+struct ChoosePicture: View {
+    let store: ChatStore, message: Message, choice: Int
+    let done: () -> Void
+    var body: some View {
+        let name = message.question?.options[choice].name ?? "", isOn = store.marks(on: message).contains(choice)
+        Button {
+            store.choose(choice, on: message, in: store.viewing?.thread)
+            if !isOn, message.question?.takesSeveral == false { done() }
+        } label: { if isOn { Label("Chosen", systemImage: "checkmark") } else { Text(name.count > 28 ? "Choose This" : "Choose \(name)") } }
+            .modifier(FloatingButton(primary: !isOn)).accessibilityLabel(isOn ? "Chosen, \(name)" : "Choose \(name)").accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
 
 // MARK: Answers in words
 

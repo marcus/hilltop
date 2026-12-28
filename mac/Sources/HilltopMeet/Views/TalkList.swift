@@ -259,7 +259,7 @@ final class TalkScroll: NSScrollView {
         for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; let now = line(i).what
             if now != one.line.what {
                 var reacted = false
-                if case .message(let a) = one.line.what, case .message(let b) = now, a.message.reactions != b.message.reactions { changed = min(changed, i); footStays = true; reacted = true }
+                if case .message(let a) = one.line.what, case .message(let b) = now, a.message.reactions != b.message.reactions || a.message.question != b.message.question { changed = min(changed, i); footStays = true; reacted = true }
                 one.width = nil; one.show(row(i))
                 // Asked for its height first, it would be done moving before it began. With room to spare, its words stay where they are.
                 if reacted { one.host.view.frame.size.height += 200; one.host.view.layoutSubtreeIfNeeded() }

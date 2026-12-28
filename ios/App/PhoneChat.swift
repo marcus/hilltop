@@ -166,7 +166,7 @@ struct Transcript: View {
                 .id(Self.end)
             }
             // A reaction or the three dots go, and the page glides to its new end.
-            .animation(follows && !isArriving ? motion.slide : nil, value: [talk.reduce(0) { $0 + ($1.reactions?.count ?? 0) }, replying.count])
+            .animation(follows && !isArriving ? motion.slide : nil, value: [talk.reduce(0) { $0 + $1.added }, replying.count])
             .defaultScrollAnchor(goesOn == nil ? .bottom : .top)
             // A short thread starts under its title.
             .defaultScrollAnchor(thread == nil ? .bottom : .top, for: .alignment)
@@ -232,7 +232,7 @@ struct Transcript: View {
                 if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
             // An emoji under a message makes room for itself, and so does someone who is replying.
-            .onChange(of: [talk.map { $0.reactions?.count ?? 0 }, [replying.count, newReplies.count]]) { was, now in
+            .onChange(of: [talk.map(\.added), [replying.count, newReplies.count]]) { was, now in
                 // More messages are not that. A chat opens at its end and doesn't go there.
                 if follows, was[0].count == now[0].count { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }

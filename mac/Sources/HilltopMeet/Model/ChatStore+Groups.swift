@@ -28,7 +28,7 @@ extension ChatStore {
         return chats.filter(\.isPinned).map { .chat($0, of: group(of: $0)) }
             + orderedGroups.flatMap { group -> [ChatLine] in
                 let folded = keep.folded.contains(group.id)
-                return [.group(group, isFolded: folded)] + chats(in: group).filter { !$0.isPinned && (!folded || $0.isUnread || $0.id == selection) }.map { .inGroup($0, group) }
+                return [.group(group, isFolded: folded)] + chats(in: group).filter { !$0.isPinned && (!folded || $0.isUnread || $0.asks != nil || $0.id == selection) }.map { .inGroup($0, group) }
             }
             + loose.map { .chat($0, of: nil) }
     }

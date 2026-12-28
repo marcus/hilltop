@@ -6,6 +6,8 @@ extension Message {
     /// It waits for you, and you have nothing to say to it.
     func canPass(in chat: Chat) -> Bool { question?.waiting == true && canAnswer(in: chat) }
     func canClose(in chat: Chat) -> Bool { question?.canClose == true && canAnswer(in: chat) }
+    /// How much others have put on it since it was sent: emoji, answers, and the end of a question. The message grows with it.
+    var added: Int { (reactions?.count ?? 0) + (question.map { ($0.answers?.count ?? 0) + ($0.isOpen ? 0 : 1) } ?? 0) }
 }
 
 /// An answer of yours that the command hasn't taken yet. It shows at once.
@@ -19,6 +21,8 @@ struct Saying {
 extension ChatStore {
     /// The choices that show as yours: those you have marked, or those you have answered.
     func marks(on m: Message) -> [Int] { keep.answering[m.id]?.choices ?? m.question?.mine?.choices ?? [] }
+    /// The choice whose picture is on show, if it was opened from a question.
+    func choice(with file: Attachment, of m: Message) -> Int? { m.question?.options.firstIndex { $0.file == file.id } }
     /// All that you would answer now.
     func response(to m: Message) -> Question.Response {
         guard let q = m.question else { return .init() }

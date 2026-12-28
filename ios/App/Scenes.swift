@@ -32,6 +32,9 @@ enum Scenes {
         case "duplicate-names": source = Sample.duplicateNames()
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
+        case "ask-groups", "ask-groups-folded": source = Sample.groups()
+        case let scene where scene.hasPrefix("ask-"):
+            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-viewer-chosen" ? .answered : .asked), looks: art.looks)
         case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
@@ -54,6 +57,17 @@ enum Scenes {
             await source.offer(Sample.deviceInvitation, link: Sample.deviceLink)
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
             switch scene {
+            case "ask-list": break
+            case "ask-groups", "ask-groups-folded":
+                try? await Task.sleep(for: .milliseconds(400))
+                await store.ask("Which look for the start screen? The menu needs one by Friday", in: "menu"); await store.ask("May I move the save files?", in: "tracks")
+                if scene.hasSuffix("folded") { store.keep.folded = ["g-kart"] }
+            case let scene where scene.hasPrefix("ask-"):
+                store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }
+                if scene == "ask-writing", let m = store.messages["kart"]?.last { try? await Task.sleep(for: .milliseconds(600)); store.write(on: m); store.write("Neither, but show me the first one ", on: m) }
+                if scene == "ask-marked" { store.answer("ask", with: nil, choices: [0, 1]) }
+                if scene == "ask-thread" { store.openThread("ask") }
+                if scene.hasPrefix("ask-viewer") { try? await Task.sleep(for: .milliseconds(600)); store.viewChoice(0, of: "ask") }
             case "welcome-removed": store.removalNotice = "This device was removed from your account, and its chats were cleared."
             case "already-use": store.arrivalMode = .menu
             case "already-use-qr": store.arrivalMode = .scanQR
@@ -340,13 +354,15 @@ enum Scenes {
 
     /// Drawn the first time a scene needs them.
     @MainActor private struct Art {
-        let corner, wide, tall, white, small, torn: Sample.Drawing, three: [Sample.Drawing], notes: URL
+        let corner, wide, tall, white, small, torn: Sample.Drawing, three: [Sample.Drawing], looks: [Sample.Drawing], notes: URL
         init() throws {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop drawings")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             corner = try Drawings.track("corner.png", 1600, 1000, in: folder)
             three = [try Drawings.track("wider.png", 1200, 900, in: folder, bend: 0.75, radius: 0.5), try Drawings.track("sand.png", 1200, 900, in: folder, grass: 0xD9B979, bend: 0.35, radius: 0.42),
                      try Drawings.track("night.png", 900, 1200, in: folder, grass: 0x2F5A55, road: 0x3A434E, bend: 0.6, radius: 0.3)]
+            looks = [try Drawings.track("painterly.png", 1600, 1000, in: folder, bend: 0.7), try Drawings.track("pixel.png", 1600, 1000, in: folder, grass: 0x2F5A55, road: 0x3A434E, bend: 0.4),
+                     try Drawings.track("flat.png", 1600, 1000, in: folder, grass: 0xD9B979, bend: 0.55, radius: 0.4)]
             wide = try Drawings.track("whole-track.png", 3200, 600, in: folder, bend: 0.8); tall = try Drawings.menu("menu.png", in: folder)
             white = try Drawings.sketch("sketch.png", in: folder); small = try Drawings.flag("flag.png", in: folder)
             notes = folder.appendingPathComponent("drift notes.txt"); try Data("Raise the grip to 0.7\n".utf8).write(to: notes)
