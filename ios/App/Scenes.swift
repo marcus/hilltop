@@ -35,7 +35,7 @@ enum Scenes {
         case "news", "news-plain": source = Sample.announcement(scene == "news" ? art.wide : nil)
         case "ask-groups", "ask-groups-folded": source = Sample.groups()
         case let scene where scene.hasPrefix("ask-"):
-            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-viewer-chosen" ? .answered : scene == "ask-closing" ? .noted : scene == "ask-left" ? .decided : scene == "ask-set-marked" ? .set : scene == "ask-set-changing" ? .setAnswered : .asked), looks: art.looks)
+            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-opened" ? .asked : scene == "ask-viewer-chosen" ? .answered : scene == "ask-closing" ? .noted : scene == "ask-left" ? .decided : ["ask-set-marked", "ask-set-opened"].contains(scene) ? .set : scene == "ask-set-changing" ? .setAnswered : .asked), looks: art.looks)
         case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
@@ -64,6 +64,11 @@ enum Scenes {
                 try? await Task.sleep(for: .milliseconds(400))
                 await store.ask("Which look for the start screen? The menu needs one by Friday", in: "menu"); await store.ask("May I move the save files?", in: "tracks")
                 if scene.hasSuffix("folded") { store.keep.folded = ["g-kart"] }
+            case "ask-opened", "ask-set-opened":
+                // It is new, and opens as from its notification.
+                try? await Task.sleep(for: .milliseconds(600))
+                if var chat = store.chats.first(where: { $0.id == "kart" }) { chat.unread = 1; await store.apply(.changed(chat)) }
+                store.open(notified: "kart")
             case let scene where scene.hasPrefix("ask-"):
                 store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }
                 if scene == "ask-writing", let m = store.messages["kart"]?.last { try? await Task.sleep(for: .milliseconds(600)); store.write(on: m); store.write("Neither, but show me the first one ", on: m) }

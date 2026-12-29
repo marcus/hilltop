@@ -147,7 +147,7 @@ public struct ChatCommands: Commands {
             Divider()
             Toggle(AgentsWait.title, isOn: Binding { chat?.agentsPaused == true && chat?.hasAgents == true } set: { on in if let chat { store.setPaused(chat.id, on) } })
                 .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.hasAgents != true)
-            Button(chat?.isPinned == true ? "Unpin Chat" : "Pin Chat") { if let chat { store.setPinned(chat.id, !chat.isPinned) } }.disabled(chat == nil)
+            Button(chat?.isPinned == true ? "Unpin Chat" : "Pin Chat") { if let chat { store.setPinned(chat.id, !chat.isPinned) } }.disabled(!active && chat?.isPinned != true)
             Button(chat?.isUnread == true ? "Mark as Read" : "Mark as Unread") { if let chat { store.setRead(chat.id, chat.isUnread) } }
                 .keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!active)
             Divider()

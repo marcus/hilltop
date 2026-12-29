@@ -288,7 +288,9 @@ struct ChatChoices: View {
         } else { mine }
     }
     @ViewBuilder private var mine: some View {
-        Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+        if chat.isActive || chat.isPinned {
+            Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+        }
         if chat.isActive {
             Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
         }

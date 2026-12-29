@@ -870,6 +870,8 @@ public final class ChatStore {
         viewing = nil
         // You asked for what was just said, and not for where you were.
         if selection != id { readingAt[id] = nil; scrolledUp.remove(id); forgetPart(id) }
+        // It has all of the screen, also when the thread you had open there would come back with it.
+        if thread == nil, let question = opensAt(id) { if selection == id { closeThread() } else { keep.threads[id] = nil }; return go(to: question, asked: true) }
         show(id)
         if let thread { openThread(thread) } else { closeThread() }
     }

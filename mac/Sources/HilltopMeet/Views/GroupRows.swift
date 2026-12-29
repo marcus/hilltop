@@ -69,7 +69,9 @@ struct GroupChoices: View {
             Divider()
         }
         Button("Group Info", systemImage: "info.circle") { store.showInfo(ofGroup: group.id) }
-        Button(group.isPinned ? "Unpin Group" : "Pin Group", systemImage: group.isPinned ? "pin.slash" : "pin") { store.setPinned(group: group.id, !group.isPinned) }
+        if group.isActive || group.isPinned {
+            Button(group.isPinned ? "Unpin Group" : "Pin Group", systemImage: group.isPinned ? "pin.slash" : "pin") { store.setPinned(group: group.id, !group.isPinned) }
+        }
         Divider()
         Group {
             if group.isActive { Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive, action: askToLeave) } else {

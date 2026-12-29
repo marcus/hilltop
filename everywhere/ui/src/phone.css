@@ -31,3 +31,4 @@
 /* Beside a message that is pulled to one side. */
 .phone .pulled { position: absolute; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--control); color: var(--ink); opacity: 0; pointer-events: none; transition: background 0.12s ease-out, color 0.12s ease-out; }
 .phone .pulled.caught { background: var(--accent); color: var(--page); }
+.phone .pulled.deletes.caught { background: var(--alert); }

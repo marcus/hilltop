@@ -80,9 +80,13 @@ extension ChatStore {
 
     /// A chat is what you were looking for, so the search is over.
     func openFound(chat id: Chat.ID) { endSearch(); openFromList(id) }
-    /// Where a chat in the list opens. With nothing new in it that is the question that waits for you, unless you see it at the end anyway.
+    /// The question a chat opens at, unless you see all of it at the end anyway. Anything else that is new comes first.
+    func opensAt(_ id: Chat.ID) -> WaitingQuestion? {
+        guard let chat = chats.first(where: { $0.id == id }), let question = WaitingQuestion(in: chat), !chat.isUnread || chat.last?.id == question.id else { return nil }
+        return question
+    }
     func openFromList(_ id: Chat.ID, browsing: Bool = false) {
-        if id != selection, let chat = chats.first(where: { $0.id == id }), !chat.isUnread, let question = WaitingQuestion(in: chat) { go(to: question, asked: true, browsing: browsing) } else { show(id, browsing: browsing) }
+        if id != selection, let question = opensAt(id) { go(to: question, asked: true, browsing: browsing) } else { show(id, browsing: browsing) }
     }
     /// The results stay, since the next one may be the right one.
     func openFound(message m: FoundMessage) {

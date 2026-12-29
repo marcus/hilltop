@@ -32,7 +32,7 @@ export class Pair {
 }
 
 /** What pulling a row to one side does. */
-export interface Pull { icon: 'reply' | 'pin' | 'check' | 'dot'; go: () => void }
+export interface Pull { icon: 'reply' | 'pin' | 'check' | 'dot' | 'trash'; go: () => void }
 const catches = 60, size = 32
 
 /**
@@ -59,7 +59,7 @@ export const pulls = (rows: string, what: (row: HTMLElement, way: -1 | 1) => Pul
       const way = x < 0 ? -1 : 1, row = (e.target as Element).closest<HTMLElement>(rows), pull = Math.abs(x) > Math.abs(y) * 1.5 && row ? what(row, way) : undefined
       if (!row || !pull) { start = undefined; return }
       const mark = document.createElement('span'), high = row.offsetHeight
-      mark.className = 'pulled'; mark.ariaHidden = 'true'; mark.style[way < 0 ? 'left' : 'right'] = '100%'
+      mark.className = pull.icon === 'trash' ? 'pulled deletes' : 'pulled'; mark.ariaHidden = 'true'; mark.style[way < 0 ? 'left' : 'right'] = '100%'
       mark.style.top = (high > 160 ? Math.min(Math.max(start.y - row.getBoundingClientRect().top, size), high - size) : high / 2) - size / 2 + 'px'
       row.style.transition = ''; row.append(mark)
       on = { row, way, pull, mark, drawn: mount(Glyph, { target: mark, props: { name: pull.icon, size: 16 } }) }

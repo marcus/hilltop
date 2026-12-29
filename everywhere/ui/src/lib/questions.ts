@@ -5,8 +5,8 @@ import type { Answer, AnswerDraft, Author, Chat, Closing, Message, Question, Sai
 
 // How a question reads and what a press on it means. The Mac and iPhone apps do the same.
 
-/** Where a chat opens when it asks you something and has nothing new to read. */
-export const asksAt = (c: Chat): Destination | undefined => c.asks && !isUnread(c) ? { id: c.asks.message, chat: c.id, pos: c.asks.pos, thread: c.asks.thread, in_chat: !c.asks.thread } : undefined
+/** Where a chat opens when it asks you something. Anything else that is new comes first. */
+export const asksAt = (c: Chat): Destination | undefined => c.asks && (!isUnread(c) || c.last?.id === c.asks.message) ? { id: c.asks.message, chat: c.id, pos: c.asks.pos, thread: c.asks.thread, in_chat: !c.asks.thread } : undefined
 export const canAnswer = (c: Chat, m: Message) => !!m.question && !m.question.closed && canReact(c, m)
 
 // MARK: The words, with pictures among them

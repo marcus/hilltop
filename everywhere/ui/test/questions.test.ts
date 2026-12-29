@@ -58,11 +58,13 @@ test('the foot says whom it is for, and then how many answered', () => {
   assert.equal(text(['you', 'Robin', 'Finch']), 'you, Robin and Finch')
   assert.equal(text(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'a, b, c, d and 3 others')
 })
-test('a chat opens at what it asks, unless something in it is new', () => {
+test('a chat opens at what it asks, unless something else in it is new', () => {
   const c = { id: 'c', state: 'active', unread: 0, asks: { message: 'q', pos: 7, title: '', from: wren, count: 1 } } as unknown as Chat
   assert.deepEqual(asksAt(c), { id: 'q', chat: 'c', pos: 7, thread: undefined, in_chat: true })
   assert.equal(asksAt({ ...c, asks: { ...c.asks!, thread: 't' } })?.in_chat, false)
   assert.ok(!asksAt({ ...c, unread: 1 }) && !asksAt({ ...c, marked_unread: true }) && !asksAt({ ...c, asks: undefined }))
+  const last = (id: string) => ({ ...c, unread: 1, last: { id } as Message })
+  assert.equal(asksAt(last('q'))?.id, 'q'); assert.ok(!asksAt(last('later')))
 })
 test('how it ended', () => {
   assert.equal(wentWith(look({ closed: { by: wren, choices: [1], at: 0 } })), 'Went with Painterly.')

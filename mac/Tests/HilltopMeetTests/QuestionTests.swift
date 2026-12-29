@@ -300,6 +300,21 @@ private actor Recorder: CommandRunner {
         store.show("Mika"); store.openFromList("kart"); XCTAssertNil(store.landing)
     }
 
+    func testANewQuestionOpensAtItsHeading() async throws {
+        let (store, source) = await open(.set), robin = member("Robin"); store.openThread("ask"); store.show("Mika")
+        func unread() async { var chat = store.chats.first { $0.id == "kart" }!; chat.unread = 1; await store.apply(.changed(chat)) }
+        await unread(); XCTAssertEqual(store.chats.first { $0.id == "kart" }?.last?.id, "ask")
+        store.openFromList("kart"); await wait("it opens there") { store.selection == "kart" && store.landing?.reading.message == "ask" }
+
+        store.show("Mika"); await unread(); store.open(notified: "kart")
+        await wait("and from its notification") { store.selection == "kart" && store.landing?.count == 2 }; XCTAssertNil(store.thread)
+
+        // What was said after it is new as well, and at the end.
+        store.show("Mika"); try await source.say("I like the first one", as: robin, in: "kart"); await store.load()
+        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.isUnread, true)
+        store.open(notified: "kart"); XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.landing?.count, 2)
+    }
+
     /// `asked` hands the keyboard to the message box.
     func testTheFieldHasTheKeyboardUntilItGoes() async throws {
         let (store, _) = await open(.asked), before = store.asked

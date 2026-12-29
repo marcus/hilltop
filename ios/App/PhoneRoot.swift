@@ -211,9 +211,14 @@ private struct ChatList: View {
                                 .tint(Color(theme.button))
                         }
                     }
-                    .swipeActions(edge: .trailing) {
-                        Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
-                            .tint(Color(theme.button))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: chat.isActive) {
+                        if chat.isActive {
+                            Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+                                .tint(Color(theme.button))
+                        } else if !store.isGeneral(chat) {
+                            // Its symbol is white in the dark too, which needs the deeper red.
+                            Button("Delete", systemImage: "trash", role: .destructive) { Task { await store.forget(chat.id) } }.tint(Color(Theme.light.alert))
+                        }
                     }
                     .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                     .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : line.id == firstLoose ? 16 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))

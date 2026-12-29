@@ -11,7 +11,7 @@
   import { said } from '../lib/markdown'
   import { matching } from '../lib/found'
   import { search } from '../lib/found.svelte'
-  import { chatsInGroup, groupLetters, isListed, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
+  import { chatsInGroup, groupLetters, isGeneral, isListed, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
   import { picture } from '../lib/icons'
   import { info } from '../lib/info.svelte'
   import { invitationLine, invitationTitle } from '../lib/invitations'
@@ -96,12 +96,13 @@
   function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: c.title, items: info.choices(c, byKeyboard) } }
   function groupMenu(g: ChatGroup, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: g.title, items: info.groupChoices(g, byKeyboard) } }
 
-  // On a phone, what people do most with a chat is one pull away: read or unread to the right, and the pin to the left.
+  // On a phone, what people do most with a chat is one pull away: read or unread to the right, and the pin to the left. One you have left can be deleted there.
   $effect(() => { if (phone && search.words && !away) return closes(() => search.clear(), 0) })
   function pull(el: HTMLElement, way: -1 | 1): Pull | undefined {
     const c = store.chat(el.dataset.row)
     if (!c || finds || isOpenChat(c)) return
-    if (way < 0) return { icon: 'pin', go: () => info.pin(c) }
+    if (way < 0 && isActive(c)) return { icon: 'pin', go: () => info.pin(c) }
+    if (way < 0) return isGeneral(c, store.groupOf(c)) ? undefined : { icon: 'trash', go: () => void store.forget(c.id) }
     return isActive(c) ? { icon: isUnread(c) ? 'check' : 'dot', go: () => store.toggle(c) } : undefined
   }
 

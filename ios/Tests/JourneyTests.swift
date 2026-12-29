@@ -906,6 +906,14 @@ import XCTest
         left.press(forDuration: 1); appears(app.buttons["Delete Chat"], "deleting"); XCTAssertFalse(app.buttons["Invite"].exists); keep("menu-left")
         app.buttons["Delete Chat"].tap()
         XCTAssertTrue(left.waitForNonExistence(timeout: 5)); appears(row("Tiny Kart"), "the rest of the list"); keep("menu-deleted")
+
+        // One you're in can be pinned with a swipe, and one you left can be deleted there.
+        let list = app.collectionViews
+        row("Maps API").swipeLeft(); appears(list.buttons["Pin"], "pinning"); XCTAssertFalse(list.buttons["Delete"].exists); row("Maps API").swipeRight()
+        choose("Leave Chat", for: "Maps API"); if app.alerts.firstMatch.waitForExistence(timeout: 2) { tap(app.alerts.buttons["Leave Chat"]) }
+        let maps = app.buttons["Maps API. You left this chat."]; appears(maps, "the next one you left")
+        maps.swipeLeft(); appears(list.buttons["Delete"], "deleting"); XCTAssertFalse(list.buttons["Pin"].exists); keep("swipe-left")
+        list.buttons["Delete"].tap(); XCTAssertTrue(maps.waitForNonExistence(timeout: 5)); appears(row("Tiny Kart"), "the rest"); keep("swipe-deleted")
     }
 
     /// A wide iPad window shows the list beside the chat, and a narrow one shows one thing at a time. An iPhone does that on its side too.

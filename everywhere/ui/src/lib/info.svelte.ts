@@ -87,7 +87,7 @@ class Info {
     const active = isActive(c), here = c.id === store.selection, key = (k: string) => here ? k : undefined
     const general = isGeneral(c, store.groupOf(c))
     return [
-      { name: c.pinned_at ? 'Unpin' : 'Pin', go: () => this.pin(c) },
+      ...(active || c.pinned_at ? [{ name: c.pinned_at ? 'Unpin' : 'Pin', go: () => this.pin(c) }] : []),
       ...(active ? [{ name: isUnread(c) ? 'Mark as Read' : 'Mark as Unread', key: key('Ctrl Shift R'), go: () => store.toggle(c) }] : []),
       { name: 'Chat Info', key: key('Ctrl Alt I'), go: () => { if (phone) { this.#over(c.id); return } store.show(c.id); this.open(byKeyboard) } },
       ...(active ? [{ name: 'Invite', key: key('Ctrl Shift I'), go: () => people.invite(c.id) }] : []),
@@ -105,7 +105,7 @@ class Info {
         ...(g.general ? [{ name: 'Invite', go: () => people.invite(g.general!) }] : []),
       ] : []),
       { name: 'Group Info', line: active, go: () => this.openGroup(g.id, byKeyboard) },
-      { name: g.pinned_at ? 'Unpin Group' : 'Pin Group', go: () => void store.pinGroup(g.id, !g.pinned_at) },
+      ...(active || g.pinned_at ? [{ name: g.pinned_at ? 'Unpin Group' : 'Pin Group', go: () => void store.pinGroup(g.id, !g.pinned_at) }] : []),
       active
         ? { name: 'Leave Group', line: true, alert: true, go: () => { store.leavingGroup = g } }
         : { name: 'Delete Group', line: true, alert: true, go: () => void store.forgetGroup(g.id) },

@@ -634,7 +634,7 @@ class Store {
     this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
     this.helping = false; this.menu = undefined; this.selecting = undefined
   }
-  /** Opens a chat from the list. If it asks you something and nothing in it is new, that is where it opens. */
+  /** Opens a chat from the list. If it asks you something and nothing else in it is new, that is where it opens. */
   openFromList(id: string) {
     const c = this.chats.find(c => c.id === id), to = c && (id !== this.selection || this.listing) && asksAt(c)
     if (to) void this.go(to, undefined, true); else { this.show(id); this.asked++ }
@@ -780,6 +780,8 @@ class Store {
     this.notified()
     // You asked for what was just said, and not for where you were.
     if (id !== this.selection) this.#forgetPart(id)
+    const c = this.chats.find(c => c.id === id), to = !thread && c && asksAt(c)
+    if (to) { void this.go(to, undefined, true).then(() => { if (this.selection === id) this.closeThread() }); return }
     this.show(id)
     if (thread) this.openThread(thread); else { this.closeThread(); this.asked++ }
   }
