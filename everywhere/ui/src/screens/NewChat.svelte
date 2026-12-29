@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { isActive, isMe } from '../lib/chats'
-  import { groupRoom, isNewChatOpen, isNewChatReady, isStranded, onlyWith, orderedGroups, peopleFirst } from '../lib/groups'
+  import { isMe } from '../lib/chats'
+  import { canStartIn, groupRoom, isNewChatOpen, isNewChatReady, isStranded, onlyWith, orderedGroups, peopleFirst } from '../lib/groups'
   import { store } from '../lib/store.svelte'
   import type { Member } from '../lib/types'
   import Glyph from './Glyph.svelte'
@@ -19,7 +19,7 @@
   const ready = $derived(isNewChatReady(draft, everyone, needsGroup) && !store.isStarting)
   const heading = $derived(group ? 'New Chat' : 'Add a Chat')
   const name = $derived(needsGroup ? (draft.group.trim() || 'the group') : room?.title ?? '')
-  const activeGroups = $derived(orderedGroups(store.groups).filter(isActive))
+  const activeGroups = $derived(orderedGroups(store.groups).filter(canStartIn))
 
   const update = (patch: Partial<typeof draft>) => store.setNewChat(place, { ...draft, ...patch })
   const close = () => { store.startingIn = undefined; store.wrong('') }

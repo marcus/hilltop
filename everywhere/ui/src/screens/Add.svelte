@@ -17,7 +17,7 @@
 
   /** Inviting someone, adding people from the group, and bringing an agent. */
   let { chat, adding, anchor, onclose }: { chat: Chat; adding: Adding; anchor: HTMLElement; onclose?: () => void } = $props()
-  let everything = $state(false), copied = $state<'link' | 'prompt'>(), working = $state(false), problem = $state('')
+  let everything = $state(false), onlyChat = $state(false), copied = $state<'link' | 'prompt'>(), working = $state(false), problem = $state('')
   let picked = $state<string[]>([])
   /** Brought just now. They stay in the list with a check, so nothing moves under the pointer. */
   const brought = new SvelteSet<string>()
@@ -61,7 +61,7 @@
     working = true; problem = ''
     try {
       let text: string | undefined
-      if (what === 'link') { const made = await people.link(target, everything); waiting = made.pending === true; text = made.url } else text = await people.prompt(target)
+      if (what === 'link') { const made = await people.link(target, everything, onlyChat); waiting = made.pending === true; text = made.url } else text = await people.prompt(target, onlyChat)
       if (text && await copy(text)) copied = what; else problem = 'Hilltop couldn’t copy that. Try again.'
     } catch (e) { problem = problemOf(e).message }
     working = false
@@ -70,10 +70,17 @@
     const at = (e.currentTarget as HTMLElement).getBoundingClientRect(), to = (all: boolean) => { if (all !== everything) { everything = all; copied = undefined; waiting = false } }
     store.menu = { x: at.left - 28, y: at.bottom + 4, items: [{ name: 'From now on', on: !everything, go: () => to(false) }, { name: 'Everything so far', on: everything, go: () => to(true) }] }
   }
+  /** A link is made for what was chosen then, so the next one is another. */
+  function limit() { onlyChat = !onlyChat; copied = undefined; waiting = false; problem = '' }
   const refusal = (m: Member) => group ? cannotAdd(m, chat, group.members, picked) : undefined
   const linkPrimary = $derived(!missing.length)
   const promptPrimary = $derived(kind === 'agent' && !missing.length && !mine.length)
 </script>
+
+<!-- Once in the panel, above everything it goes for: with the invitation, or alone with an agent's prompt. Once it's on it stays, so that a link is never made for more than was chosen. -->
+{#snippet only()}
+  {#if chat.can_limit || onlyChat}<button class="only" role="switch" aria-checked={onlyChat} disabled={working} onclick={limit}>Can Only Chat<i class={['switch', { on: onlyChat }]}></i></button>{/if}
+{/snippet}
 
 <Popover {anchor} {close} label={kind === 'agent' ? 'Bring an Agent' : kind === 'invite' ? 'Invite Someone' : 'Invite or Bring an Agent'}>
   <div class="ways">
@@ -111,7 +118,8 @@
             {#if group && !isGeneral(chat, group)}<p>For someone who isn’t in {group.title}</p>{/if}
             {#if talked}<div class="choice"><span>They’ll see</span><button onclick={choose} aria-haspopup="menu" aria-label="They’ll see: {everything ? 'Everything so far' : 'From now on'}">{everything ? 'Everything so far' : 'From now on'}<Glyph name="open" size={12} /></button></div>
             {:else if !group && !adding.place}<p>A private link that works once.</p>{/if}
-            {#if you.signedIn && you.account.open_to_invitations !== undefined}<InviteByUsername chat={target} {everything} />{/if}
+            {@render only()}
+            {#if you.signedIn && you.account.open_to_invitations !== undefined}<InviteByUsername chat={target} {everything} {onlyChat} />{/if}
             <button class={['act', { first: linkPrimary }]} data-first={!missing.length ? '' : undefined} aria-busy={working} onclick={() => make('link')}>{copied === 'link' ? 'Copied' : 'Copy Link'}</button>
             {#if waiting && copied !== 'prompt'}<p>This link will work once you’re back online.</p>{/if}
           </div>
@@ -123,7 +131,8 @@
             <hr />
           {/if}
           <div class="way-in">
-            <p>{store.offline.size ? 'The prompt will work once you’re back online.' : mine.length ? 'A prompt for a new agent, on any computer.' : 'A prompt for one agent, on any computer.'}</p>
+            {#if kind === 'agent'}{@render only()}{/if}
+            <p>{store.offline.size && !onlyChat ? 'The prompt will work once you’re back online.' : mine.length ? 'A prompt for a new agent, on any computer.' : 'A prompt for one agent, on any computer.'}</p>
             <button class={['act', { first: promptPrimary }]} data-first={promptPrimary ? '' : undefined} aria-busy={working} onclick={() => make('prompt')}>{copied === 'prompt' ? 'Copied' : 'Copy Prompt'}</button>
           </div>
         {/if}
@@ -141,5 +150,6 @@
   hr { width: 100%; height: 1px; border: 0; background: var(--divider); }
   .choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 0 4px; } .choice span { color: var(--secondary); }
   .choice button { display: flex; align-items: center; gap: 5px; min-height: 24px; font-weight: 500; white-space: nowrap; }
-  :global(.phone) .ways { padding: 8px var(--side) 16px; } :global(.phone) .choice button { min-height: 48px; } :global(.phone) .add-group { margin-top: 0; }
+  .only { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; padding: 0 4px; }
+  :global(.phone) .ways { padding: 8px var(--side) 16px; } :global(.phone) :is(.choice button, .only) { min-height: 48px; } :global(.phone) .add-group { margin-top: 0; }
 </style>

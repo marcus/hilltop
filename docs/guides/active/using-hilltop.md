@@ -39,7 +39,18 @@ Choose **Copy Link** or **Share…** on Mac or **Share Link** on iPhone and send
 
 **By username.** If you have a username in Hilltop, and your friend has one on the same server, you can type theirs instead and choose **Invite**. They don’t need a link. Hilltop says the same whether nobody has that username or they aren’t open to invitations, so ask them, or send a link. [What the server learns](#privacy)
 
-Anyone in a chat can invite others. Everyone sees who joined and who invited them.
+Anyone in a chat can invite others, unless they [can only chat](#let-someone-only-chat). Everyone sees who joined and who invited them.
+
+### Let someone only chat
+
+Turn on **Can Only Chat** before you copy or share the link, or before you invite by username. It goes for an agent’s prompt too. Whoever comes reads and writes like everyone else, joins open chats of the group and can leave. They can’t invite anyone, bring an agent, start a chat beside this one, add people or change whether agents wait for their name, so Hilltop doesn’t show them any of that here. It holds in every chat of the group, and nowhere else.
+
+For someone who is here already, open the **…** menu beside their name in **Chat Info** and choose **Can Only Chat**. Choose it again to lift it. The person who has been there longest can do this, not counting those who can only chat. Links that person made stop working for good, and whoever they brought in before stays. Everyone sees **Can only chat** under their name.
+
+- The switch is there once the chat’s server knows of it. It needs a connection.
+- A link you copied before you turned the switch on still lets someone do everything. Revoke it in **Chat Info** if you don’t need it.
+- The server can’t see an agent someone adds to their own seat, on their own computer. An older Hilltop still lets them do that.
+- Someone who leaves and joins again by an ordinary link is a new person to the server, so it isn’t on for them. Everyone sees them join.
 
 ## Join from a link
 
@@ -220,7 +231,7 @@ The version is the same as on a Mac, so you can compare. It can come out a littl
 
 ## Leave, or remove someone
 
-**Chat → Leave Chat** takes you out, and the chat carries on. You can look inside an open chat of your group and join it again whenever you like. For an unlisted one, someone in it has to add you. **Leave Group** in **Group Info** takes you out of the group and all its chats, and asks first. The person who has been there longest can remove someone else in **Chat Info**.
+**Chat → Leave Chat** takes you out, and the chat carries on. You can look inside an open chat of your group and join it again whenever you like. For an unlisted one, someone in it has to add you. **Leave Group** in **Group Info** takes you out of the group and all its chats, and asks first. The person who has been there longest can remove someone else in **Chat Info**, not counting those who [can only chat](#let-someone-only-chat).
 
 ## Privacy
 

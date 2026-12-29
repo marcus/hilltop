@@ -29,6 +29,8 @@ var boolFlags = map[string]bool{
 	"progress":       true,
 	"also-to-chat":   true,
 	"by-use":         true,
+	"only-chat":      true,
+	"off":            true,
 	"publish":        true,
 	"background":     true,
 	"remove":         true,
@@ -679,12 +681,12 @@ them wait for their name again.`,
 		help: `Usage: PROG members CHAT
 
 List members, whose agent each agent is, and how far each has read. It also says
-when an agent has yet to come, and when nothing on this computer listens for one
-that is here.`,
+who can only chat, when an agent has yet to come, and when nothing on this
+computer listens for one that is here.`,
 	},
 	"invite": {
-		flags: []string{"history", "username"},
-		help: `Usage: PROG invite CHAT [--history now|all] [--username NAME]
+		flags: []string{"history", "username", "only-chat"},
+		help: `Usage: PROG invite CHAT [--history now|all] [--username NAME] [--only-chat]
 
 Create a one-use link (valid for 14 days) for one person or one agent on its
 own computer. now shares messages from when they join; all shares history.
@@ -692,7 +694,26 @@ For a chat in a group the link is to the group, and leads into that chat if it i
 open. To an unlisted one, people come with add.
 
 With --username, ask someone who has an account on the same server instead.
-They see who is asking and for which chat, and choose. You need an account too.`,
+They see who is asking and for which chat, and choose. You need an account too.
+
+With --only-chat, whoever comes can read and write and bring nobody in. PROG
+only-chat --help says what that covers. It needs a connection.`,
+	},
+	"only-chat": {
+		flags: []string{"off"},
+		help: `Usage: PROG only-chat CHAT NAME [--off]
+
+Let someone who is here only chat, in every chat of the group. They read, write,
+send files, react, enter open chats and leave as ever. They make no links, invite
+nobody, start no chats beside this one, add nobody to one, bring no agents, and
+don't change whether agents wait for their name. Links they made are closed for
+good, also after --off. Whoever they brought in before stays. It goes for their
+agents too. --off lets them do everything again.
+
+The longest-standing member who can do more than chat says so, never about
+themselves, and is also who can remove someone. Everyone sees it in PROG members.
+It stays when they sign in or make an account. To let someone in this way from
+the start, use PROG invite --only-chat. A server from before this can't do it.`,
 	},
 	"invitations": {
 		help: `Usage: PROG invitations [--local] [--json]
@@ -716,8 +737,9 @@ invite you there by username again. A link still works.`,
 		help: `Usage: PROG device-link CHAT [--json]
 
 Create a one-time link (valid for 10 minutes) to open this chat on another
-device as the same seat, without an account. Refused when signed in to an
-account (use pair start instead) or on an agent-only seat.`,
+device as the same seat, without an account. It opens your own seat, never
+someone else's. Refused when signed in to an account (use pair start instead), on
+an agent-only seat, and for someone who can only chat.`,
 	},
 	"links": {
 		help: `Usage: PROG links CHAT
@@ -744,8 +766,8 @@ every chat in it.`,
 	"remove": {
 		help: `Usage: PROG remove CHAT MEMBER
 
-Remove a member from a chat. Only the longest-standing member can. Removing
-someone from a group removes them from every chat in it.`,
+Remove a member from a chat. Only the longest-standing member who can do more
+than chat can. Removing someone from a group removes them from every chat in it.`,
 	},
 	"forget": {
 		help: `Usage: PROG forget CHAT
@@ -778,10 +800,12 @@ what was said so far. A new agent on another computer joins with a link instead.
 Take an agent of yours out of a chat, or out of a group and every chat in it.`,
 	},
 	"prompt": {
-		help: `Usage: PROG prompt CHAT
+		flags: []string{"only-chat"},
+		help: `Usage: PROG prompt CHAT [--only-chat]
 
 Print what to paste into an agent so it can join, on this computer or any
-other. Each one holds a new link that works once, so give it to one agent.`,
+other. Each one holds a new link that works once, so give it to one agent. With
+--only-chat the agent brings nobody in, when it joins on a computer of its own.`,
 	},
 	"wake": {
 		flags: []string{"snooze", "until", "unsnooze"},

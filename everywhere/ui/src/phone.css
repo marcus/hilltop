@@ -17,6 +17,7 @@
 .phone :is(.main, .act, .way) { min-height: 48px; } .phone .main { height: auto; padding: 8px 20px; }
 .phone .act { padding: 8px 20px; }
 .phone .link { min-height: 48px; }
+.phone .switch { width: 46px; height: 28px; } .phone .switch::after { inset: 3px auto 3px 3px; width: 22px; } .phone .switch.on::after { translate: 18px 0; }
 .phone ::-webkit-scrollbar { display: none; }
 
 /* What comes up from the bottom. */

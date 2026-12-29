@@ -81,7 +81,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Deletes: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Deletes: 1, OnlyChat: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -127,6 +127,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/chats/{chat}/seats/{seat}/claim", s.claimSeat)
 	mux.HandleFunc("PUT /v1/chats/{chat}/seat-credential", s.rotateSeatCredential)
 	mux.HandleFunc("POST /v1/chats/{chat}/seats/{seat}/end", s.endSeat)
+	mux.HandleFunc("PUT /v1/chats/{chat}/seats/{seat}/only-chat", s.onlyChat)
 	mux.HandleFunc("POST /v1/chats/{chat}/links", s.addLink)
 	mux.HandleFunc("DELETE /v1/chats/{chat}/links/{link}", s.revokeLink)
 	mux.HandleFunc("POST /v1/chats/{chat}/replay", s.replay)
@@ -206,7 +207,7 @@ func status(code string) int {
 		return http.StatusUnauthorized
 	case proto.ErrNotFound, proto.ErrNoUser:
 		return http.StatusNotFound
-	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved:
+	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved, proto.ErrOnlyChat:
 		return http.StatusForbidden
 	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone, proto.ErrPairingExpired, proto.ErrPairingUsed, proto.ErrNobody:
 		return http.StatusGone

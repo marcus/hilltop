@@ -188,7 +188,7 @@ private actor Held: CommandRunner {
         let list = Commands(#"[{"id":"i1","group_title":"Comic Reader","from":"Juniper","username":"juniper","server":"https://chat.example.org","at":5}]"#)
         #expect(try await CommandSource(runner: list).invitations().map(\.line) == ["Juniper (@juniper) invited you"])
         let sent = Commands(#"{"username":"lee","state":"sent"}"#)
-        try await CommandSource(runner: sent).invite(username: "lee", to: "g1", sharingEverything: false)
+        try await CommandSource(runner: sent).invite(username: "lee", to: "g1", sharingEverything: false, onlyChat: false)
         #expect(await sent.asked == [["--json", "invite", "g1", "--username", "lee", "--history", "now"]])
         let heard = Commands(#"{"type":"invitation","invitation":{"id":"i1","group_title":"Comic Reader","from":"Juniper","username":"juniper"}}"# + "\n"
             + #"{"type":"invitation","invitation":{"id":"i1","state":"gone"}}"# + "\n" + #"{"type":"account","account":{"signed_in":true,"username":"sam","ask_invitations":true}}"#)

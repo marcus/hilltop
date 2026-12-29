@@ -638,6 +638,19 @@ func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (b
 // Someone new comes to a group and not to one of its chats alone, so a link to
 // an open chat leads to the group and then into that chat.
 func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*LinkView, error) {
+	return c.InviteWith(ctx, ref, Inviting{History: history, ForAgent: forAgent})
+}
+
+// Inviting is everything a link or an invitation can have.
+type Inviting struct {
+	History  string // now or all, and now when empty
+	ForAgent string
+	OnlyChat bool // whoever comes can only chat. The chat's server has to know of that
+}
+
+// InviteWith is Invite with everything a link can have.
+func (c *Client) InviteWith(ctx context.Context, ref string, with Inviting) (*LinkView, error) {
+	history := with.History
 	ch, err := c.active(ref)
 	if err != nil {
 		return nil, err
@@ -658,17 +671,37 @@ func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*Li
 	if history != "now" && history != "all" {
 		return nil, fail("bad_history", "History is `now` (from now on) or `all` (share everything so far).")
 	}
+	if err := c.mayBring(ctx, ch); err != nil {
+		return nil, err
+	}
+	if with.OnlyChat {
+		c.Sync(ctx, ch.ID) // the chat itself may still wait to go
+		if err := c.knowsOnlyChat(ctx, ch.Server); err != nil {
+			return nil, err
+		}
+		if ch, err = c.active(ch.ID); err != nil {
+			return nil, err
+		}
+	}
 	secret := cryptokit.Random(proto.SecretSize)
 	id, _, _, _ := proto.LinkParts(secret)
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO links(chat, id, secret, history, expires, state, made_by, for_agent, enter) VALUES(?,?,?,?,?,'open',?,?,?)`,
-			ch.ID, id, secret, history, c.now()+14*24*3600*1000, ch.Seat, forAgent, enter); err != nil {
+		if _, err := tx.Exec(`INSERT INTO links(chat, id, secret, history, expires, state, made_by, for_agent, enter, only_chat) VALUES(?,?,?,?,?,'open',?,?,?,?)`,
+			ch.ID, id, secret, history, c.now()+14*24*3600*1000, ch.Seat, with.ForAgent, enter, with.OnlyChat); err != nil {
 			return err
+		}
+		if with.OnlyChat {
+			return nil
 		}
 		return enqueue(tx, ch.ID, opLink, id)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if with.OnlyChat {
+		if err := c.sendOnlyChat(ctx, ch, id); err != nil {
+			return nil, err
+		}
 	}
 	c.Sync(ctx, ch.ID)
 	links, err := c.Links(ch.ID)
@@ -677,6 +710,9 @@ func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*Li
 	}
 	for _, l := range links {
 		if l.ID == id {
+			if l.State != "open" && c.onlyChats(ch) {
+				return nil, errOnlyChat // since a moment ago
+			}
 			return &l, nil
 		}
 	}
@@ -701,6 +737,9 @@ func (c *Client) DeviceLink(ctx context.Context, ref string) (*LinkView, error) 
 	if ch.Person == "" {
 		return nil, fail("agent_seat", "This seat belongs only to an agent and cannot be opened on another device.")
 	}
+	if err := c.mayBring(ctx, ch); err != nil {
+		return nil, err
+	}
 	secret := cryptokit.Random(proto.SecretSize)
 	id, _, _, _ := proto.LinkParts(secret)
 	err = c.Store.Update(func(tx *sql.Tx) error {
@@ -720,6 +759,9 @@ func (c *Client) DeviceLink(ctx context.Context, ref string) (*LinkView, error) 
 	}
 	for _, l := range links {
 		if l.ID == id {
+			if l.State != "open" && c.onlyChats(ch) {
+				return nil, errOnlyChat
+			}
 			if l.State != "open" {
 				return nil, fail("link_failed", "The server could not make a device link for this seat.")
 			}
@@ -1341,6 +1383,9 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 	if err != nil {
 		return nil, err
 	}
+	if err := c.mayBring(ctx, ch); err != nil {
+		return nil, err
+	}
 	return c.bring(ctx, ch, agent, icon, "")
 }
 
@@ -1362,6 +1407,9 @@ func (c *Client) chatOfLink(id string) (ch *chatRow, enter string) {
 
 // bringInto is bring with the chat of the group that the link leads into.
 func (c *Client) bringInto(ctx context.Context, ch *chatRow, agent, icon, link, enter string) (*ChatView, error) {
+	if err := c.mayBring(ctx, ch); err != nil {
+		return nil, err
+	}
 	v, err := c.bring(ctx, ch, agent, icon, link)
 	if err == nil && enter != "" {
 		c.Enter(ctx, enter, agent)
@@ -1599,21 +1647,9 @@ func (c *Client) Remove(ctx context.Context, ref, member string) (*ChatView, err
 		return nil, err
 	}
 	c.Sync(ctx, ch.ID)
-	ms, err := c.Members(ch.ID)
+	seat, err := c.seatOf(ch, member)
 	if err != nil {
 		return nil, err
-	}
-	seat := ""
-	for _, m := range ms {
-		if m.State == "in" && (m.Seat == member || (len(member) >= 4 && strings.HasPrefix(m.Seat, member)) || strings.EqualFold(m.Name, member)) {
-			if seat != "" && seat != m.Seat {
-				return nil, fail("ambiguous", "More than one member matches. Use the seat from `members`.")
-			}
-			seat = m.Seat
-		}
-	}
-	if seat == "" {
-		return nil, fail("no_member", "Nobody in this chat matches. See `members`.")
 	}
 	if seat == ch.Seat {
 		return nil, fail("use_leave", "That is you. Use `leave`.")
@@ -1625,6 +1661,26 @@ func (c *Client) Remove(ctx context.Context, ref, member string) (*ChatView, err
 		return nil, err
 	}
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// seatOf finds the seat of someone in a chat, by name or by seat.
+func (c *Client) seatOf(ch *chatRow, member string) (seat string, err error) {
+	ms, err := c.Members(ch.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range ms {
+		if m.State == "in" && (m.Seat == member || (len(member) >= 4 && strings.HasPrefix(m.Seat, member)) || strings.EqualFold(m.Name, member)) {
+			if seat != "" && seat != m.Seat {
+				return "", fail("ambiguous", "More than one member matches. Use the seat from `members`.")
+			}
+			seat = m.Seat
+		}
+	}
+	if seat == "" {
+		return "", fail("no_member", "Nobody in this chat matches. See `members`.")
+	}
+	return seat, nil
 }
 
 // Read marks the chat read up to pos, as its messages are seen. Replies that

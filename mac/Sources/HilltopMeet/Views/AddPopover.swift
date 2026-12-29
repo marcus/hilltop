@@ -11,6 +11,7 @@ struct AddPopover: View {
     /// The chat the link and the prompt lead to, when it isn't this one: General, for a whole group.
     var place: Chat.ID?
     @State private var everything = false
+    @State var onlyChat = false
     @State private var picked: [Member.ID] = []
     @State private var brought: Set<MyAgent.ID> = []
     @State private var copied: String?
@@ -43,6 +44,7 @@ struct AddPopover: View {
         .disabled(working)
         .task { await store.refreshAgents() }
         .onChange(of: everything) { _, _ in copied = nil; waiting = false }
+        .onChange(of: onlyChat) { copied = nil; waiting = false; store.problem = nil }
     }
 
     /// Your agents that can come. Those in the group already are among its people and agents above.
@@ -60,12 +62,13 @@ struct AddPopover: View {
             } else if chat.group == nil {
                 hint("A private link that works once.")
             }
-            if store.isSignedIn { InviteByUsername(store: store, chat: place ?? chat.id, everything: everything) }
+            limit
+            if store.isSignedIn { InviteByUsername(store: store, chat: place ?? chat.id, everything: everything, onlyChat: onlyChat) }
             HStack(spacing: 10) {
                 copyButton("Copy Link", kind: "link") {
                     if let url = await link() { copy(url, as: "link") }
                 }
-                ShareButton { copied = nil; return await link().flatMap(URL.init(string:)) }
+                ShareButton { copied = nil; working = true; defer { working = false }; return await link().flatMap(URL.init(string:)) }
                     .frame(width: 32, height: 32).help("Share…").accessibilityLabel("Share Link")
             }
             if waiting && copied != "prompt" { hint(Self.later) }
@@ -75,16 +78,22 @@ struct AddPopover: View {
     static let later = "This link will work once you’re back online."
 
     private func link() async -> String? {
-        let made = await store.makeLink(sharingEverything: everything, in: place)
+        let made = await store.makeLink(sharingEverything: everything, onlyChat: onlyChat, in: place)
         waiting = made?.pending == true
         return made?.url
     }
 
+    /// Once in the panel, above everything it goes for: with the invitation, or alone with an agent's prompt.
+    /// Never gone while it is on, or an ordinary link would follow.
+    @ViewBuilder private var limit: some View {
+        if chat.canLimit == true || onlyChat { CanOnlyChat(on: $onlyChat) }
+    }
     private var agent: some View {
         VStack(spacing: 12) {
-            hint(store.isOffline ? "The prompt will work once you’re back online." : mine.isEmpty ? "A prompt for one agent, on any computer." : "A prompt for a new agent, on any computer.")
+            if showing == .agent { limit }
+            hint(store.isOffline && !onlyChat ? "The prompt will work once you’re back online." : mine.isEmpty ? "A prompt for one agent, on any computer." : "A prompt for a new agent, on any computer.")
             copyButton("Copy Prompt", kind: "prompt") {
-                if let text = await store.agentPrompt(for: place) { copy(text, as: "prompt") }
+                if let text = await store.agentPrompt(for: place, onlyChat: onlyChat) { copy(text, as: "prompt") }
             }
         }
     }

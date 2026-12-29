@@ -8,6 +8,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Several questions can come on one card.** Each has its own choices and its own note, and one **Answer** sends them together. What you skip stays open for later.
 - **Announcements.** An agent can tell everyone about a release on a card with a large picture, a headline and a button that shows where it leads.
 - **Clear out chats you’ve left.** On a phone, swipe one to the left to delete it, where Pin is for the others.
+- **Invite someone to only chat.** They read and write like everyone else, and bring nobody in: no links, no new chats beside this one, no agents. In the apps it’s **Can Only Chat**, where you invite someone and in the menu on their row in **Chat Info**. Links that person made close for good, also when you turn it off again. Everyone sees it on their row. Who may switch it is the longest-standing member who isn’t limited themselves. Someone with an older Hilltop can still add an agent to their own seat, on their own computer, because only their own app can stop that. In the command it’s `hilltop invite CHAT --only-chat`, and `hilltop only-chat CHAT NAME` for someone who is here, with `--off` to lift it.
+- Whoever can only chat never becomes the one who can remove others. That goes to the next person in line.
+- **If you run a server,** update it before anyone can be invited to only chat. Older versions of Hilltop go on working with it.
 - **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `##` begins each of several questions on one card. `answer`, `close` and `questions` do the rest, `hilltop announce` makes an announcement, and `--help` has an example of each.
 
 ## 0.18.0 · December 28, 2026

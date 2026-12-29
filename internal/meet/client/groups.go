@@ -387,10 +387,12 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 	if err := c.groups(ctx, first); err != nil {
 		return nil, err
 	}
-	if len(s.With) > 0 {
-		c.Sync(ctx, first.ID) // who is in the group, and whether they can be added
-	}
+	// Who is in the group, whether they can be added, and what this seat may do.
+	c.Sync(ctx, first.ID)
 	if first, err = c.active(first.ID); err != nil {
+		return nil, err
+	}
+	if err := c.mayBring(ctx, first); err != nil {
 		return nil, err
 	}
 	a := about{Key: cryptokit.Random(cryptokit.KeySize), Title: s.Title}
@@ -612,6 +614,9 @@ func (c *Client) Add(ctx context.Context, ref string, members []string, all bool
 	c.Sync(ctx, ch.Group) // who is in the group, and whether they can be added
 	c.Sync(ctx, ch.ID)    // and who is here
 	if ch, err = c.active(ch.ID); err != nil {
+		return nil, err
+	}
+	if err := c.mayBring(ctx, ch); err != nil {
 		return nil, err
 	}
 	if err := c.Store.Update(func(tx *sql.Tx) error { return c.putIn(tx, ch, members, all) }); err != nil {

@@ -108,7 +108,7 @@
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) && !chat.direct ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="title-text"><span class="line">{chat.title}</span>{#if group}<span class="gtitle line">{group.title}</span>{/if}</span>{#if isActive(chat) && chat.automatic_title && !chat.direct}<Glyph name="pencil" size={14} />{/if}</button></h1>
     {#if !phone}<HeaderFaces {chat} />{/if}
-    {#if isActive(chat)}<button class="round" bind:this={invite} onmousedown={stays} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>
+    {#if isActive(chat)}{#if !chat.only_chat}<button class="round" bind:this={invite} onmousedown={stays} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>{/if}
     {:else if isOpenChat(chat)}<button class="act first join-open" onclick={() => void store.joinOpen()}>Join</button>{/if}
     <button class={['round', { on: informed }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>

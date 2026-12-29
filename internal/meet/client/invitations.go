@@ -74,6 +74,8 @@ func invitationRefusal(err error) error {
 		return fail(proto.ErrNoUser, "Nobody with that username can be invited. Check how it's spelled, or send a link.")
 	case proto.ErrAlreadyIn:
 		return fail(proto.ErrAlreadyIn, "They are here already.")
+	case proto.ErrOnlyChat:
+		return errOnlyChat
 	case proto.ErrLimited:
 		return fail(proto.ErrLimited, "That's a lot of usernames in one hour. Try again later, or send a link.")
 	case proto.ErrForbidden:
@@ -105,6 +107,11 @@ func (c *Client) inviterAccount(ctx context.Context) (*AccountState, error) {
 // InviteUser invites someone by username, to a chat or to the group it is in.
 // It says that the invitation was sent, and nothing about what became of it.
 func (c *Client) InviteUser(ctx context.Context, ref, username, history string) (*SentInvitation, error) {
+	return c.InviteUserWith(ctx, ref, username, Inviting{History: history})
+}
+
+// InviteUserWith is InviteUser with everything an invitation can have.
+func (c *Client) InviteUserWith(ctx context.Context, ref, username string, with Inviting) (*SentInvitation, error) {
 	username, err := normalizeAndCheckUsername(username)
 	if err != nil {
 		return nil, err
@@ -128,6 +135,9 @@ func (c *Client) InviteUser(ctx context.Context, ref, username, history string) 
 	if first.Person == "" || c.onlyAgents() {
 		return nil, ErrPeopleOnly
 	}
+	if err := c.mayBring(ctx, first); err != nil {
+		return nil, err
+	}
 	acc := c.loadAccount()
 	if acc != nil && acc.HomeServer != first.Server {
 		return nil, fail("needs_account", "Your account is on another server than this chat, and usernames can't be found from one server to another. Send a link.")
@@ -139,16 +149,16 @@ func (c *Client) InviteUser(ctx context.Context, ref, username, history string) 
 	if err := c.call(ctx, "POST", first.Server, "/v1/usernames/find", c.chatBearer(first), proto.FindUser{Username: username, Chat: first.ID}, &found); err != nil {
 		return nil, invitationRefusal(err)
 	}
-	if history == "" {
-		history = "now"
+	if with.History == "" {
+		with.History = "now"
 	}
-	id := c.linkFor(first, username, history, enter)
+	id := c.linkFor(first, username, enter, with)
 	if id != "" {
 		c.Sync(ctx, first.ID) // it may still wait to go out, or have ended meanwhile
-		id = c.linkFor(first, username, history, enter)
+		id = c.linkFor(first, username, enter, with)
 	}
 	if id == "" {
-		l, err := c.Invite(ctx, ref, history, "")
+		l, err := c.InviteWith(ctx, ref, with)
 		if err != nil {
 			return nil, err
 		}
@@ -183,10 +193,10 @@ func (c *Client) InviteUser(ctx context.Context, ref, username, history string) 
 
 // linkFor finds the link this person already made for someone, so that asking
 // twice is one invitation. One that ends soon is left alone.
-func (c *Client) linkFor(ch *chatRow, username, history, enter string) (id string) {
+func (c *Client) linkFor(ch *chatRow, username, enter string, with Inviting) (id string) {
 	c.Store.View(func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT id FROM links WHERE chat=? AND made_by=? AND for_username=? AND history=? AND enter=? AND state='open' AND secret IS NOT NULL AND expires>? ORDER BY expires DESC LIMIT 1`,
-			ch.ID, ch.Seat, username, history, enter, c.now()+7*24*3600*1000).Scan(&id)
+		return tx.QueryRow(`SELECT id FROM links WHERE chat=? AND made_by=? AND for_username=? AND history=? AND enter=? AND only_chat=? AND state='open' AND secret IS NOT NULL AND expires>? ORDER BY expires DESC LIMIT 1`,
+			ch.ID, ch.Seat, username, with.History, enter, with.OnlyChat, c.now()+7*24*3600*1000).Scan(&id)
 	})
 	return
 }

@@ -41,6 +41,8 @@ type ChatView struct {
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
 	AgentsPaused   bool     `json:"agents_paused,omitempty"`
 	OnOtherDevice  bool     `json:"on_other_device,omitempty"` // opened there with a device link
+	OnlyChat       bool     `json:"only_chat,omitempty"`       // this installation reads and writes here, and brings nobody in
+	CanLimit       bool     `json:"can_limit,omitempty"`       // it can make a link whose guest can only chat, which takes a server that knows of it
 	// For a chat in a group: which one, whether anyone in it can enter, and
 	// whether it is just the two of you.
 	Group      string `json:"group,omitempty"`
@@ -64,6 +66,8 @@ type Member struct {
 	InvitedBy  string `json:"invited_by,omitempty"`
 	ReadTo     int64  `json:"read_to"`              // in the chat
 	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
+	OnlyChat   bool   `json:"only_chat,omitempty"`  // brings nobody in, in any chat of the group
+	CanLimit   bool   `json:"can_limit,omitempty"`  // this installation may change that
 	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
 	DeviceName string `json:"device_name,omitempty"`
 	// Waiting is an agent that was added and whose computer hasn't answered.
@@ -157,6 +161,7 @@ type LinkView struct {
 	ForAgent string `json:"for_agent,omitempty"`
 	// ForUsername is who it was sent to, for one that invited them by username.
 	ForUsername string `json:"for_username,omitempty"`
+	OnlyChat    bool   `json:"only_chat,omitempty"` // whoever comes by it can only chat
 }
 
 type roster struct {
@@ -170,8 +175,10 @@ type roster struct {
 	replying     map[Ref][]Replying
 	group        bool // whether other chats stand beside this one
 	contacts     map[string][]byte
-	asking       string // the member of this seat who looks, empty for the person
-	err          error  // why the reactions to a message could not be read
+	onlyChat     map[string]bool // the seats that can only chat
+	limits       bool            // whether this one may say who can
+	asking       string          // the member of this seat who looks, empty for the person
+	err          error           // why the reactions to a message could not be read
 }
 
 type memberRow struct {
@@ -186,6 +193,9 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		r.device = acc.DeviceID
 	}
 	r.asking, _ = actor(tx, ch, "") // unless someone else is named
+	if err := r.loadOnlyChat(tx); err != nil {
+		return nil, err
+	}
 	r.group = ch.Group != "" || hasOthers(tx, ch.ID)
 	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>''`, ch.ID); err == nil {
 		for arows.Next() {
@@ -384,7 +394,7 @@ func (r *roster) members() []Member {
 		mine := m.seat == r.ch.Seat
 		if m.card.Person != "" {
 			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Kind: "person", Mine: mine, State: m.state,
-				Contact: hex.EncodeToString(r.contacts[m.seat]), InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
+				Contact: hex.EncodeToString(r.contacts[m.seat]), InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in", OnlyChat: r.onlyChat[m.seat], CanLimit: r.limits && !mine && m.state == "in"})
 		}
 		owner := m.card.Person
 		if owner == "" {
@@ -392,7 +402,7 @@ func (r *roster) members() []Member {
 		}
 		for _, a := range m.card.Agents {
 			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
-				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"}
+				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in", OnlyChat: r.onlyChat[m.seat], CanLimit: r.limits && !mine && m.state == "in"}
 			device, waiting := r.waiting[Ref{Seat: m.seat, Agent: a}]
 			if mem.Waiting = waiting && m.state == "in"; mine {
 				dev, here := r.agentDevices[strings.ToLower(a)]
@@ -856,6 +866,8 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 			return err
 		}
 		v.Title, v.AgentsPaused = r.displayTitle(), agentsPaused(tx, ch.ID)
+		v.OnlyChat = r.onlyChat[ch.Seat]
+		v.CanLimit = ch.State == Active && !v.OnlyChat && onlyChatThere(tx, ch.Server)
 		if r.group {
 			v.Group, v.GroupTitle, v.Listed, v.Direct = groupID(ch.first()), r.groupTitle(tx), ch.Open || ch.Group == "", r.direct()
 			v.AutomaticTitle = v.AutomaticTitle && ch.Group != ""
@@ -1007,7 +1019,7 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, for_username, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
+		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, for_username, only_chat, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
 		if err != nil {
 			return err
 		}
@@ -1016,7 +1028,7 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 			var l LinkView
 			var secret []byte
 			var by, used string
-			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.ForUsername, &l.Pending); err != nil {
+			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.ForUsername, &l.OnlyChat, &l.Pending); err != nil {
 				return err
 			}
 			l.Mine, l.MadeBy = by == ch.Seat, r.seatLabel(by)

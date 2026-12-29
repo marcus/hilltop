@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canEdit, canHushAgents, discardEdit, editKey, hasAgents, isBlankDraft, lastToSpeak, looksAgain, nextDraft, overlooked, patience, replaceUntouchedName, startEdit } from '../src/lib/chats.ts'
+import { canEdit, canHushAgents, canPauseAgents, discardEdit, editKey, hasAgents, isBlankDraft, lastToSpeak, looksAgain, nextDraft, overlooked, patience, replaceUntouchedName, startEdit } from '../src/lib/chats.ts'
 import type { Author, Chat, Member, Message } from '../src/lib/types.ts'
 
 const sam: Member = { seat: 's1', name: 'Sam', label: 'Sam', kind: 'person', mine: true, state: 'active', read_to: 10 }
@@ -28,6 +28,12 @@ test('agents wait switch and hush button visibility', () => {
   const left = chat({ state: 'left', agents_paused: false })
   assert.equal(hasAgents(left), false)
   assert.equal(canHushAgents(left), false)
+
+  // Someone who can only chat has neither the switch nor the button.
+  const guest = chat({ only_chat: true, agents_paused: false })
+  assert.equal(hasAgents(guest), true)
+  assert.deepEqual([answering, guest].map(canPauseAgents), [true, false])
+  assert.equal(canHushAgents(guest), false)
 })
 
 test('only your own sent words can be edited', () => {

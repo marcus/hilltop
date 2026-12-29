@@ -109,6 +109,9 @@ func (c *Client) BringMine(ctx context.Context, ref, agent string) (*ChatView, e
 	if ch, err = c.active(ch.ID); err != nil {
 		return nil, err
 	}
+	if err := c.mayBring(ctx, ch); err != nil {
+		return nil, err
+	}
 	if err := c.Store.Update(func(tx *sql.Tx) error {
 		mine, err := c.myAgents(tx)
 		if err != nil {

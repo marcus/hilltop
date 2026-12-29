@@ -36,6 +36,7 @@ enum Scenes {
         case "ask-groups", "ask-groups-folded": source = Sample.groups()
         case let scene where scene.hasPrefix("ask-"):
             source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-opened" ? .asked : scene == "ask-viewer-chosen" ? .answered : scene == "ask-closing" ? .noted : scene == "ask-left" ? .decided : ["ask-set-marked", "ask-set-opened"].contains(scene) ? .set : scene == "ask-set-changing" ? .setAnswered : .asked), looks: art.looks)
+        case let scene where scene.hasPrefix("only-chat"): source = Sample.groups()
         case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
@@ -137,6 +138,17 @@ enum Scenes {
                 store.show(["groups-info": "tracks", "groups-info-general": "kart"][scene] ?? "robin"); try? await Task.sleep(for: .milliseconds(300)); store.showsInfo = true
             case "groups-invite", "groups-invite-unlisted": store.show(scene == "groups-invite" ? "sound" : "tracks"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "groups-everyone": store.show("kart"); store.keep.drafts["kart"] = "Build 48 is out. @e"
+            case let scene where scene.hasPrefix("only-chat"):
+                // Kit can only chat, and in those with "you" Sam can too. "began" says so while Sam is inviting.
+                await source.configureAccount(username: "sam"); await source.learnOnlyChat(in: "g-kart"); await source.limit("Kit", in: "g-kart")
+                if scene.hasPrefix("only-chat-you") { await source.limit("Sam", in: "g-kart") }
+                // All that news moves the list, and iOS can miss a chat that opens meanwhile.
+                await store.load(); try? await Task.sleep(for: .milliseconds(600))
+                if scene == "only-chat-you-list" { break }
+                if scene.hasSuffix("group") { store.showInfo(ofGroup: "g-kart"); break }
+                store.show(scene == "only-chat-info" ? "tracks" : "kart"); try? await Task.sleep(for: .milliseconds(300))
+                if ["only-chat-invite", "only-chat-began"].contains(scene) { store.adding = .invite } else if scene == "only-chat-agent" { store.adding = .agent } else if scene != "only-chat-you" { store.showsInfo = true }
+                if scene == "only-chat-began" { try? await Task.sleep(for: .seconds(3)); await source.limit("Sam", in: "g-kart") }
             case let scene where scene.hasPrefix("asked"):
                 await source.configureAccount(username: "sam"); await source.setInvitations(open: scene == "asked-note" ? nil : true, asks: scene == "asked-note")
                 if ["asked", "asked-first"].contains(scene) { for asking in (scene == "asked" ? Sample.invitations : [Sample.invitations[0]]).reversed() { await source.ask(asking) } }

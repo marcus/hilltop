@@ -37,7 +37,7 @@ class People {
   /** Opens Invite Someone or Bring an Agent directly for the open chat. */
   add(kind: 'invite' | 'agent') {
     const c = store.selected
-    if (!c || !isActive(c)) return
+    if (!c || !isActive(c) || c.only_chat) return
     store.show(c.id)
     this.adding = { chat: c.id, kind }
   }
@@ -46,8 +46,8 @@ class People {
   invite(chat: string, kind: 'both' | 'invite' | 'agent' = 'both') { store.show(chat); this.adding = { chat, kind } }
 
   /** Nothing is made until someone asks to copy it. */
-  link = (chat: string, everything: boolean) => hilltop.run<Link>(['invite', chat, '--history', everything ? 'all' : 'now'])
-  prompt = async (chat: string) => (await hilltop.run<{ prompt: string }>(['prompt', chat])).prompt
+  link = (chat: string, everything: boolean, onlyChat: boolean) => hilltop.run<Link>(['invite', chat, '--history', everything ? 'all' : 'now', ...(onlyChat ? ['--only-chat'] : [])])
+  prompt = async (chat: string, onlyChat: boolean) => (await hilltop.run<{ prompt: string }>(['prompt', chat, ...(onlyChat ? ['--only-chat'] : [])])).prompt
 
   #asked = new Set<string>()
   /** Agents join from a command line, which has no pictures to choose from. Yours get one here. */

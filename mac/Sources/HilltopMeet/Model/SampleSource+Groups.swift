@@ -11,7 +11,7 @@ extension SampleSource {
 
     public func groups() -> [ChatGroup] { circles }
     public func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) throws -> Chat {
-        try check()
+        try check(); try mayBring(place)
         if let i = list.firstIndex(where: { $0.id == place }), list[i].group == nil {
             let group = ChatGroup(id: id("g"), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: place)
             circles.append(group)
@@ -53,7 +53,7 @@ extension SampleSource {
         return try read(chat, to: nil)
     }
     public func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) throws -> Chat {
-        try check()
+        try check(); try mayBring(chat)
         let i = try index(chat), me = list[i].me!
         for person in people where !list[i].members.contains(where: { $0.id == person.id }) {
             if let k = list[i].listed == true ? nil : circles.first(where: { $0.id == list[i].group })?.members, k.isStranded(person, people.map(\.id), beside: list[i].members) {
@@ -90,6 +90,42 @@ extension SampleSource {
         for c in list.indices where list[c].group == group { list[c].members.removeAll { $0.seat == seat }; _ = changed(c) }
         return changed(group: i)
     }
+    /// The server of a chat or group learns to let someone only chat. Sam has been there longest and may say so.
+    func learnOnlyChat(in place: String) {
+        change(in: place) { $0.canLimit = true } _: { if $0.mine != true { $0.canLimit = true; $0.canRemove = true } }
+    }
+    /// Someone can only chat from now on, or do everything again. That can be Sam, when someone else says it.
+    func limit(_ name: String, in place: String, _ on: Bool = true) {
+        change(in: place) { if $0.me?.name == name { $0.onlyChat = on ? true : nil; $0.canLimit = on ? nil : true } } _: { [mine = me.name == name] m in
+            if m.name == name || m.owner == name { m.onlyChat = on ? true : nil }
+            if mine, on { m.canLimit = nil; m.canRemove = nil }
+        }
+        if on { for chat in open.keys { open[chat]?.removeAll { $0.madeBy == name } } }
+    }
+    /// A chat by itself, or a group and all its chats, with everyone in them.
+    private func change(in place: String, _ chat: (inout Chat) -> Void, _ member: (inout Member) -> Void) {
+        let group = list.first { $0.id == place }?.group ?? place
+        for i in circles.indices where circles[i].id == group {
+            var room = circles[i].room; chat(&room); circles[i].onlyChat = room.onlyChat; circles[i].canLimit = room.canLimit
+            for k in circles[i].members.indices { member(&circles[i].members[k]) }
+            _ = changed(group: i)
+        }
+        for i in list.indices where list[i].id == place || list[i].group == group {
+            chat(&list[i]); for k in list[i].members.indices { member(&list[i].members[k]) }
+            _ = changed(i)
+        }
+    }
+    func mayBring(_ place: String, onlyChat: Bool = false) throws {
+        let here = list.first { $0.id == place } ?? circles.first { $0.id == place }?.room
+        if here?.onlyChat == true { throw ChatProblem(code: "only_chat", message: "You can only chat here. To bring someone in, ask another member.") }
+        if onlyChat, here?.canLimit != true { throw ChatProblem(code: "old_server", message: "This chat’s server can’t let someone in to only chat yet. Whoever runs it has to update it.") }
+    }
+    public func setOnlyChat(seat: String, in place: String, _ on: Bool) throws {
+        try check(); try mayBring(place, onlyChat: true)
+        let all = list.first { $0.id == place }?.members ?? circles.first { $0.id == place }?.members ?? []
+        guard let who = all.first(where: { $0.seat == seat }) else { throw ChatProblem(code: "no_member", message: "Nobody in this chat matches.") }
+        limit(who.owner ?? who.name, in: place, on)
+    }
     public func forget(group: ChatGroup.ID) throws { circles.remove(at: try groupIndex(group)); list.removeAll { $0.group == group }; elsewhere.removeAll { $0.group == group } }
 }
 
@@ -98,15 +134,15 @@ extension SampleSource {
     func ask(_ invitation: PersonalInvitation) { asked.insert(invitation, at: 0); emit(.invitation(invitation)) }
     /// Whether the account is open to it, or is asked.
     func setInvitations(open: Bool?, asks: Bool? = nil) { accountState.openToInvitations = open; accountState.askInvitations = asks }
-    public func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) throws {
-        try check()
+    public func invite(username: String, to chat: Chat.ID, sharingEverything: Bool, onlyChat: Bool) throws {
+        try check(); try mayBring(chat, onlyChat: onlyChat)
         guard accountState.signedIn else { throw ChatProblem(code: "needs_account", message: "Choose a username first, in Settings → Devices.") }
         let i = try index(chat), name = username.lowercased()
         guard Sample.usernames.contains(name) else { throw ChatProblem(code: "no_user", message: "Nobody with that username can be invited.") }
         if list[i].members.contains(where: { $0.name.lowercased() == name }) { throw ChatProblem(code: "already_in", message: "@\(name) is here already.") }
         sentTo.append(name)
         var link = InviteLink(id: "u-" + name, history: sharingEverything ? "all" : "now", state: "open", expires: now().addingTimeInterval(14 * 86400).milliseconds, mine: true)
-        link.forUsername = name; open[chat, default: []].append(link)
+        link.forUsername = name; link.onlyChat = onlyChat ? true : nil; open[chat, default: []].append(link)
     }
     public func invitations() -> [PersonalInvitation] { accountState.signedIn ? asked : [] }
     public func accept(_ invitation: PersonalInvitation.ID, name: String?) throws -> Chat {
@@ -128,7 +164,7 @@ extension SampleSource {
     public func own(_ agents: [MyAgent]) { mine = agents }
     public func agents() -> [MyAgent] { mine }
     public func bring(_ agent: MyAgent, to chat: Chat.ID) throws -> Chat {
-        try check()
+        try check(); try mayBring(chat)
         guard mine.contains(where: { $0.id == agent.id }) else { throw ChatProblem(code: "no_agent", message: "You have no agent called \(agent.id).") }
         let i = try index(chat), me = list[i].me!
         var here = Member(seat: me.seat, agent: agent.name, name: agent.name, icon: agent.icon, kind: .agent, owner: me.name, mine: true, deviceName: agent.here == true ? nil : agent.device)
@@ -207,6 +243,13 @@ extension Sample {
         return SampleSource(name: "Sam", chats: [general] + mine.map(\.0) + loose,
                                   messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + (mine + away).map { ($0.0.id, $0.1) } + loose.map { ($0.id, [$0.last!]) }),
                                   groups: [kartGroup, synthGroup], elsewhere: away.map(\.0), now: { now })
+    }
+
+    /// Tiny Kart, where Kit can only chat, or where Sam can. The other chats are on servers that know nothing of it.
+    public static func guests(you: Bool = false) async -> SampleSource {
+        let source = groups(); await source.learnOnlyChat(in: "g-kart"); await source.limit("Kit", in: "g-kart")
+        if you { await source.limit("Sam", in: "g-kart") }
+        return source
     }
 
     /// Five groups of eight chats, and three by themselves.

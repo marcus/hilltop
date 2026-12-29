@@ -56,11 +56,15 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     func forget(_ chat: Chat.ID) async throws
     func remove(seat: String, from chat: Chat.ID) async throws -> Chat
     func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat
+    /// Lets someone only chat, or do everything again, in a chat or in every chat of its group.
+    func setOnlyChat(seat: String, in place: String, _ on: Bool) async throws
 
-    func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink
+    /// Whoever comes by the link can only chat, if you say so. Without a connection there is no such link.
+    func invite(to chat: Chat.ID, sharingEverything: Bool, onlyChat: Bool) async throws -> InviteLink
     func links(in chat: Chat.ID) async throws -> [InviteLink]
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws
-    func agentPrompt(for chat: Chat.ID) async throws -> String
+    /// It has a link in it, and the same goes for that.
+    func agentPrompt(for chat: Chat.ID, onlyChat: Bool) async throws -> String
 
     // Accounts, devices, QR pairing and optional email recovery.
     func account() async throws -> AccountView

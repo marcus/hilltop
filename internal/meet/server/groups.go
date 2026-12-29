@@ -225,6 +225,9 @@ func (d *DB) StartChat(group, cred string, r proto.StartChat, now int64) (c Chan
 			c = heads(tx, r.Chat) // the same request again
 			return nil
 		}
+		if err := mayBring(tx, group, s.id); err != nil {
+			return err
+		}
 		x, err := newGroupChat(tx, r, s.id, now)
 		if err != nil {
 			return err
@@ -327,6 +330,10 @@ func (d *DB) GivePlaces(chat, cred string, places []proto.Place, now int64) (c C
 		}
 		if self := len(places) == 1 && places[0].Seat == s.id; !s.in && !self {
 			return refuse(proto.ErrForbidden) // looking in isn't being there
+		} else if !self {
+			if err := mayBring(tx, x.group, s.id); err != nil {
+				return err
+			}
 		}
 		before := heads(tx, chat).Rev
 		if err := give(tx, x, s.id, s.since, places, nextAt(tx, chat, now)); err != nil {
@@ -432,8 +439,10 @@ func chainOf(tx *sql.Tx, x groupChat, id string) (chain []proto.Entry, err error
 }
 
 // startAgain takes back a chat of a group that this server forgot when it was
-// restored. Knowing what its ID is made of takes its key.
-func startAgain(tx *sql.Tx, chat, cred string, r *proto.StartChat, now int64) (groupChat, error) {
+// restored. Knowing what its ID is made of takes its key. Someone who can only
+// chat has to show that another started it, by the place that one signed.
+func startAgain(tx *sql.Tx, chat, cred string, req proto.ReplayRequest, now int64) (groupChat, error) {
+	r := req.Start
 	if r.Chat != chat || inGroup(tx, r.Group).group != "" {
 		return groupChat{}, refuse(proto.ErrNotFound)
 	}
@@ -445,16 +454,24 @@ func startAgain(tx *sql.Tx, chat, cred string, r *proto.StartChat, now int64) (g
 	if isCode(err, proto.ErrBadRequest) {
 		err = refuse(proto.ErrNotFound) // as for one that is there and isn't theirs
 	}
+	if err == nil && !brings(tx, r.Group, s.id) && !(brings(tx, r.Group, r.Starter) &&
+		slices.ContainsFunc(req.Places, func(e proto.Entry) bool { return e.ID == chat && placeGood(x, e.AsPlace(), 0) })) {
+		err = refuse(proto.ErrNotFound)
+	}
 	return x, err
 }
 
 // placeAgain takes back a place, which its giver signed. The giver has one too,
-// or had, and it came first.
-func placeAgain(tx *sql.Tx, x groupChat, e proto.Entry, boxes map[string][]byte, now int64) (bool, error) {
+// or had, and it came first. From someone who can only chat, that has to be
+// someone in the group who can do more.
+func placeAgain(tx *sql.Tx, x groupChat, e proto.Entry, boxes map[string][]byte, only bool, now int64) (bool, error) {
 	p := e.AsPlace()
 	var from sql.NullInt64
 	tx.QueryRow(`SELECT MIN(since) FROM log WHERE chat=? AND seat=? AND kind='joined'`, x.id, p.By).Scan(&from)
 	if p.By != p.Seat && !from.Valid || !placeGood(x, p, from.Int64) {
+		return false, nil
+	}
+	if only && p.By != p.Seat && !brings(tx, x.group, p.By) && !taken(tx, x.id, p.ID) {
 		return false, nil
 	}
 	if b := boxes[p.Seat]; !x.open && len(b) <= NoteBytes {

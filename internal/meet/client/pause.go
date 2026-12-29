@@ -178,6 +178,9 @@ func (c *Client) Pause(ctx context.Context, ref, as string, on bool) (*ChatView,
 	if ch, err = c.active(ch.ID); err != nil {
 		return nil, err
 	}
+	if err := c.mayBring(ctx, ch); err != nil {
+		return nil, err
+	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, as)
 		if err != nil {

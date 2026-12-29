@@ -496,6 +496,40 @@ import XCTest
         XCTAssertTrue(robin.isNew)
     }
 
+    /// Sam comes by a link for someone who can only chat, is allowed everything, and then only chats again.
+    func testSomeoneWhoCanOnlyChat() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam")
+        defer { robin.stop(); sam.stop() }
+        robin.keep.newTitle = "Tiny Kart"; await robin.start()
+        let chat = try XCTUnwrap(robin.selection)
+        await wait("the server knows of it") { robin.selected?.canLimit == true }
+        let made = await robin.makeLink(sharingEverything: false, onlyChat: true)
+        XCTAssertEqual(made?.onlyChat, true, robin.problem ?? "")
+        await sam.open(link: try XCTUnwrap(made?.url)); await sam.join()
+        await wait("Sam can only chat") { sam.selected?.onlyChat == true && sam.selected?.canBring == false }
+        func row() -> Member? { robin.selected?.members.first { $0.name == "Sam" } }
+        await wait("which Robin sees") { row()?.onlyChat == true && row()?.canLimit == true }
+        let refused = await sam.makeLink(sharingEverything: false)
+        XCTAssertNil(refused); XCTAssertEqual(sam.problem?.hasPrefix("You can only chat here."), true)
+        let prompt = await robin.agentPrompt(onlyChat: true); XCTAssertNotNil(prompt)
+
+        await robin.setOnlyChat(try XCTUnwrap(row()), false, in: chat); XCTAssertNil(robin.problem); XCTAssertNil(row()?.onlyChat)
+        await wait("Sam can do everything") { sam.selected?.canBring == true && sam.selected?.canLimit == true }
+        let link = await sam.makeLink(sharingEverything: false); XCTAssertNotNil(link?.url)
+        robin.showsInfo = true; await wait("Robin sees Sam's link") { robin.refreshLinks(); return robin.links[chat]?.contains { $0.madeBy == "Sam" } == true }
+        sam.adding = .invite
+        await robin.setOnlyChat(try XCTUnwrap(row()), true, in: chat)
+        await wait("and it is over") { robin.links[chat]?.contains { $0.madeBy == "Sam" } == false && sam.selected?.canBring == false }
+        XCTAssertNil(sam.adding); XCTAssertEqual(sam.problem, "You can only chat in Tiny Kart now. To bring someone in, ask another member.")
+
+        // An ordinary link waits for a connection. This one is never made.
+        let before = try await robin.source.links(in: chat).count
+        stopServer(); await wait("Robin is told") { robin.isOffline }
+        let early = await robin.makeLink(sharingEverything: false, onlyChat: true)
+        XCTAssertNil(early); XCTAssertNotNil(robin.problem)
+        let after = try await robin.source.links(in: chat).count; XCTAssertEqual(after, before)
+    }
+
     /// Leaving without a connection reaches the others once there is one, even after the app was closed.
     func testLeavingOfflineReachesTheOthers() async throws {
         let robin = try await person("Robin"), sam = try await person("Sam")

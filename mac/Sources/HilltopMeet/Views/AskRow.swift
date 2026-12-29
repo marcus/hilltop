@@ -90,7 +90,7 @@ struct AskAboutInvitations: View {
 /// Asks someone by username, beside the link. Only there once you have a username yourself.
 struct InviteByUsername: View {
     @Environment(\.theme) private var theme
-    let store: ChatStore, chat: Chat.ID, everything: Bool
+    let store: ChatStore, chat: Chat.ID, everything: Bool, onlyChat: Bool
     @State private var typed = ""
     @State private var asked: String?
     @State private var problem: String?
@@ -123,6 +123,7 @@ struct InviteByUsername: View {
             }
         }
         .onChange(of: typed) { _, now in if !now.isEmpty { problem = nil; asked = nil } }
+        .onChange(of: onlyChat) { problem = nil; asked = nil }
     }
 
     private func send() {
@@ -130,11 +131,26 @@ struct InviteByUsername: View {
         guard !name.isEmpty, !working else { return }
         working = true
         Task {
-            problem = await store.invite(username: name, to: chat, sharingEverything: everything)
+            problem = await store.invite(username: name, to: chat, sharingEverything: everything, onlyChat: onlyChat)
             working = false
             if problem == nil { asked = name; typed = ""; focused = true }
             AccessibilityNotification.Announcement(problem ?? "Invitation sent to \(name)").post()
         }
+    }
+}
+
+/// For whoever is let in next, by the link, by username or with the prompt. Chat Info has the same for someone who is here.
+struct CanOnlyChat: View {
+    static let title = "Can Only Chat"
+    @Environment(\.theme) private var theme
+    @Binding var on: Bool
+    var body: some View {
+        Toggle(isOn: $on) { Text(Self.title).foregroundStyle(Color(theme.ink)).frame(maxWidth: .infinity, alignment: .leading) }
+            #if os(macOS)
+            .toggleStyle(.switch).controlSize(.small).font(theme.type.control).padding(.horizontal, 4)
+            #else
+            .tint(Color(theme.button)).frame(minHeight: 44)
+            #endif
     }
 }
 

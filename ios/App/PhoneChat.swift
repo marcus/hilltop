@@ -49,7 +49,7 @@ struct PhoneChat: View {
                         .animation(motion.quick, value: overContent)
                 }
             }
-            if chat.isActive {
+            if chat.canBring {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { store.adding = .both } label: { ChatSymbol.invite }.accessibilityLabel("Invite or Bring an Agent").tint(Color(theme.ink))
                 }
@@ -542,10 +542,12 @@ private struct JustYou: View {
                 Birds(chat: chat, size: 80)
                 Group {
                     Text(store.alone(in: chat)).font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 12) {
-                        choice("Invite Someone", .invite, primary: true)
-                        choice("Bring an Agent", .agent)
-                    }.frame(maxWidth: type.isAccessibilitySize ? .infinity : 220)
+                    if chat.canBring {
+                        VStack(spacing: 12) {
+                            choice("Invite Someone", .invite, primary: true)
+                            choice("Bring an Agent", .agent)
+                        }.frame(maxWidth: type.isAccessibilitySize ? .infinity : 220)
+                    }
                 }
                 // The birds stay where they are.
                 .opacity(chat.isJustYou ? 1 : 0)

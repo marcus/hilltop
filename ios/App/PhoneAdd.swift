@@ -10,6 +10,7 @@ struct AddSheetPhone: View {
     /// The chat the link and the prompt lead to, when it isn't this one: General, for a whole group.
     var place: Chat.ID?
     @State private var everything = false
+    @State private var onlyChat = false
     @State private var picked: [Member.ID] = []
     @State private var brought: Set<MyAgent.ID> = []
     @State private var working = false
@@ -39,6 +40,7 @@ struct AddSheetPhone: View {
         .scrollBounceBehavior(.basedOnSize)
         .disabled(working)
         .task { await store.refreshAgents() }
+        .onChange(of: onlyChat) { store.problem = nil }
         .presentationDetents([.height(height)]).presentationDragIndicator(.visible).presentationBackground(Color(theme.page))
         .sheet(item: $sharing) { ShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
     }
@@ -54,7 +56,7 @@ struct AddSheetPhone: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 title("Invite Someone")
-                hint(store.isOffline ? "The link will work once you’re back online." : store.group(of: chat).map { store.isGeneral(chat) ? once : "For someone who isn’t in \($0.title). It works once." } ?? once)
+                hint(store.isOffline && !onlyChat ? "The link will work once you’re back online." : store.group(of: chat).map { store.isGeneral(chat) ? once : "For someone who isn’t in \($0.title). It works once." } ?? once)
             }
             if store.hasTalk(in: place ?? chat.id) {
                 let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
@@ -70,19 +72,26 @@ struct AddSheetPhone: View {
                     }.accessibilityLabel("They’ll see").accessibilityValue(everything ? "Everything so far" : "From now on")
                 }.frame(minHeight: 44)
             }
-            if store.isSignedIn { InviteByUsername(store: store, chat: place ?? chat.id, everything: everything) }
-            button("Share Link", primary: store.missing(from: chat).isEmpty) { await store.makeLink(sharingEverything: everything, in: place)?.url.flatMap(URL.init(string:)) }
+            limit
+            if store.isSignedIn { InviteByUsername(store: store, chat: place ?? chat.id, everything: everything, onlyChat: onlyChat) }
+            button("Share Link", primary: store.missing(from: chat).isEmpty) { await store.makeLink(sharingEverything: everything, onlyChat: onlyChat, in: place)?.url.flatMap(URL.init(string:)) }
         }
     }
 
+    /// Once in the panel, above everything it goes for: with the invitation, or alone with an agent's prompt.
+    /// Never gone while it is on, or an ordinary link would follow.
+    @ViewBuilder private var limit: some View {
+        if chat.canLimit == true || onlyChat { CanOnlyChat(on: $onlyChat) }
+    }
     private var agent: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 title("Bring an Agent")
                 if !mine.isEmpty { MyAgents(store: store, chat: place ?? chat.id, agents: mine, brought: $brought).padding(.bottom, 8) }
-                hint(store.isOffline ? "The prompt will work once you’re back online." : mine.isEmpty ? "A prompt for one agent, on any computer." : "A prompt for a new agent, on any computer.")
+                hint(store.isOffline && !onlyChat ? "The prompt will work once you’re back online." : mine.isEmpty ? "A prompt for one agent, on any computer." : "A prompt for a new agent, on any computer.")
             }
-            button("Share Prompt", primary: showing == .agent && mine.isEmpty) { await store.agentPrompt(for: place) }
+            if showing == .agent { limit }
+            button("Share Prompt", primary: showing == .agent && mine.isEmpty) { await store.agentPrompt(for: place, onlyChat: onlyChat) }
         }
     }
 

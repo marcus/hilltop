@@ -5,7 +5,7 @@ import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
-import { chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, myAgentsOutside, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
+import { canStartIn, chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, myAgentsOutside, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
 import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
@@ -166,10 +166,10 @@ class Store {
   selected = $derived(resolveChat(this.chats, this.looking, this.selection))
   hasModal = $derived(hasActiveModal(this))
   unread = $derived(this.chats.filter(isUnread).length)
-  /** The group you're in, or were in last. */
+  /** The group you're in, or were in last, of those where you can start a chat. */
   usualGroup = $derived.by(() => {
-    for (const id of [this.selected?.group, this.lastGroup]) { const g = this.group(id); if (g && isActive(g)) return g }
-    return orderedGroups(this.groups).find(isActive)
+    for (const id of [this.selected?.group, this.lastGroup]) { const g = this.group(id); if (g && canStartIn(g)) return g }
+    return orderedGroups(this.groups).find(canStartIn)
   })
   group(id?: string) { return id ? this.groups.find(g => g.id === id) : undefined }
   groupOf(c?: Chat) { return c?.group ? this.group(c.group) : undefined }
@@ -1028,9 +1028,9 @@ class Store {
     }
   }
   /** Asks someone by username. Gives back what went wrong, or undefined once sent. */
-  async inviteByUsername(username: string, chatId: string, everything: boolean): Promise<string | undefined> {
+  async inviteByUsername(username: string, chatId: string, everything: boolean, onlyChat: boolean): Promise<string | undefined> {
     try {
-      await hilltop.run(['invite', chatId, '--username', username, '--history', everything ? 'all' : 'now'])
+      await hilltop.run(['invite', chatId, '--username', username, '--history', everything ? 'all' : 'now', ...(onlyChat ? ['--only-chat'] : [])])
       const g = this.groupOf(this.chat(chatId))
       void info.refreshLinks(g?.id ?? chatId)
       return undefined
@@ -1149,6 +1149,16 @@ class Store {
       return true
     }
     return this.#changeGroup(id, ['remove', id, m.seat])
+  }
+  /** Says whether someone can only chat, in this chat and all of its group. */
+  async limit(id: string, m: Member, on: boolean) {
+    this.wrong('')
+    try {
+      await hilltop.run(['only-chat', id, m.seat, ...(on ? [] : ['--off'])])
+      await this.refreshGroups()
+    } catch (e) { this.wrong(hilltop.problemOf(e).message) }
+    // Those they made have closed.
+    void info.refreshLinks(id)
   }
   async leaveGroup(id: string) {
     this.leavingGroup = undefined

@@ -82,15 +82,15 @@ extension ChatStore {
         if restsOnList { showsInfo = false }
         move { startingIn = place }
     }
-    /// The group you're in, or were in last.
-    var usualGroup: ChatGroup? { [selected?.group, keep.lastGroup].lazy.compactMap { self.group($0) }.first(where: \.isActive) ?? orderedGroups.first(where: \.isActive) }
+    /// The group you're in, or were in last. Where you can only chat, nothing starts.
+    var usualGroup: ChatGroup? { [selected?.group, keep.lastGroup].lazy.compactMap { self.group($0) }.first(where: \.canBring) ?? orderedGroups.first(where: \.canBring) }
 
     /// Why you can't write here any more. Everyone in the group is in its first chat, so that ends with the group.
     func ending(of chat: Chat) -> String { (group(of: chat).flatMap { $0.isActive ? nil : $0.note } ?? chat.note) ?? "You’re no longer in this chat." }
     /// The first chat of a group you're in. You leave the group, not this.
     func isGeneral(_ chat: Chat) -> Bool { group(of: chat).map { $0.isActive && $0.general == chat.id } ?? false }
     /// A chat by itself with others in it can have another beside it.
-    func canAddChat(to chat: Chat) -> Bool { chat.isActive && chat.group == nil && !chat.isJustYou }
+    func canAddChat(to chat: Chat) -> Bool { chat.canBring && chat.group == nil && !chat.isJustYou }
     /// It becomes a group, and has no name to give it.
     func needsGroupName(_ place: String) -> Bool { chat(place).map { $0.group == nil && $0.automaticTitle == true } ?? false }
     /// Everyone to pick from where the new chat goes.
@@ -112,8 +112,8 @@ extension ChatStore {
     }
     /// Something to share with someone new. The messages themselves are here only once you have been there.
     func hasTalk(in id: Chat.ID) -> Bool { chat(id)?.last != nil }
-    /// Those of its group who aren't in this chat yet, people first.
-    func missing(from chat: Chat) -> [Member] { (group(of: chat)?.others ?? []).filter { m in !chat.members.contains { $0.id == m.id } } }
+    /// Those of its group who aren't in this chat yet and can come, people first.
+    func missing(from chat: Chat) -> [Member] { chat.onlyChat == true ? [] : (group(of: chat)?.others ?? []).filter { m in !chat.members.contains { $0.id == m.id } } }
     /// Puts people and agents of the group in a chat, which is the open one unless you say.
     func add(_ people: [Member], sharingEverything: Bool, to id: Chat.ID? = nil) async -> Bool {
         guard let chat = chat(id ?? selection), chat.isActive, !people.isEmpty else { return false }

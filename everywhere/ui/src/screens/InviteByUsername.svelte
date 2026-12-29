@@ -3,12 +3,14 @@
   import { store } from '../lib/store.svelte'
 
   /** Asks someone by username, beside the link. Only shown once you have a username yourself. */
-  let { chat, everything }: { chat: string; everything: boolean } = $props()
+  let { chat, everything, onlyChat }: { chat: string; everything: boolean; onlyChat: boolean } = $props()
 
   let typed = $state(''), asked = $state<string>(), problem = $state<string>(), working = $state(false)
   let field = $state<HTMLInputElement>()
   const username = $derived(cleanUsername(typed))
 
+  // What it says is about the last one, and the next is asked in another way.
+  $effect(() => { void everything; void onlyChat; asked = undefined; problem = undefined })
   function onInput(value: string) {
     typed = value
     if (value) { problem = undefined; asked = undefined }
@@ -17,7 +19,7 @@
     const name = username
     if (!name || working) return
     working = true; problem = undefined; asked = undefined
-    const err = await store.inviteByUsername(name, chat, everything)
+    const err = await store.inviteByUsername(name, chat, everything, onlyChat)
     working = false
     if (err) problem = err
     else { asked = name; typed = ''; field?.focus() }

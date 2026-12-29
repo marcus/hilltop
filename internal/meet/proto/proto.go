@@ -39,6 +39,7 @@ const (
 	ErrFull        = "chat_full" // the chat reached its storage ceiling
 	ErrLimited     = "rate_limited"
 	ErrBadRequest  = "bad_request"
+	ErrOnlyChat    = "only_chat" // a seat that can only chat brings nobody in
 	// The request named an epoch the server is no longer in: it has been
 	// restored from a snapshot. Nothing was done.
 	ErrRestored = "restored"
@@ -84,6 +85,11 @@ type Seat struct {
 	Ver       int64   `json:"ver,omitempty"`
 	Place     string  `json:"place,omitempty"` // in a chat of a group: the ID of its Place
 	Since     int64   `json:"since,omitempty"` // and the time it reads from
+	// OnlyChat is a seat that reads and writes, and brings nobody in. The group's
+	// first chat says so, and it holds in all of them. OnlyChatAt is when that was
+	// last said, on or off, by the server's clock.
+	OnlyChat   bool  `json:"only_chat,omitempty"`
+	OnlyChatAt int64 `json:"only_chat_at,omitempty"`
 }
 
 type Link struct {
@@ -93,6 +99,8 @@ type Link struct {
 	Expires int64  `json:"expires"`
 	State   string `json:"state"` // open, used, revoked or expired
 	UsedBy  string `json:"used_by,omitempty"`
+	// OnlyChat is a link whose guest can only chat.
+	OnlyChat bool `json:"only_chat,omitempty"`
 }
 
 type CreateChat struct {
@@ -107,6 +115,19 @@ type CreateLink struct {
 	ProofHash string `json:"proof_hash"`
 	Note      []byte `json:"note"`
 	History   string `json:"history"`
+	// OnlyChat is for a guest who can only chat. A server from before this ignores
+	// it, so a client asks for Health.OnlyChat first.
+	OnlyChat bool `json:"only_chat,omitempty"`
+}
+
+// PutOnlyChat says whether a seat can only chat. On has to be there, so that
+// leaving it out is never taken for false. At is only for giving back what a
+// restored server may have forgotten: when this was said, as Seat.OnlyChatAt had
+// it. It counts if that is later than what the server has, and nobody has said
+// anything of the seat since the restore.
+type PutOnlyChat struct {
+	On *bool  `json:"on"`
+	At *int64 `json:"at,omitempty"`
 }
 
 type LookRequest struct {
@@ -162,7 +183,7 @@ type StateResponse struct {
 	Seat      string `json:"seat"`
 	SeatVer   int64  `json:"seat_ver,omitempty"`
 	From      int64  `json:"from"`
-	Eldest    string `json:"eldest"` // the longest-standing seat, who may remove others
+	Eldest    string `json:"eldest"` // the longest-standing seat that can do more than chat, who may remove others
 	Seats     []Seat `json:"seats"`
 	Links     []Link `json:"links"`
 	// For a chat in a group: the group's first chat, who started this one, and
