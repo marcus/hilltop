@@ -2,7 +2,7 @@
 
 A SwiftUI app around the `hilltop` command. People will want [Using Hilltop](using-hilltop.md) instead.
 
-Open a link, type your name, and you're in the chat. To start a chat, type your name and choose **Start Chat**. **Invite Someone** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them.
+Open a link, type your name, and you're in the chat. To start a chat, type your name and choose **Start Chat**. **Invite Someone** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them. Where the command says `can_limit`, a link or a member can be set to **Can Only Chat**, and where it says `only_chat`, everything that brings someone in is left out, also from the menu bar.
 
 Closing the window leaves Hilltop running, so messages still reach you. Quit with ⌘Q.
 
@@ -151,4 +151,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, New Chat, Browse Chats, invitations and the group’s page. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, New Chat, Browse Chats, invitations and the group’s page. `--only-chat` shows inviting someone to only chat, what others see of it and what they see themselves. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).

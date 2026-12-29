@@ -83,9 +83,11 @@ private struct InfoPage: View {
             .overlay(alignment: .top) { SoftEdge(.top) }.overlay(alignment: .bottom) { SoftEdge(.bottom) }
             if let ofGroup, ofGroup.isActive {
                 VStack(alignment: .leading, spacing: 12) {
-                    InfoChoice(title: "Invite", symbol: "person.badge.plus") { inviting = true }
-                        .popover(isPresented: $inviting, arrowEdge: .leading) { AddPopover(store: store, chat: chat, showing: .both, place: ofGroup.general).modifier(Themed()) }
-                    InfoChoice(title: "New Chat", symbol: "square.and.pencil") { store.beginStarting(in: ofGroup.id) }
+                    if chat.canBring {
+                        InfoChoice(title: "Invite", symbol: "person.badge.plus") { inviting = true }
+                            .popover(isPresented: $inviting, arrowEdge: .leading) { AddPopover(store: store, chat: chat, showing: .both, place: ofGroup.general).modifier(Themed()) }
+                        InfoChoice(title: "New Chat", symbol: "square.and.pencil") { store.beginStarting(in: ofGroup.id) }
+                    }
                     InfoChoice(title: "Browse Chats", symbol: "number") { store.browse(ofGroup.id) }
                     leave("Leave Group") { leaving = ofGroup }
                 }
@@ -95,7 +97,7 @@ private struct InfoPage: View {
                     SharedRow(store: store, chat: chat)
                     if chat.isActive {
                         if store.canAddChat(to: chat) { InfoChoice(title: "Add a Chat", symbol: "plus.message") { store.beginStarting(in: chat.id) } }
-                        if chat.hasAgents { AgentsWait(store: store, chat: chat) }
+                        if chat.canPauseAgents { AgentsWait(store: store, chat: chat) }
                         notifications
                         if !store.isGeneral(chat) { leave("Leave Chat") { Task { await store.leave() } } }
                     }
@@ -103,6 +105,7 @@ private struct InfoPage: View {
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             }
         }
+        .onChange(of: chat.onlyChat) { if inviting, chat.onlyChat == true { inviting = false; store.sayOnlyChat(in: chat) } }
     }
 
     private func leave(_ title: String, _ act: @escaping () -> Void) -> some View {
@@ -159,8 +162,7 @@ private struct InfoPage: View {
             if store.isWhole(chat), let group = store.group(of: chat) {
                 heading("Everyone in \(group.title)")
                 EveryoneHere(chat: chat)
-                // Icons alone can’t say which agent won’t answer.
-                ForEach(chat.members.filter { $0.absence != nil }) { memberRow($0) }
+                ForEach(chat.apart) { memberRow($0) }
             } else {
             heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
             VStack(alignment: .leading, spacing: 18) {
@@ -201,11 +203,16 @@ private struct InfoPage: View {
                     Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                 }
             }
-            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            // A long name before it never cuts off that someone can only chat.
+            .lineLimit(m.onlyChat == true ? 4 : 2).fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore).accessibilityLabel(m.spoken)
             Spacer(minLength: 0)
-            if let remove = store.removal(of: m, from: chat) {
-                Menu { Button(remove) { Task { if let ofGroup { await store.remove(m, fromGroup: ofGroup.id) } else { await store.remove(m) } } } } label: {
+            let remove = store.removal(of: m, from: chat), limits = store.canLimit(m, in: chat)
+            if remove != nil || limits {
+                Menu {
+                    if limits { Toggle(CanOnlyChat.title, isOn: Binding { m.onlyChat == true } set: { on in Task { await store.setOnlyChat(m, on, in: chat.id) } }); Divider() }
+                    if let remove { Button(remove) { Task { if let ofGroup { await store.remove(m, fromGroup: ofGroup.id) } else { await store.remove(m) } } } }
+                } label: {
                     Image(systemName: "ellipsis").foregroundStyle(Color(theme.secondary)).frame(width: 24, height: 24).contentShape(Rectangle())
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for \(m.name)")

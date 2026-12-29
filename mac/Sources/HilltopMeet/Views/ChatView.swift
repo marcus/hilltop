@@ -398,7 +398,7 @@ private struct ChatHeader: View {
 
     @ViewBuilder private var actions: some View {
         let row = HStack(spacing: 8) {
-            if chat.isActive {
+            if chat.canBring {
                 HeaderButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
                     // The chat you came from closes its own, not the one here.
                     .popover(isPresented: Binding { addsHere } set: { if !$0, addsHere { store.adding = nil } }, arrowEdge: .bottom) {
@@ -448,9 +448,11 @@ private struct JustYou: View {
             Group {
                 Text(store.alone(in: chat)).font(theme.type.panelTitle).multilineTextAlignment(.center)
                     .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { actions }
-                    VStack(spacing: 12) { actions }
+                if chat.canBring {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { actions }
+                        VStack(spacing: 12) { actions }
+                    }
                 }
             }
             // The birds stay where they are.

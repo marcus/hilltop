@@ -98,6 +98,7 @@ public struct ChatCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     private var chat: Chat? { store.joining == nil && !store.starting ? store.selected : nil }
     private var active: Bool { chat?.isActive == true }
+    private var brings: Bool { chat?.onlyChat != true }
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -141,12 +142,17 @@ public struct ChatCommands: Commands {
                 .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(!store.hasNewReplies)
             Button("Close Thread") { store.closeThread() }.disabled(chat == nil || store.thread == nil)
             Divider()
-            Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
-            Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
+            // Someone who can only chat doesn't have these.
+            if brings {
+                Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
+                Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
+            }
             Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i", modifiers: [.command, .option]).disabled(chat == nil)
             Divider()
-            Toggle(AgentsWait.title, isOn: Binding { chat?.agentsPaused == true && chat?.hasAgents == true } set: { on in if let chat { store.setPaused(chat.id, on) } })
-                .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.hasAgents != true)
+            if brings {
+                Toggle(AgentsWait.title, isOn: Binding { chat?.agentsPaused == true && chat?.canPauseAgents == true } set: { on in if let chat { store.setPaused(chat.id, on) } })
+                    .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.canPauseAgents != true)
+            }
             Button(chat?.isPinned == true ? "Unpin Chat" : "Pin Chat") { if let chat { store.setPinned(chat.id, !chat.isPinned) } }.disabled(!active && chat?.isPinned != true)
             Button(chat?.isUnread == true ? "Mark as Read" : "Mark as Unread") { if let chat { store.setRead(chat.id, chat.isUnread) } }
                 .keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!active)
@@ -154,7 +160,7 @@ public struct ChatCommands: Commands {
             Button("Previous Chat") { store.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Button("Next Chat") { store.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Divider()
-            Button("Add a Chat…") { if let chat { openWindow(id: "main"); store.beginStarting(in: chat.id) } }.disabled(chat.map(store.canAddChat(to:)) != true)
+            if brings { Button("Add a Chat…") { if let chat { openWindow(id: "main"); store.beginStarting(in: chat.id) } }.disabled(chat.map(store.canAddChat(to:)) != true) }
             Button("Browse Chats…") { if let group { openWindow(id: "main"); store.browse(group.id) } }.keyboardShortcut("b", modifiers: [.command, .option]).disabled(group?.isActive != true)
             Button("Group Info") { if let group { openWindow(id: "main"); store.showInfo(ofGroup: group.id) } }.disabled(group == nil)
             Divider()

@@ -19,9 +19,9 @@ public final class ChatStore {
     }
 
     public private(set) var phase = Phase.loading
-    public private(set) var chats: [Chat] = [] { didSet { edits += 1; hideReplyingOnTime() } }
+    public private(set) var chats: [Chat] = [] { didSet { edits += 1; hideReplyingOnTime(); stopBringing() } }
     /// In the order you came to be in them.
-    public internal(set) var groups: [ChatGroup] = [] { didSet { edits += 1 } }
+    public internal(set) var groups: [ChatGroup] = [] { didSet { edits += 1; stopBringing() } }
     /// An open chat you look inside without being in it. It goes when you go somewhere else.
     public internal(set) var looking: Chat?
     /// The open chats of a group, as they were when you last asked.
@@ -888,7 +888,7 @@ public final class ChatStore {
     /// Only you, and nothing said.
     func isEmpty(_ chat: Chat) -> Bool { chat.isJustYou && !(messages[chat.id] ?? []).contains(where: \.isTalk) }
     func invite(to id: Chat.ID, _ kind: AddPopover = .both) {
-        guard chats.contains(where: { $0.id == id && $0.isActive }) else { return }
+        guard chats.contains(where: { $0.id == id && $0.canBring }) else { return }
         show(id); adding = kind
     }
 
@@ -1269,6 +1269,26 @@ public final class ChatStore {
             member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
         }
     }
+    /// Lets someone only chat, or do everything again. In a group that goes for all its chats, and the links they made are over.
+    func setOnlyChat(_ member: Member, _ on: Bool, in place: String) async {
+        problem = nil
+        do { try await source.setOnlyChat(seat: member.seat, in: place, on); await refreshGroups(); refreshLinks(for: place) } catch { problem = ChatProblem.of(error).message }
+    }
+    /// Someone said that you can only chat while you were about to bring someone in. That closes, and the chat says why.
+    private func stopBringing() {
+        guard let place = startingIn ?? (adding == nil ? nil : selection), let room = group(place)?.room ?? chat(place), room.onlyChat == true else { return }
+        adding = nil; startingIn = nil; sayOnlyChat(in: room)
+    }
+    func sayOnlyChat(in room: Chat) {
+        // On an iPhone's list there is no chat to say it.
+        if selection == nil, groupPage == nil { selection = group(room.id)?.general ?? room.id }
+        problem = "You can only chat in \(group(of: room)?.title ?? room.title) now. To bring someone in, ask another member."
+    }
+    /// Whether their row has the switch. An agent on its person's computer shares their place, so it is on theirs.
+    func canLimit(_ m: Member, in chat: Chat) -> Bool {
+        let all = group(of: chat)?.members ?? chat.members
+        return chat.isActive && m.canLimit == true && (m.kind == .person || !all.contains { $0.kind == .person && $0.seat == m.seat })
+    }
     /// The open chat just took the place of one that was deleted. The second press of a double-click on Delete Chat isn't meant for what is beside Send, or Send itself.
     private(set) var tookPlace = false
     /// Deletes the open chat, or another one in the list without going to it.
@@ -1304,20 +1324,20 @@ public final class ChatStore {
     }
 
     /// Makes a link. Nothing is made until someone asks to copy or share one.
-    public func makeLink(sharingEverything: Bool, in place: String? = nil) async -> InviteLink? {
+    public func makeLink(sharingEverything: Bool, onlyChat: Bool = false, in place: String? = nil) async -> InviteLink? {
         guard let place = place ?? selection else { return nil }
         problem = nil
         do {
-            let link = try await source.invite(to: place, sharingEverything: sharingEverything)
+            let link = try await source.invite(to: place, sharingEverything: sharingEverything, onlyChat: onlyChat)
             refreshLinks(for: place)
             return link
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
-    public func agentPrompt(for chat: Chat.ID? = nil) async -> String? {
+    public func agentPrompt(for chat: Chat.ID? = nil, onlyChat: Bool = false) async -> String? {
         guard let chat = chat ?? selection else { return nil }
         problem = nil
         do {
-            let text = try await source.agentPrompt(for: chat)
+            let text = try await source.agentPrompt(for: chat, onlyChat: onlyChat)
             refreshLinks()
             return text
         } catch { problem = ChatProblem.of(error).message; return nil }

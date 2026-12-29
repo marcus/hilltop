@@ -207,13 +207,15 @@ import SwiftUI
     let bringing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--group-agents"
     let inviting = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--invitations"
     let asking = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--questions"
-    guard CommandLine.arguments.count == 2 || asking || inviting || circles || bringing || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups | --group-agents | --invitations]"); exit(2) }
+    let guests = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--only-chat"
+    guard CommandLine.arguments.count == 2 || guests || asking || inviting || circles || bringing || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups | --group-agents | --invitations | --only-chat]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
     if sharing { try await renderSharing(to: out); exit(0) }
     if circles { try await groups(to: out); exit(0) }
     if inviting { try await invitations(to: out); exit(0) }
+    if guests { try await onlyChat(to: out); exit(0) }
     if bringing { try await groupAgents(to: out); exit(0) }
     if shared { try await renderShared(to: out); exit(0) }
     if people { try await members(to: out); exit(0) }

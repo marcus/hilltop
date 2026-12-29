@@ -28,6 +28,10 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var listening: Bool?
     /// Where they have said a reply is coming, one for each place.
     public var replying: [Replying]?
+    /// They read and write, and bring nobody in, in any chat of the group.
+    public var onlyChat: Bool?
+    /// You may change that.
+    public var canLimit: Bool?
 
     public var id: String { seat + "/" + (agent ?? "") }
     public var isMe: Bool { mine == true && kind == .person }
@@ -205,6 +209,8 @@ public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
     public var forAgent: String?
     /// Whom it was sent to, when that was by username.
     public var forUsername: String?
+    /// Whoever comes by it can only chat.
+    public var onlyChat: Bool?
 
     public var isDeviceLink: Bool { history == "seat" }
 
@@ -216,10 +222,11 @@ public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
 
     public func detail(now: Date) -> String {
         let from = mine == true ? "From you" : "From \(madeBy ?? "someone")"
-        guard let expires, expires > 0 else { return from }
+        let only = onlyChat == true ? " · " + Member.onlyChats : ""
+        guard let expires, expires > 0 else { return from + only }
         let date = Date(milliseconds: expires)
         let when = isDeviceLink ? ChatTime.until(date, now: now) : date.formatted(.dateTime.month(.abbreviated).day())
-        return "\(from), until \(when)"
+        return "\(from), until \(when)\(only)"
     }
 }
 
@@ -269,6 +276,10 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var listed: Bool?
     /// Two people, and no name of its own.
     public var direct: Bool?
+    /// You can only chat here.
+    public var onlyChat: Bool?
+    /// You can let someone in to only chat. Missing where the chat's server doesn't know of it.
+    public var canLimit: Bool?
 
     /// The `state` of an open chat you look inside without being in it.
     static let open = "open"
@@ -281,6 +292,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var isUnread: Bool { isActive && (unread > 0 || markedUnread == true) }
 
     public var isActive: Bool { state == "active" }
+    /// People and agents can come here through you, and chats start beside this one.
+    var canBring: Bool { isActive && onlyChat != true }
     /// Without what changes with every message, for a row that shows none of it.
     var still: Chat {
         var chat = self
@@ -300,19 +313,23 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     var groupedRoster: [MemberGroup] {
         let people = roster.filter { $0.kind == .person }
         var agents: [Member.ID: [Member]] = [:], alone: [MemberGroup] = []
-        for agent in roster where agent.kind == .agent {
+        for var agent in roster where agent.kind == .agent {
             if let person = members.human(of: agent) {
+                // On its person's computer it shares their place, and their row says this for both.
+                if agent.seat == person.seat { agent.onlyChat = nil }
                 agents[person.id, default: []].append(agent)
             } else { alone.append(MemberGroup(lead: agent)) }
         }
         return people.map { MemberGroup(lead: $0, agents: agents[$0.id] ?? []) } + alone
     }
+    /// Those who need a row where everyone else is just an icon, which can’t say which agent won’t answer, or who can only chat.
+    var apart: [Member] { groupedRoster.flatMap { [$0.lead] + $0.agents }.filter { $0.absence != nil || $0.onlyChat == true } }
     /// Members to show for this chat in a list. Your own icon stands in until someone joins.
     var faces: [Member] { others.isEmpty ? members : others }
-    /// Whether they wait for their name is a choice once there are some.
-    var hasAgents: Bool { isActive && members.contains { $0.kind == .agent } }
+    /// Whether they wait for their name is a choice once there are some, for whoever can do more than chat.
+    var canPauseAgents: Bool { canBring && members.contains { $0.kind == .agent } }
     /// Beside Send where they answer by themselves, to have them wait.
-    var canHushAgents: Bool { hasAgents && agentsPaused != true }
+    var canHushAgents: Bool { canPauseAgents && agentsPaused != true }
     var isJustYou: Bool { isActive && others.isEmpty }
     var lastActivity: Date { Date(milliseconds: lastAt ?? 0) }
 
@@ -389,11 +406,15 @@ extension Member {
         return isMyAgent ? "your agent" : owner.map { "\($0)’s agent" } ?? "agent"
     }
 
+    /// It stays on one line, as the others do.
+    static let onlyChats = "Can\u{a0}only\u{a0}chat"
+
     /// The line under a name in Chat Info. An agent listed under its person doesn't repeat whose it is.
     func detail(nested: Bool = false) -> String? {
+        let only = onlyChat == true ? Self.onlyChats : nil
         let parts = kind == .person
-            ? [isMe ? "You" : nil, invitedBy.map { "Invited by \($0)" }]
-            : [nested ? "Agent" : isMyAgent ? "Your agent" : owner.map { "\($0)’s agent" } ?? "Agent", deviceName, absence]
+            ? [isMe ? "You" : nil, invitedBy.map { "Invited by \($0)" }, only]
+            : [nested ? "Agent" : isMyAgent ? "Your agent" : owner.map { "\($0)’s agent" } ?? "Agent", deviceName, only, absence]
         let shown = parts.compactMap { $0 }.filter { !$0.isEmpty }
         return shown.isEmpty ? nil : shown.joined(separator: " · ")
     }

@@ -430,6 +430,28 @@ import XCTest
         XCTAssertTrue(message.waitForNonExistence(timeout: 10), "the sheet goes")
     }
 
+    /// Letting someone in to only chat, and someone who is here. Whoever can only chat has nothing here to bring others with.
+    func testOnlyChat() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        func open(_ scene: String, _ look: String = "light") { app.launchEnvironment["HILLTOP_SCENE"] = scene; app.launchEnvironment["HILLTOP_LOOK"] = look; app.launch() }
+        let only = app.switches["Can Only Chat"].firstMatch, options = app.buttons["Options for Kit"], choice = app.buttons["Can Only Chat"].firstMatch, invite = app.buttons["Invite or Bring an Agent"]
+        func says(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS 'Can\u{a0}only\u{a0}chat'", name)).firstMatch }
+        for look in ["light", "dark"] {
+            open("only-chat-invite", look); appears(only, "the switch"); XCTAssertEqual(only.value as? String, "0"); _ = rest(only); keep("invite-off-\(look)")
+            only.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap(); _ = rest(only); XCTAssertEqual(only.value as? String, "1"); keep("invite-on-\(look)")
+            open("only-chat-agent", look); appears(app.buttons["Share Prompt"], "the prompt for an agent"); appears(only, "the switch beside it"); XCTAssertFalse(app.buttons["Share Link"].exists); _ = rest(only); keep("agent-\(look)")
+            open("only-chat-info", look); appears(says("Kit"), "what Kit can do"); tap(options); appears(choice, "the choice in the menu"); _ = rest(choice); keep("info-menu-\(look)", of: XCUIScreen.main.screenshot())
+        }
+        choice.tap(); XCTAssertTrue(says("Kit").waitForNonExistence(timeout: 5), "Kit can do everything again")
+        tap(app.buttons["Options for Lee"]); tap(choice); appears(says("Lee"), "what Lee can do now")
+
+        open("only-chat-you"); appears(app.textViews["message"], "the chat"); XCTAssertFalse(invite.exists)
+        open("only-chat-you-group"); appears(app.buttons["Browse Chats"], "the group"); for gone in ["Invite", "New Chat"] { XCTAssertFalse(app.buttons[gone].isHittable, gone) }
+        // It can begin while someone is inviting.
+        open("only-chat-began"); appears(app.buttons["Share Link"], "the invitation"); appears(app.staticTexts["You can only chat in Tiny Kart now. To bring someone in, ask another member."], "why it closes"); XCTAssertTrue(app.buttons["Share Link"].waitForNonExistence(timeout: 5)); keep("began")
+    }
+
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
     func testEditingAndAnsweringAnAgent() throws {
         continueAfterFailure = false
@@ -699,7 +721,7 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing", "editing", "agents-answer", "ask-asked", "ask-several", "ask-viewer"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing", "editing", "agents-answer", "ask-asked", "ask-several", "ask-viewer", "only-chat-info"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)

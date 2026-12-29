@@ -386,7 +386,7 @@ public actor SampleSource: ShareSource {
         return after
     }
     public func pause(_ chat: Chat.ID, _ on: Bool) throws -> Chat {
-        try check()
+        try check(); try mayBring(chat)
         let i = try index(chat), m = list[i].me!
         guard (list[i].agentsPaused == true) != on else { return list[i] }
         list[i].agentsPaused = on ? true : nil
@@ -469,18 +469,19 @@ public actor SampleSource: ShareSource {
         if let g { circles[g].members.removeAll { $0.isMyAgent && $0.name == agent } }
         return list[i]
     }
-    public func invite(to chat: Chat.ID, sharingEverything: Bool) throws -> InviteLink {
-        try check()
+    public func invite(to chat: Chat.ID, sharingEverything: Bool, onlyChat: Bool) throws -> InviteLink {
+        try check(); try mayBring(chat, onlyChat: onlyChat)
         let key = id("l")
-        let link = InviteLink(id: key, url: "https://chat.example.org/join#\(key)", history: sharingEverything ? "all" : "now", state: "open",
+        var link = InviteLink(id: key, url: "https://chat.example.org/join#\(key)", history: sharingEverything ? "all" : "now", state: "open",
                               expires: Date().milliseconds + 14 * 86_400_000, madeBy: me.name, mine: true)
-        open[chat, default: []].append(link)
+        link.onlyChat = onlyChat ? true : nil; open[chat, default: []].append(link)
         return link
     }
     public func links(in chat: Chat.ID) -> [InviteLink] { open[chat] ?? [] }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) { open[chat]?.removeAll { $0.id == link } }
-    public func agentPrompt(for chat: Chat.ID) throws -> String {
-        "You are invited to the Hilltop chat “\(list[try index(chat)].title)”."
+    public func agentPrompt(for chat: Chat.ID, onlyChat: Bool) throws -> String {
+        try mayBring(chat, onlyChat: onlyChat)
+        return "You are invited to the Hilltop chat “\(list[try index(chat)].title)”."
     }
 
     // MARK: Accounts, devices, pairing and email recovery

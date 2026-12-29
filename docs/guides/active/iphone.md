@@ -38,6 +38,10 @@ The simulator and servers without push still show notifications while the app is
 
 iOS stops a share extension that uses more than about 120 MB, and the simulator doesn't. So a picture over 5 megapixels can't be marked up there, and one that has to be converted gets smaller. After a change to pictures, look at the extension's memory with `footprint` while you share a 48-megapixel photo. `ONLY=testSharingFromAnotherApp ios/scripts/live-check.sh` shares from Photos and Safari.
 
+## Scenes for only chatting
+
+`only-chat-invite`, `only-chat-info` and `only-chat-group` have someone who can only chat. In `only-chat-you`, `only-chat-you-info`, `only-chat-you-group` and `only-chat-you-list` that’s you too, and in `only-chat-began` it begins while you’re inviting someone.
+
 ## Scenes for Settings
 
 Use `HILLTOP_SCENE=settings` for the form, `settings-devices-in` for it with an account, `empty` to watch the bird or `tweet` for a still picture mid-hop.

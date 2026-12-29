@@ -73,17 +73,19 @@ private struct InfoPage: View {
                     if !links.isEmpty { invitations }
                     if let ofGroup, ofGroup.isActive {
                         VStack(alignment: .leading, spacing: 8) {
-                            InfoChoice(title: "Invite", symbol: "person.badge.plus") { inviting = true }
-                            InfoChoice(title: "New Chat", symbol: "square.and.pencil") { store.beginStarting(in: ofGroup.id) }
+                            if chat.canBring {
+                                InfoChoice(title: "Invite", symbol: "person.badge.plus") { inviting = true }
+                                InfoChoice(title: "New Chat", symbol: "square.and.pencil") { store.beginStarting(in: ofGroup.id) }
+                            }
                             InfoChoice(title: "Browse Chats", symbol: "number") { store.browse(ofGroup.id) }
                         }
                     }
-                    let choices = ofGroup == nil && chat.isActive && (chat.hasAgents || store.permission != nil)
+                    let choices = ofGroup == nil && chat.isActive && (chat.canPauseAgents || store.permission != nil)
                     if choices || store.shared[chat.id]?.kinds.isEmpty == false {
                         VStack(alignment: .leading, spacing: 8) {
                             SharedRow(store: store, chat: chat)
                             if store.canAddChat(to: chat) { InfoChoice(title: "Add a Chat", symbol: "plus.message") { store.beginStarting(in: chat.id) } }
-                            if chat.isActive, chat.hasAgents { AgentsWait(store: store, chat: chat) }
+                            if chat.canPauseAgents { AgentsWait(store: store, chat: chat) }
                             if chat.isActive, store.permission != nil { notifications }
                         }
                     }
@@ -98,6 +100,7 @@ private struct InfoPage: View {
             .sheet(isPresented: $inviting) { AddSheetPhone(store: store, chat: chat, showing: .both, place: ofGroup?.general) }
             .onAppear { if let ofGroup { store.refreshLinks(for: ofGroup.id) } }
         .onChange(of: naming) { _, now in if !now { rename() } }
+        .onChange(of: chat.onlyChat) { if inviting, chat.onlyChat == true { inviting = false; store.sayOnlyChat(in: chat) } }
         // Closed with the new name still in the field.
         .onDisappear { if store.keep.nameDrafts[chat.id] != nil { rename() } }
     }
@@ -120,8 +123,7 @@ private struct InfoPage: View {
             if store.isWhole(chat), let group = store.group(of: chat) {
                 heading("Everyone in \(group.title)")
                 EveryoneHere(chat: chat)
-                // Icons alone can’t say which agent won’t answer.
-                ForEach(chat.members.filter { $0.absence != nil }) { memberRow($0) }
+                ForEach(chat.apart) { memberRow($0) }
             } else {
             heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
             VStack(alignment: .leading, spacing: 20) {
@@ -156,8 +158,12 @@ private struct InfoPage: View {
                         .font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
                 }.buttonStyle(.plain).accessibilityHidden(true)
             } else { person(m, nested: nested) }
-            if let remove = store.removal(of: m, from: chat) {
-                Menu { Button(remove, systemImage: "person.badge.minus", role: .destructive) { Task { if let ofGroup { await store.remove(m, fromGroup: ofGroup.id) } else { await store.remove(m) } } } } label: {
+            let remove = store.removal(of: m, from: chat), limits = store.canLimit(m, in: chat)
+            if remove != nil || limits {
+                Menu {
+                    if limits { Toggle(CanOnlyChat.title, isOn: Binding { m.onlyChat == true } set: { on in Task { await store.setOnlyChat(m, on, in: chat.id) } }); Divider() }
+                    if let remove { Button(remove, systemImage: "person.badge.minus", role: .destructive) { Task { if let ofGroup { await store.remove(m, fromGroup: ofGroup.id) } else { await store.remove(m) } } }.tint(Color(theme.alert)) }
+                } label: {
                     Image(systemName: "ellipsis").foregroundStyle(Color(theme.secondary)).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
                 }.accessibilityLabel("Options for \(m.name)")
             }
@@ -171,7 +177,8 @@ private struct InfoPage: View {
                 Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
                 if let detail = m.detail(nested: nested) { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
             }
-            .lineLimit(type.isAccessibilitySize ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
+            // A long name before it never cuts off that someone can only chat.
+            .lineLimit(type.isAccessibilitySize || m.onlyChat == true ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle()).accessibilityElement(children: .ignore).accessibilityLabel(m.spoken)
     }

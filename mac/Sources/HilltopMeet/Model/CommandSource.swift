@@ -118,16 +118,17 @@ public struct CommandSource: ShareSource {
     public func forget(_ chat: Chat.ID) async throws { let _: Ignored = try await run(["forget", chat]) }
     public func remove(seat: String, from chat: Chat.ID) async throws -> Chat { try await chatAfter(["remove", chat, seat]) }
     public func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat { try await chatAfter(["dismiss", chat, "--agent=" + agent]) }
+    public func setOnlyChat(seat: String, in place: String, _ on: Bool) async throws { let _: Ignored = try await run(["only-chat", place, seat] + (on ? [] : ["--off"])) }
 
-    public func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink {
-        let made: InviteLink = try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"])
+    public func invite(to chat: Chat.ID, sharingEverything: Bool, onlyChat: Bool) async throws -> InviteLink {
+        let made: InviteLink = try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"] + (onlyChat ? ["--only-chat"] : []))
         return made.printable
     }
     public func links(in chat: Chat.ID) async throws -> [InviteLink] { let found: [InviteLink] = try await run(["links", chat, "--local"]); return found.map(\.printable) }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { let _: Ignored = try await run(["revoke", chat, link]) }
-    public func agentPrompt(for chat: Chat.ID) async throws -> String {
+    public func agentPrompt(for chat: Chat.ID, onlyChat: Bool) async throws -> String {
         struct Out: Decodable { var prompt: String }
-        let out: Out = try await run(["prompt", chat])
+        let out: Out = try await run(["prompt", chat] + (onlyChat ? ["--only-chat"] : []))
         return out.prompt.printable(lines: true)
     }
 

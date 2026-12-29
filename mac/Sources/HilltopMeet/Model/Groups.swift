@@ -13,11 +13,15 @@ public struct ChatGroup: Codable, Identifiable, Equatable, Sendable {
     public var general: Chat.ID?
     public var pinnedAt: Int64?
     public var changed: Int64?
+    /// As in a chat.
+    public var onlyChat: Bool?
+    public var canLimit: Bool?
 
     public var isActive: Bool { state == "active" }
+    var canBring: Bool { room.canBring }
     public var isPinned: Bool { pinnedAt != nil }
     /// A group is kept the way a chat is, with everyone in it. This is that chat, for all that shows people.
-    var room: Chat { Chat(id: id, title: title, state: state, note: note, members: members, unread: 0, pending: 0, head: 0) }
+    var room: Chat { Chat(id: id, title: title, state: state, note: note, members: members, unread: 0, pending: 0, head: 0, onlyChat: onlyChat, canLimit: canLimit) }
     /// Who can be picked for a chat.
     var others: [Member] { members.filter { !$0.isMe }.peopleFirst }
 }

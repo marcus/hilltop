@@ -63,9 +63,9 @@ struct GroupChoices: View {
     let askToLeave: () -> Void
     var body: some View {
         if group.isActive {
-            Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting(in: group.id) }
+            if group.canBring { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting(in: group.id) } }
             Button("Browse Chats", systemImage: "number") { store.browse(group.id) }
-            if let general = group.general { Button("Invite", systemImage: "person.badge.plus") { store.invite(to: general) } }
+            if group.canBring, let general = group.general { Button("Invite", systemImage: "person.badge.plus") { store.invite(to: general) } }
             Divider()
         }
         Button("Group Info", systemImage: "info.circle") { store.showInfo(ofGroup: group.id) }

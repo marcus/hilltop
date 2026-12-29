@@ -295,7 +295,7 @@ struct ChatChoices: View {
             Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
         }
         Button("Chat Info", systemImage: "info.circle") { store.showInfo(of: chat.id) }
-        if chat.isActive {
+        if chat.canBring {
             Button("Invite", systemImage: "person.badge.plus") { store.invite(to: chat.id) }
         }
         if store.canAddChat(to: chat) { Button("Add a Chat", systemImage: "plus.message") { store.beginStarting(in: chat.id) } }

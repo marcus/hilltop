@@ -76,7 +76,7 @@ public struct NewChatSheet: View {
         if store.group(place) != nil {
             Menu {
                 Picker("In", selection: Binding { place } set: { store.beginStarting(in: $0) }) {
-                    ForEach(store.orderedGroups.filter(\.isActive)) { Text($0.title).tag($0.id) }
+                    ForEach(store.orderedGroups.filter(\.canBring)) { Text($0.title).tag($0.id) }
                 }.pickerStyle(.inline).labelsHidden()
                 Divider()
                 Button("With New People") { store.startApart() }

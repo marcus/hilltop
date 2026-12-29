@@ -304,7 +304,7 @@ import XCTest
         store.setPaused("kart", true)
         await wait("it says what went wrong") { store.problem == "Try again." }
         XCTAssertNotEqual(store.selected?.agentsPaused, true)
-        XCTAssertFalse(store.chats.first { $0.title == "Mika" }!.hasAgents, "no agents, no switch")
+        XCTAssertFalse(store.chats.first { $0.title == "Mika" }!.canPauseAgents, "no agents, no switch")
     }
 
     func testLeavingKeepsTheChatUntilDeleted() async {
@@ -419,7 +419,7 @@ actor SlowList: ChatSource {
     func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message { try await real.close(question: question, in: chat, with: response) }
     func delete(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.delete(message, in: chat) }
     func agents() async throws -> [MyAgent] { await real.agents() }
-    func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) async throws { try await real.invite(username: username, to: chat, sharingEverything: sharingEverything) }
+    func invite(username: String, to chat: Chat.ID, sharingEverything: Bool, onlyChat: Bool) async throws { try await real.invite(username: username, to: chat, sharingEverything: sharingEverything, onlyChat: onlyChat) }
     func invitations() async throws -> [PersonalInvitation] { let answer = await real.invitations(); await wait(.invitations); return answer }
     func accept(_ invitation: PersonalInvitation.ID, name: String?) async throws -> Chat { try await real.accept(invitation, name: name) }
     func ignore(_ invitation: PersonalInvitation.ID) async throws { try await real.ignore(invitation) }
@@ -446,10 +446,11 @@ actor SlowList: ChatSource {
     func forget(_ chat: Chat.ID) async throws { try await real.forget(chat) }
     func remove(seat: String, from chat: Chat.ID) async throws -> Chat { try await real.remove(seat: seat, from: chat) }
     func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat { try await real.dismiss(agent: agent, from: chat) }
-    func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink { try await real.invite(to: chat, sharingEverything: sharingEverything) }
+    func setOnlyChat(seat: String, in place: String, _ on: Bool) async throws { try await real.setOnlyChat(seat: seat, in: place, on) }
+    func invite(to chat: Chat.ID, sharingEverything: Bool, onlyChat: Bool) async throws -> InviteLink { try await real.invite(to: chat, sharingEverything: sharingEverything, onlyChat: onlyChat) }
     func links(in chat: Chat.ID) async throws -> [InviteLink] { await real.links(in: chat) }
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { await real.revoke(link, in: chat) }
-    func agentPrompt(for chat: Chat.ID) async throws -> String { try await real.agentPrompt(for: chat) }
+    func agentPrompt(for chat: Chat.ID, onlyChat: Bool) async throws -> String { try await real.agentPrompt(for: chat, onlyChat: onlyChat) }
     func account() async throws -> AccountView { await real.account() }
     func createAccount(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> AccountView { try await real.createAccount(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind) }
     func signIn(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult { try await real.signIn(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind) }
