@@ -535,6 +535,18 @@ import XCTest
         XCTAssertLessThan(row.minY, -200, "its beginning is above"); XCTAssertEqual((middle - row.minY) / row.height, 0.45, accuracy: 0.2, "the line shows, \(row)")
     }
 
+    /// The button that goes to the end would cover the last line of a card.
+    func testNothingCoversTheEndOfACard() {
+        app.launchEnvironment["HILLTOP_SCENE"] = "ask-set"; app.launch()
+        let latest = app.buttons["Latest"], answer = app.buttons["Answer"]; appears(answer, "the end of the card"); XCTAssertFalse(latest.exists)
+        func pull(_ by: CGFloat) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: by)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        }
+        pull(60); XCTAssertFalse(latest.waitForExistence(timeout: 1)); XCTAssertTrue(answer.isHittable); keep("near-the-end")
+        pull(200); appears(latest, "further up")
+    }
+
     /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.
     func testYouStayWhereYouReadWhileSomethingGoes() throws {
         XCUIDevice.shared.orientation = .portrait

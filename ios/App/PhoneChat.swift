@@ -81,6 +81,8 @@ struct Transcript: View {
     var thread: Message.ID?
     var underHeader: Binding<Bool>? = nil
     @State private var atBottom: Bool
+    /// The last lines nearly show. The button that goes there would only cover them, unless something is new.
+    @State private var nearlyThere = true
     /// Goes up when a message has waited a minute for an agent it names.
     @State private var looks = 0
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
@@ -174,6 +176,7 @@ struct Transcript: View {
             .scrollDismissesKeyboard(.interactively)
             // Before the messages are there, nothing is at the end.
             .onScrollGeometryChange(for: Bool?.self) { $0.contentSize.height > 0 ? Self.isAtEnd($0) : nil } action: { _, now in if let now { atBottom = now } }
+            .onScrollGeometryChange(for: Bool.self) { Self.isAtEnd($0, within: Rows.near) } action: { _, now in nearlyThere = now }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in underHeader?.wrappedValue = now }
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
                 // The box gets smaller as its words leave, and the conversation is on its way already.
@@ -246,9 +249,9 @@ struct Transcript: View {
             // Each time of asking has its own, and gets only its own answer.
             .background { if let choosing = store.choosing, choosing.chat == chat.id, choosing.thread == thread { SystemEmoji { store.chose($0, for: choosing) }.id(choosing.id).frame(width: 1, height: 1) } }
             .overlay(alignment: .bottomTrailing) {
+                let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true, there = !hasLater && (atBottom || nearlyThere && !new)
                 ZStack {
-                    if !atBottom || hasLater, !follows {
-                        let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true
+                    if !there, !follows {
                         Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") {
                             Task {
                                 await store.toNewest(place)
@@ -259,7 +262,7 @@ struct Transcript: View {
                             .modifier(FloatingButton(primary: new, round: true))
                             .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
                     }
-                }.animation(motion.quick, value: atBottom && !hasLater)
+                }.animation(motion.quick, value: there)
             }
         }
     }

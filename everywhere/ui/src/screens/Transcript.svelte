@@ -76,6 +76,8 @@
   // Where someone is: at the end, or at a message that stays where it is while things around it change.
   let box = $state<HTMLElement>(), inside = $state<HTMLElement>()
   let atEnd = $state(true), under = $state(false)
+  // The last lines nearly show. On a phone the button that goes there would only cover them, unless something is new.
+  let nearly = $state(false)
   let gliding = 0, put = -1, up = -1000, size = ''
   const sizeNow = () => box!.offsetWidth + ' ' + box!.offsetHeight
   // WebKit paints several screens' worth of anything that can scroll, which takes twice as long.
@@ -116,6 +118,7 @@
     if (!box || !shown) return
     under = box.scrollTop > 4
     const left = box.scrollHeight - box.scrollTop - box.clientHeight, end = left <= 2 && !hasLater
+    nearly = phone && left < 120 && !hasLater
     if (gliding && !end) return
     // WebKit scrolled it because the window has another size. Nobody went anywhere.
     if (size !== sizeNow()) { settle(); return }
@@ -325,7 +328,7 @@
     </div>
   </div>
   <div class="lifts" bind:this={over}></div>
-  {#if !atEnd}<button class={['latest', { new: unread }]} onclick={() => { toEnd(); if (!phone) write() }} aria-label={unread ? 'New Messages' : 'Latest'} title={unread ? 'New Messages' : 'Latest'}><Glyph name="down" size={17} /></button>{/if}
+  {#if !atEnd && (!nearly || unread)}<button class={['latest', { new: unread }]} onclick={() => { toEnd(); if (!phone) write() }} aria-label={unread ? 'New Messages' : 'Latest'} title={unread ? 'New Messages' : 'Latest'}><Glyph name="down" size={17} /></button>{/if}
 </div>
 
 <style>
