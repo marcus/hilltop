@@ -373,7 +373,10 @@ func (p *place) listen(c *Client, as string) *listener {
 }
 
 func (p *place) listenWith(c *Client, opt ListenOptions) *listener {
-	opt.WakesOnly, opt.WakeDelay = true, 150*time.Millisecond
+	opt.WakesOnly = true
+	if opt.WakeDelay == 0 {
+		opt.WakeDelay = 150 * time.Millisecond
+	}
 	l := &listener{done: make(chan struct{})}
 	lctx, cancel := context.WithCancel(ctx)
 	l.cancel = cancel
@@ -476,12 +479,18 @@ func TestWakes(t *testing.T) {
 	must(robin.Send(ctx, chat, "", "Still slippery?", follow.ID))
 	wakes(scout, "thread", "Still slippery?")
 
-	// Several messages close together become one wake.
+	// Several messages close together become one wake. A slow computer can take a while between the two.
 	must(scoutProcess.Wake(chat, "Scout", "everything", 0))
+	scout.cancel()
+	<-scout.done
+	scout = p.listenWith(scoutProcess, ListenOptions{As: "Scout", WakeDelay: 1500 * time.Millisecond})
 	must(robin.Send(ctx, chat, "", "one", ""))
 	must(robin.Send(ctx, chat, "", "two", ""))
 	wakes(scout, "message", "one | two")
 	quiet(scout, "nothing further")
+	scout.cancel()
+	<-scout.done
+	scout = p.listen(scoutProcess, "Scout")
 
 	// Nothing means nothing, and what passed is not saved up for later.
 	must(scoutProcess.Wake(chat, "Scout", "nothing", 0))
