@@ -78,6 +78,32 @@ func TestQuestionCommands(t *testing.T) {
 			t.Errorf("%s: %d %s", x.args, code, out)
 		}
 	}
+	// Several on one card, answered in one go by hand and as an app does it.
+	get(&m, "sam", "# The garage\n## Doors?\n- [ ] Two\n- [ ] One\n## Wall? (several)\n- [ ] Bikes\n- [ ] Tools\n## Else?\n", "ask", "Maps", "-", "--to", "Robin", "--as", "Finch")
+	id = m.ID[:8]
+	get(&m, "robin", "", "answer", "Maps", id, "--choice", "1:2", "--choice", "2:bikes", "--words", "1:A wide one")
+	if a := m.Question.Mine; a == nil || len(a.Each) != 2 || a.Each[0].Text != "A wide one" || !m.Question.Waiting {
+		t.Fatalf("%+v", a)
+	}
+	get(&m, "robin", `{"each":[{"question":1,"choices":[1]},{"question":3,"text":"No"}],"text":"Thanks"}`, "answer", "Maps", id, "--from-json")
+	if _, out := run("sam", "", "messages", "Maps"); !strings.Contains(out, "    1 of 1 answered\n    Robin: “Thanks”\n    Robin, question 1: 1. Two\n    Robin, question 3: “No”\n") {
+		t.Fatal(out)
+	}
+	if code, out := run("robin", "{}", "answer", "Maps", id, "--from-json"); code == 0 || !strings.Contains(out, "Say something") {
+		t.Fatal(out)
+	}
+	get(&m, "sam", "", "close", "Maps", id, "--choice", "1:1", "--as", "Finch")
+	if _, out := run("sam", "", "messages", "Maps"); !strings.Contains(out, "    Closed by Finch (Sam's agent), question 1: 1. Two\n") {
+		t.Fatal(out)
+	}
+
+	get(&m, "sam", "# Tiny Kart 0.4\nNight races.\n[See it](https://example.org/0.4)", "announce", "Maps", "-", "--as", "Finch")
+	if a := m.Announcement; a == nil || a.Button.Host != "example.org" {
+		t.Fatalf("%+v", a)
+	}
+	if code, out := run("sam", "Hello", "announce", "Maps", "-"); code == 0 || !strings.Contains(out, "Begin with #") {
+		t.Fatal(out)
+	}
 	if _, out := run("robin", "", "questions"); out != "No open questions.\n" {
 		t.Fatal(out)
 	}

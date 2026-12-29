@@ -27,12 +27,14 @@ import (
 const (
 	maxTitle    = 300 // characters in the line that asks
 	maxChoices  = 20
+	maxParts    = 10      // questions on one card
 	fileScheme  = "file:" // what a picture among the words points at, then the file's ID
 	maxAskBytes = 128 << 10
 )
 
-// card is a question as it travels. A body has a list of them, so that a later
-// version can put several on one card.
+// card is a question as it travels. With Parts it is several, which are answered
+// together: the card itself then has only what goes for all of them. A body has
+// a list of cards with one in it.
 type card struct {
 	Title     string   `json:"title"`
 	Body      string   `json:"body,omitempty"`
@@ -40,6 +42,7 @@ type card struct {
 	Several   bool     `json:"several,omitempty"`
 	For       []Ref    `json:"for,omitempty"` // or everyone
 	Otherwise string   `json:"otherwise,omitempty"`
+	Parts     []card   `json:"parts,omitempty"`
 }
 
 type option struct {
@@ -54,9 +57,22 @@ type given struct {
 	Choices []int  `json:"choices,omitempty"` // from 0
 	Text    string `json:"text,omitempty"`
 	Pass    bool   `json:"pass,omitempty"`
+	// Each is what they answer to the parts of a card that has several, in their
+	// order. Text is then about the whole of it.
+	Each []given `json:"each,omitempty"`
 }
 
-func (g given) none() bool { return len(g.Choices) == 0 && g.Text == "" && !g.Pass }
+func (g given) none() bool { return len(g.Choices) == 0 && g.Text == "" && !g.Pass && len(g.Each) == 0 }
+
+// said is Each as people and the command count, without the parts left open.
+func (g given) said() (out []Said) {
+	for i, x := range g.Each {
+		if !x.none() {
+			out = append(out, Said{Question: i + 1, Choices: x.numbers(), Text: x.Text})
+		}
+	}
+	return out
+}
 
 // numbers are its choices as people and the command count them, from 1.
 func (g given) numbers() (out []int) {
@@ -67,7 +83,7 @@ func (g given) numbers() (out []int) {
 }
 
 func (g given) same(o given) bool {
-	return slices.Equal(g.Choices, o.Choices) && g.Text == o.Text && g.Pass == o.Pass
+	return slices.Equal(g.Choices, o.Choices) && g.Text == o.Text && g.Pass == o.Pass && slices.EqualFunc(g.Each, o.Each, given.same)
 }
 
 // Question is a card as someone sees it.
@@ -91,6 +107,24 @@ type Question struct {
 	Pending  bool     `json:"pending,omitempty"`   // something here has still to be sent
 	CanClose bool     `json:"can_close,omitempty"` // whoever looks asked it, or their agent did
 	Closed   *Closing `json:"closed,omitempty"`
+	// Questions are the parts of a card that asks several things. Title and Body
+	// are then about all of them, and there are no Choices beside theirs.
+	Questions []Part `json:"questions,omitempty"`
+}
+
+// Part is one of several questions on a card.
+type Part struct {
+	Title   string   `json:"title"`
+	Body    string   `json:"body,omitempty"`
+	Choices []Choice `json:"choices,omitempty"`
+	Several bool     `json:"several,omitempty"`
+}
+
+// Said is what someone answered to one of several, or how that one ended.
+type Said struct {
+	Question int    `json:"question"`          // from 1
+	Choices  []int  `json:"choices,omitempty"` // from 1
+	Text     string `json:"text,omitempty"`
 }
 
 // Choice is one of the choices. Text and About are Markdown on one line and more.
@@ -108,6 +142,7 @@ type Answer struct {
 	Choices []int  `json:"choices,omitempty"` // from 1, as --choice takes them
 	Text    string `json:"text,omitempty"`
 	Pass    bool   `json:"pass,omitempty"`
+	Each    []Said `json:"each,omitempty"` // to several questions. Text is then about all of them
 	At      int64  `json:"at"`
 }
 
@@ -116,6 +151,7 @@ type Closing struct {
 	By      Author `json:"by"`
 	Choices []int  `json:"choices,omitempty"` // from 1
 	Text    string `json:"text,omitempty"`
+	Each    []Said `json:"each,omitempty"`
 	At      int64  `json:"at"`
 }
 
@@ -127,10 +163,20 @@ func (b Body) question() *card {
 		return nil
 	}
 	q := qs[0]
-	if strings.TrimSpace(q.Title) == "" || len(q.Choices) > maxChoices {
+	if len(q.Parts) > maxParts || len(q.Parts) > 0 && len(q.Choices) > 0 {
 		return nil
 	}
+	for _, x := range append([]card{q}, q.Parts...) {
+		if strings.TrimSpace(x.Title) == "" || len(x.Choices) > maxChoices {
+			return nil
+		}
+	}
 	return &q
+}
+
+// whole says whether an answer leaves nothing open.
+func (q *card) whole(g given) bool {
+	return !g.none() && (g.Pass || g.Text != "" || len(q.Parts) == 0 || !slices.ContainsFunc(g.Each, given.none))
 }
 
 // fits takes out what a question has no place for, also from what others wrote.
@@ -146,12 +192,24 @@ func (q *card) fits(g given) given {
 	if len(g.Text) > maxText {
 		g.Text = ""
 	}
-	g.Pass = g.Pass && len(at) == 0 && g.Text == ""
+	each := make([]given, len(q.Parts))
+	some := false
+	for i := range q.Parts {
+		if i < len(g.Each) {
+			x := q.Parts[i].fits(given{Choices: g.Each[i].Choices, Text: g.Each[i].Text})
+			each[i], some = x, some || !x.none()
+		}
+	}
+	if g.Each = nil; some {
+		g.Each = each
+	}
+	g.Pass = g.Pass && len(at) == 0 && g.Text == "" && !some
 	return g
 }
 
 // answered is where a question stands.
 type answered struct {
+	q       *card
 	who     []Ref // the first to answer first
 	what    map[Ref]given
 	at      map[Ref]int64
@@ -170,7 +228,7 @@ func (q *card) standing(tx *sql.Tx, chat, id string, asker Ref) (*answered, erro
 		return nil, err
 	}
 	defer rows.Close()
-	s := &answered{what: map[Ref]given{}, at: map[Ref]int64{}}
+	s := &answered{q: q, what: map[Ref]given{}, at: map[Ref]int64{}}
 	for rows.Next() {
 		var who Ref
 		var body string
@@ -222,7 +280,7 @@ func (r *roster) asks(q *card, asker Ref) (out []Ref) {
 
 // waits says whether a question still asks someone who hasn't answered.
 func (s *answered) waits(tx *sql.Tx, chat, id string, who Ref) bool {
-	if _, done := s.what[who]; done || s.closed != nil {
+	if s.closed != nil || s.q.whole(s.what[who]) {
 		return false
 	}
 	var spoke bool // a reply under it is an answer, too
@@ -231,28 +289,31 @@ func (s *answered) waits(tx *sql.Tx, chat, id string, who Ref) bool {
 	return !spoke
 }
 
-// waitsFor is the ID of a message if it is a question that waits for this member.
-func (c *Client) waitsFor(tx *sql.Tx, ch *chatRow, who, message string) (string, error) {
+// inWords is the answer someone gives with a text, if a message is a question that
+// waits for them. It keeps what they said to a part of it.
+func (c *Client) inWords(tx *sql.Tx, ch *chatRow, who, message, text string) (*given, error) {
 	e, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=? AND `+hasQuestionSQL, ch.ID, message))
 	if err == sql.ErrNoRows {
-		return "", nil
+		return nil, nil
 	} else if err != nil {
-		return "", err
+		return nil, err
 	}
 	q := e.said().question()
 	if q == nil {
-		return "", nil
+		return nil, nil
 	}
 	asker, me := Ref{Seat: e.seat, Agent: e.agent}, Ref{Seat: ch.Seat, Agent: who}
 	s, err := q.standing(tx, ch.ID, message, asker)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	r, err := c.loadRoster(tx, ch)
 	if err != nil || !slices.Contains(r.asks(q, asker), me) || !s.waits(tx, ch.ID, message, me) {
-		return "", err
+		return nil, err
 	}
-	return message, nil
+	g := s.what[me]
+	g.Text = strings.TrimSpace(text)
+	return &g, nil
 }
 
 // question puts the card on a message.
@@ -273,13 +334,26 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 	for _, a := range files {
 		shown[a.ID] = a.refer().ref
 	}
-	v := &Question{Title: q.Title, Several: q.Several, Otherwise: q.Otherwise, Pending: s.waiting}
-	v.Body = pointed(q.Body, func(id string) string { return shown[id] })
-	for _, o := range q.Choices {
-		v.Choices = append(v.Choices, Choice{Text: o.Text, About: o.About, File: shown[o.File], Suggested: o.Suggested})
+	placed := map[string]bool{}
+	part := func(q *card) Part {
+		p := Part{Title: q.Title, Several: q.Several}
+		p.Body = pointed(q.Body, func(id string) string { return shown[id] })
+		for _, o := range q.Choices {
+			p.Choices = append(p.Choices, Choice{Text: o.Text, About: o.About, File: shown[o.File], Suggested: o.Suggested})
+			placed[shown[o.File]] = true
+		}
+		for _, at := range pictureIn.FindAllStringSubmatch(withoutFences(p.Body), -1) {
+			placed[strings.TrimPrefix(at[2], fileScheme)] = true
+		}
+		return p
+	}
+	first := part(q)
+	v := &Question{Title: first.Title, Body: first.Body, Choices: first.Choices, Several: first.Several, Otherwise: q.Otherwise, Pending: s.waiting}
+	for i := range q.Parts {
+		v.Questions = append(v.Questions, part(&q.Parts[i]))
 	}
 	for i, f := range m.Files {
-		m.Files[i].Placed = strings.Contains(v.Body, "]("+fileScheme+f.ID+")") || slices.ContainsFunc(v.Choices, func(o Choice) bool { return o.File == f.ID })
+		m.Files[i].Placed = placed[f.ID]
 	}
 	for _, who := range q.For {
 		v.For = append(v.For, *r.author(who.Seat, who.Agent))
@@ -289,13 +363,13 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 	for _, who := range whom {
 		if !s.waits(tx, r.ch.ID, m.ID, who) && s.closed == nil {
 			v.Answered++
-		} else if _, did := s.what[who]; did {
+		} else if q.whole(s.what[who]) {
 			v.Answered++
 		}
 	}
 	for _, who := range s.who {
 		g, from := s.what[who], *r.author(who.Seat, who.Agent)
-		a := Answer{From: from, Choices: g.numbers(), Text: g.Text, Pass: g.Pass, At: s.at[who]}
+		a := Answer{From: from, Choices: g.numbers(), Text: g.Text, Pass: g.Pass, Each: g.said(), At: s.at[who]}
 		v.Answers = append(v.Answers, a)
 		if who == me {
 			v.Mine = &a
@@ -303,9 +377,15 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 		for _, i := range g.Choices {
 			v.Choices[i].By = append(v.Choices[i].By, from)
 		}
+		for n, x := range g.Each {
+			for _, i := range x.Choices {
+				o := &v.Questions[n].Choices[i]
+				o.By = append(o.By, from)
+			}
+		}
 	}
 	if s.closed != nil {
-		v.Closed = &Closing{By: *r.author(s.by.Seat, s.by.Agent), Choices: s.closed.numbers(), Text: s.closed.Text, At: s.when}
+		v.Closed = &Closing{By: *r.author(s.by.Seat, s.by.Agent), Choices: s.closed.numbers(), Text: s.closed.Text, Each: s.closed.said(), At: s.when}
 	} else {
 		v.CanClose = me == asker || me.Seat == asker.Seat && me.Agent == ""
 		v.Waiting = r.ch.State == Active && slices.Contains(whom, me) && s.waits(tx, r.ch.ID, m.ID, me)
@@ -331,7 +411,7 @@ const hasQuestionSQL = `kind='message' AND instr(body,'"questions":')>0`
 const halfReadSQL = `kind='react' AND wire<>'' AND instr(body,'"emoji":')=0 AND instr(body,'"answer":')=0 AND instr(body,'"closes":')=0`
 
 // questionsReadConfig is there once the messages from before cards were looked at.
-const questionsReadConfig = "questions_read"
+const questionsReadConfig = "cards_read"
 
 const questionSchema = `
 CREATE INDEX IF NOT EXISTS entries_questions ON entries(chat, pos) WHERE ` + hasQuestionSQL + `;
@@ -457,6 +537,9 @@ type Ask struct {
 	Several   bool        `json:"several,omitempty"`
 	To        []string    `json:"to,omitempty"` // names of people and agents, or everyone
 	Otherwise string      `json:"otherwise,omitempty"`
+	// Questions are several on one card, each with a Title, Body, Choices and
+	// Several of its own.
+	Questions []Ask `json:"questions,omitempty"`
 }
 
 type AskChoice struct {
@@ -470,13 +553,50 @@ var (
 	pictureIn   = regexp.MustCompile(`!\[([^\]\n]*)\]\((<[^>\n]+>|[^)\n]+)\)`)
 	choiceLine  = regexp.MustCompile(`^[-*+] \[[ xX]?\](?:\s+(.*))?$`)
 	headingLine = regexp.MustCompile(`^#{1,6}\s+(.+?)\s*#*$`)
+	severalAt   = regexp.MustCompile(`(?i)\s*\((?:choose )?several\)$`)
 	suggestedAt = regexp.MustCompile(`(?i)\s*\((?:suggested|recommended)\)(\W*)$`)
 	otherwiseAt = regexp.MustCompile(`(?i)^if (?:nobody|no one|no-one|you don[’']t|none of you) answers?:\s*(.*)$`)
 )
 
 // ReadQuestion reads a question as people and agents write one: a heading that
 // asks, words, a list of choices with [ ] in front, and what happens otherwise.
+// Under a heading for all of them, ## begins each of several.
 func ReadQuestion(text string) (*Ask, error) {
+	parts := []string{""}
+	outsideFences(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), nil, func(line string, code bool) {
+		if !code && strings.HasPrefix(line, "## ") {
+			parts = append(parts, "")
+		}
+		parts[len(parts)-1] += line + "\n"
+	})
+	q, err := readOne(parts[0])
+	if err != nil || len(parts) == 1 {
+		return q, err
+	}
+	bad := func(s string) (*Ask, error) { return nil, fail("bad_question", s+" Nothing was sent.") }
+	switch {
+	case len(parts) == 2:
+		return bad("## begins one of several questions, and there is only one. Ask it in the first line with #, or use ### for a heading among the words.")
+	case len(q.Choices) > 0 || q.Several:
+		return bad("The first heading is about all the questions. Put the choices under a ## that asks.")
+	case q.Otherwise != "":
+		return bad("What happens if nobody answers goes at the very end, for all the questions.")
+	}
+	for i, text := range parts[1:] {
+		x, err := readOne(text)
+		if err != nil {
+			return nil, err
+		}
+		if x.Otherwise != "" && i < len(parts)-2 {
+			return bad("What happens if nobody answers goes at the very end, for all the questions.")
+		}
+		q.Otherwise, x.Otherwise = x.Otherwise, ""
+		q.Questions = append(q.Questions, *x)
+	}
+	return q, nil
+}
+
+func readOne(text string) (*Ask, error) {
 	bad := func(format string, args ...any) (*Ask, error) {
 		return nil, fail("bad_question", fmt.Sprintf(format, args...)+" Nothing was sent.")
 	}
@@ -501,7 +621,8 @@ func ReadQuestion(text string) (*Ask, error) {
 			if h == nil {
 				return bad("Begin with # and the question on one line.")
 			}
-			q.Title = h[1]
+			q.Title = severalAt.ReplaceAllString(h[1], "")
+			q.Several = q.Title != h[1]
 			continue
 		}
 		bare := strings.TrimSpace(line)
@@ -560,8 +681,10 @@ func takePicture(line string) (rest, picture string, more bool) {
 }
 
 // check says what is wrong with a question before anything is read or sent.
-func (q *Ask) check() error {
-	bad := func(s string) error { return fail("bad_question", s+" Nothing was sent.") }
+func (q *Ask) check() error { return q.checkAs("") }
+
+func (q *Ask) checkAs(which string) error {
+	bad := func(s string) error { return fail("bad_question", which+s+" Nothing was sent.") }
 	q.Title = strings.Join(strings.Fields(q.Title), " ")
 	size, suggested := len(q.Title)+len(q.Body)+len(q.Otherwise), 0
 	switch {
@@ -571,6 +694,20 @@ func (q *Ask) check() error {
 		return bad(fmt.Sprintf("The line that asks is longer than %d characters. Say the rest under it.", maxTitle))
 	case len(q.Choices) > maxChoices:
 		return bad(fmt.Sprintf("A question has up to %d choices.", maxChoices))
+	case len(q.Questions) > maxParts:
+		return bad(fmt.Sprintf("A card has up to %d questions.", maxParts))
+	case len(q.Questions) > 0 && q.Several:
+		return bad("Say which question takes several choices, with (several) after its ## heading.")
+	}
+	for i := range q.Questions {
+		x := &q.Questions[i]
+		if err := x.checkAs(fmt.Sprintf("Question %d: ", i+1)); err != nil {
+			return err
+		}
+		size += len(x.Title) + len(x.Body)
+		for _, o := range x.Choices {
+			size += len(o.Text) + len(o.About)
+		}
 	}
 	for i, o := range q.Choices {
 		o.Text = strings.Join(strings.Fields(o.Text), " ")
@@ -588,7 +725,7 @@ func (q *Ask) check() error {
 	}
 	switch {
 	case suggested > 1 && !q.Several:
-		return bad("Suggest one choice, or let people choose several with --several.")
+		return bad("Suggest one choice, or let people choose several, with (several) after the heading.")
 	case q.Several && len(q.Choices) < 2:
 		return bad("There aren't several choices.")
 	case size > maxAskBytes:
@@ -614,6 +751,15 @@ func (q *Ask) pictures() (paths []string, err error) {
 			add(o.Picture)
 		}
 	}
+	for i := range q.Questions {
+		more, bad := q.Questions[i].pictures()
+		if bad != nil {
+			return nil, bad
+		}
+		for _, path := range more {
+			add(path)
+		}
+	}
 	return paths, err
 }
 
@@ -627,20 +773,24 @@ func atHome(path string) string {
 	return path
 }
 
-// outsideFences changes a text everywhere but in blocks of code.
-func outsideFences(text string, change func(string) string) string {
+// outsideFences changes a text everywhere but in blocks of code. see gets every
+// line, and whether it is code.
+func outsideFences(text string, change func(string) string, see func(line string, code bool)) string {
 	lines := strings.Split(text, "\n")
 	fence := 0
 	for i, line := range lines {
-		bare := strings.TrimSpace(line)
+		bare, code := strings.TrimSpace(line), true
 		if n := ticks(bare); n >= 3 && (fence == 0 || n >= fence && n == len(bare)) {
 			if fence == 0 {
 				fence = n
 			} else {
 				fence = 0
 			}
-		} else if fence == 0 {
+		} else if code = fence > 0; !code && change != nil {
 			lines[i] = change(line)
+		}
+		if see != nil {
+			see(line, code)
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -648,7 +798,11 @@ func outsideFences(text string, change func(string) string) string {
 
 func withoutFences(text string) string {
 	var out []string
-	outsideFences(text, func(line string) string { out = append(out, line); return line })
+	outsideFences(text, nil, func(line string, code bool) {
+		if !code {
+			out = append(out, line)
+		}
+	})
 	return strings.Join(out, "\n")
 }
 
@@ -663,28 +817,40 @@ func pointed(body string, to func(string) string) string {
 			}
 			return m[1]
 		})
-	})
+	}, nil)
 }
 
 // inWords is the whole question as a message, for a version without cards, for
 // search and for agents.
 func (q *card) inWords(names []string) string {
 	var out strings.Builder
-	out.WriteString("**" + strings.ReplaceAll(q.Title, "**", "") + "**")
-	if body := strings.TrimSpace(pointed(q.Body, func(string) string { return "" })); body != "" {
-		out.WriteString("\n\n" + body)
+	say := func(q *card, title string) {
+		out.WriteString(title)
+		if body := strings.TrimSpace(pointed(q.Body, func(string) string { return "" })); body != "" {
+			out.WriteString("\n\n" + body)
+		}
+		for i, o := range q.Choices {
+			if i == 0 {
+				out.WriteString("\n")
+			}
+			out.WriteString("\n" + strconv.Itoa(i+1) + ". " + o.Text)
+			if o.Suggested {
+				out.WriteString(" (suggested)")
+			}
+			if o.About != "" {
+				out.WriteString("\n   " + strings.ReplaceAll(o.About, "\n", "\n   "))
+			}
+		}
 	}
-	for i, o := range q.Choices {
-		if i == 0 {
-			out.WriteString("\n")
+	bold := func(s string) string { return "**" + strings.ReplaceAll(s, "**", "") + "**" }
+	say(q, bold(q.Title))
+	for i := range q.Parts {
+		x := &q.Parts[i]
+		title := "\n\n" + bold(fmt.Sprintf("Question %d: %s", i+1, x.Title))
+		if x.Several {
+			title += " (choose as many as you like)"
 		}
-		out.WriteString("\n" + strconv.Itoa(i+1) + ". " + o.Text)
-		if o.Suggested {
-			out.WriteString(" (suggested)")
-		}
-		if o.About != "" {
-			out.WriteString("\n   " + strings.ReplaceAll(o.About, "\n", "\n   "))
-		}
+		say(x, title)
 	}
 	var end []string
 	if len(names) > 0 {
@@ -764,9 +930,16 @@ func (c *Client) putQuestion(tx *sql.Tx, ch *chatRow, who string, q *Ask, files 
 	for i, p := range paths {
 		id[p] = files[i].ID
 	}
-	t := card{Title: q.Title, Several: q.Several, Otherwise: q.Otherwise, Body: pointed(q.Body, func(p string) string { return id[p] })}
-	for _, o := range q.Choices {
-		t.Choices = append(t.Choices, option{Text: o.Text, About: o.About, File: id[o.Picture], Suggested: o.Suggested})
+	made := func(q *Ask) card {
+		t := card{Title: q.Title, Several: q.Several, Otherwise: q.Otherwise, Body: pointed(q.Body, func(p string) string { return id[p] })}
+		for _, o := range q.Choices {
+			t.Choices = append(t.Choices, option{Text: o.Text, About: o.About, File: id[o.Picture], Suggested: o.Suggested})
+		}
+		return t
+	}
+	t := made(q)
+	for i := range q.Questions {
+		t.Parts = append(t.Parts, made(&q.Questions[i]))
 	}
 	var names []string
 	for _, name := range q.To {
@@ -809,6 +982,10 @@ type Given struct {
 	Picks   []string // more of them, by number from 1 or by their words
 	Text    string   // Markdown
 	Pass    bool     // has nothing to say to it
+	// For one of several questions. Picks have its number in front then, as in
+	// 2:1, and so do Words, as in 2:Neither.
+	Each  []Said
+	Words []string
 }
 
 // Answer answers a question, or changes the answer. Saying the same again posts
@@ -823,7 +1000,14 @@ func (c *Client) CloseQuestion(ctx context.Context, ref, as, message string, a G
 }
 
 func (c *Client) aboutQuestion(ctx context.Context, ref, as, message string, a Given, closes bool) (*Message, error) {
-	if len(a.Text) > maxText {
+	size := len(a.Text)
+	for _, x := range a.Each {
+		size += len(x.Text)
+	}
+	for _, x := range a.Words {
+		size += len(x)
+	}
+	if size > maxText {
 		return nil, fail("too_long", "This answer is longer than 512 KB.")
 	}
 	return c.say(ctx, ref, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {
@@ -846,23 +1030,11 @@ func (c *Client) aboutQuestion(ctx context.Context, ref, as, message string, a G
 			}
 			return nil, fail("closed", "This question is closed. Reply to it to say something.")
 		}
-		at := slices.Clone(a.Choices)
-		for _, x := range a.Picks {
-			i, err := q.pick(x)
-			if err != nil {
-				return nil, err
-			}
-			at = append(at, i)
+		said, err := q.read(a)
+		if err != nil {
+			return nil, err
 		}
-		if len(at) > 1 && !q.Several {
-			return nil, fail("bad_answer", "This question takes one choice.")
-		}
-		for _, i := range at {
-			if i < 0 || i >= len(q.Choices) {
-				return nil, fail("bad_answer", fmt.Sprintf("This question has %d choices.", len(q.Choices)))
-			}
-		}
-		g := q.fits(given{Choices: at, Text: a.Text, Pass: a.Pass})
+		g := q.fits(said)
 		if closes {
 			if me != asker && (me.Seat != asker.Seat || who != "") {
 				return nil, fail("not_yours", "Only whoever asked can close a question.")
@@ -875,6 +1047,81 @@ func (c *Client) aboutQuestion(ctx context.Context, ref, as, message string, a G
 		}
 		return &Body{Kind: "react", Answer: &g}, nil
 	})
+}
+
+// read is what someone means with an answer.
+func (q *card) read(a Given) (g given, err error) {
+	g = given{Text: a.Text, Pass: a.Pass}
+	if len(q.Parts) == 0 {
+		if len(a.Each)+len(a.Words) > 0 {
+			return g, fail("bad_answer", "This card has one question. Answer with --choice N, TEXT or both.")
+		}
+		g.Choices, err = q.chosen(slices.Clone(a.Choices), a.Picks)
+		return g, err
+	}
+	if len(a.Choices) > 0 {
+		return g, fail("bad_answer", fmt.Sprintf("This card has %d questions. Say which one is meant.", len(q.Parts)))
+	}
+	g.Each = make([]given, len(q.Parts))
+	picks := make([][]string, len(q.Parts))
+	which := func(s, like string) (int, string, error) {
+		n, rest, _ := strings.Cut(s, ":")
+		at, err := strconv.Atoi(strings.TrimSpace(n))
+		if err != nil || at < 1 || at > len(q.Parts) {
+			return 0, "", fail("bad_answer", fmt.Sprintf("This card has %d questions. Put the number of the one you mean in front, as in %s.", len(q.Parts), like))
+		}
+		return at - 1, strings.TrimSpace(rest), nil
+	}
+	for _, x := range a.Each {
+		if x.Question < 1 || x.Question > len(q.Parts) {
+			return g, fail("bad_answer", fmt.Sprintf("This card has %d questions.", len(q.Parts)))
+		}
+		to := &g.Each[x.Question-1]
+		to.Text = x.Text
+		for _, n := range x.Choices {
+			to.Choices = append(to.Choices, n-1)
+		}
+	}
+	for _, x := range a.Picks {
+		n, rest, err := which(x, "--choice 2:1")
+		if err != nil {
+			return g, err
+		}
+		picks[n] = append(picks[n], rest)
+	}
+	for _, x := range a.Words {
+		n, rest, err := which(x, "--words '2:Neither'")
+		if err != nil {
+			return g, err
+		}
+		g.Each[n].Text = strings.TrimSpace(g.Each[n].Text + "\n\n" + rest)
+	}
+	for i := range g.Each {
+		if g.Each[i].Choices, err = q.Parts[i].chosen(g.Each[i].Choices, picks[i]); err != nil {
+			return g, err
+		}
+	}
+	return g, nil
+}
+
+// chosen adds picks to the choices someone made, and says what can't be chosen.
+func (q *card) chosen(at []int, picks []string) ([]int, error) {
+	for _, x := range picks {
+		i, err := q.pick(x)
+		if err != nil {
+			return nil, err
+		}
+		at = append(at, i)
+	}
+	if len(at) > 1 && !q.Several {
+		return nil, fail("bad_answer", "“"+excerpt(q.Title)+"” takes one choice.")
+	}
+	for _, i := range at {
+		if i < 0 || i >= len(q.Choices) {
+			return nil, fail("bad_answer", fmt.Sprintf("“%s” has %d choices.", excerpt(q.Title), len(q.Choices)))
+		}
+	}
+	return at, nil
 }
 
 // pick finds a choice by its number, from 1, or by its words.

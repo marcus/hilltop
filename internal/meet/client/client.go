@@ -115,6 +115,7 @@ type Body struct {
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
 	Preview     json.RawMessage   `json:"preview,omitempty"`   // of a link in Text: see linkCard
 	Questions   json.RawMessage   `json:"questions,omitempty"` // which Text says in words: see card
+	News        json.RawMessage   `json:"news,omitempty"`      // an announcement, which Text says in words: see news
 	Answer      *given            `json:"answer,omitempty"`    // to the question in ReplyTo
 	Closes      *given            `json:"closes,omitempty"`    // that question, and how it ended
 }
@@ -1157,7 +1158,8 @@ type Extra struct {
 	Files      []string // the paths of files to send with it
 	NoPreview  bool     // its links go without a preview
 
-	ask *Ask // see Ask
+	ask  *Ask      // see Ask
+	news *Announce // see Announce
 }
 
 // SendWith is Send with everything a message can have.
@@ -1253,19 +1255,23 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			}
 		}
 		clearMark(tx, ch.ID, who)
-		if x.Seen != "" && x.ask == nil && len(files) == 0 {
-			asked, err := c.waitsFor(tx, ch, who, x.Seen)
+		if x.Seen != "" && x.ask == nil && x.news == nil && len(files) == 0 {
+			g, err := c.inWords(tx, ch, who, x.Seen, text)
 			if err != nil {
 				return err
 			}
-			if asked != "" {
-				id, waits = asked, false
-				_, err := c.postWithID(tx, ch, Body{Kind: "react", Agent: who, ReplyTo: asked, Answer: &given{Text: strings.TrimSpace(text)}}, x.ID, false)
+			if g != nil {
+				id, waits = x.Seen, false
+				_, err := c.postWithID(tx, ch, Body{Kind: "react", Agent: who, ReplyTo: x.Seen, Answer: g}, x.ID, false)
 				return err
 			}
 		}
 		if b.Mentions, _ = c.mentions(tx, ch, text); x.ask != nil {
 			if err := c.putQuestion(tx, ch, who, x.ask, files, &b); err != nil {
+				return err
+			}
+		} else if x.news != nil {
+			if err := x.news.putNews(files, &b); err != nil {
 				return err
 			}
 		}

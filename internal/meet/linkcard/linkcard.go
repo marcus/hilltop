@@ -377,6 +377,9 @@ func known(ctx context.Context, hc *http.Client, u *url.URL) (*Card, []string, e
 	return nil, nil, nil
 }
 
+// Site is what people call the place a link goes to.
+func Site(u *url.URL) string { return site(u) }
+
 func site(u *url.URL) string {
 	host := strings.ToLower(u.Hostname())
 	for _, sub := range []string{"www.", "m.", "mobile.", "music."} {

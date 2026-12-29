@@ -35,6 +35,9 @@ func (c *Client) Edit(ctx context.Context, ref, as, message, text string) (*Mess
 		if e.said().question() != nil {
 			return nil, fail("is_question", "A question can't be edited, because answers refer to it. Delete it and ask again.")
 		}
+		if e.said().news() != nil {
+			return nil, fail("is_announcement", "An announcement can't be edited. Delete it and make it again.")
+		}
 		if e.said().Text == text {
 			return nil, nil
 		}

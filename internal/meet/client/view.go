@@ -134,6 +134,8 @@ type Message struct {
 	// Question is the card to show in place of Text, which says the same in words.
 	// Files that are on the card have Placed.
 	Question *Question `json:"question,omitempty"`
+	// Announcement is another card in place of Text.
+	Announcement *Announcement `json:"announcement,omitempty"`
 }
 
 // Opened is an open chat of the group that someone started.
@@ -455,6 +457,9 @@ func (b Body) quoted() string {
 	if q := b.question(); q != nil {
 		return excerpt(q.Title)
 	}
+	if n := b.news(); n != nil {
+		return excerpt(n.Title)
+	}
 	if s := b.shown(); s != "" {
 		return excerpt(s)
 	}
@@ -626,6 +631,9 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 		r.carry(&m, b)
 		m.Preview = b.card().view()
 		r.question(tx, &m, e, b)
+		if n := b.news(); n != nil && m.Question == nil {
+			n.announce(&m, b)
+		}
 		if r.asking != "" {
 			m.Preview.brief()
 		}

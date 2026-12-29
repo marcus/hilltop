@@ -74,6 +74,7 @@ var valueFlags = map[string]bool{
 	"tag":         true,
 	"in":          true,
 	"with":        true,
+	"words":       true,
 	"choice":      true,
 	"group-title": true,
 }
@@ -479,10 +480,45 @@ this computer, sent along. The rest is Markdown, as in any message.
   --reply ID      Ask in a message's thread. --also-to-chat shows it in the
                   chat too.
   --id ID         Optional message ID (32 hex digits), as for send.
+Several questions on one card are answered together. The heading is then about
+all of them, and each begins with ##. (several) after one lets people choose more
+than one there:
+
+  # Before I build the garage
+
+  ## Which doors?
+  - [ ] Two single ones (suggested)
+  - [ ] One wide one
+
+  ## What goes on the wall? (several)
+  - [ ] Bikes
+  - [ ] Tools
+
+  ## Anything else?
+
 A question can't be edited. Delete it and ask again.`,
 	},
+	"announce": {
+		flags: []string{"id"},
+		help: `Usage: PROG announce CHAT - [--as AGENT] <<'END'
+  ![The harbor at night](harbor.png)
+  # Tiny Kart 0.4 is out
+  Night races, and two new tracks.
+
+  [See what's new](https://example.org/tiny-kart/0.4)
+  END
+
+Tell everyone in a chat news, such as a release, on a card. The heading is the
+headline. One picture on a line of its own is a file on this computer, sent
+along. A last line that is only a link becomes the button, and people see where
+it goes. The picture, the words and the button can each be left out.
+
+It notifies like any message, and people react and reply to it as usual.
+  --id ID         Optional message ID (32 hex digits), as for send.
+An announcement can't be edited. Delete it and make it again.`,
+	},
 	"answer": {
-		flags: []string{"choice", "pass", "take-back"},
+		flags: []string{"choice", "words", "pass", "take-back", "from-json"},
 		help: `Usage: PROG answer CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT]
 
 Answer a question with a choice, with words, or with both. It is your whole
@@ -490,18 +526,27 @@ answer: answering again replaces it. Everyone in the chat sees it, and it wakes
 only an agent that asked. TEXT is Markdown, and - reads standard input.
   --choice N     A choice's number, from 1, or its words. Repeat it where several
                  can be chosen.
+  --words N:TEXT On a card with several questions, your words for one of them.
+                 Put its number before a choice, too: --choice 2:1. TEXT by
+                 itself is about the whole card, and what you leave out stays
+                 open. Give all your answers at once.
+  --from-json    Read {"each":[{"question":1,"choices":[2],"text":"…"}],
+                 "text":"…"} from standard input.
   --pass         Say that you have nothing to say to it.
   --take-back    Take your answer back.
 Offline or with --local it waits in the profile to be sent.`,
 	},
 	"close": {
-		flags: []string{"choice"},
+		flags: []string{"choice", "words", "from-json"},
 		help: `Usage: PROG close CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT]
 
 End a question you asked and say what was decided, or why it isn't needed any
 more. The card keeps that and takes no more answers. It wakes and notifies
 nobody. A person can close what their own agent asked.
-  --choice N     The choice you went with: its number, from 1, or its words.`,
+  --choice N     The choice you went with: its number, from 1, or its words.
+                 On a card with several questions, --choice 2:1 and
+                 --words 2:TEXT say how one of them ended, and --from-json
+                 reads all of it as for answer.`,
 	},
 	"questions": {
 		help: `Usage: PROG questions [CHAT] [--as AGENT] [--json]

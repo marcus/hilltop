@@ -75,6 +75,8 @@ Talking
                                Answer one, with a choice, words or both.
   close CHAT QUESTION-ID [--choice N] [TEXT]
                                End one you asked, and say what was decided.
+  announce CHAT -              Tell everyone news, on a card with a picture, a
+                               headline and a button that opens a link.
   questions [CHAT]             Those that wait for you, and those you asked.
   replying CHAT [--reply MESSAGE]
                                Show for 75 seconds that your answer is coming.
@@ -136,6 +138,7 @@ type args struct {
 	with  []string        // every --with, in order
 	to    []string        // every --to, in order
 	picks []string        // every --choice, in order
+	words []string        // --words, for one of several questions
 }
 
 func parseBool(v string) (bool, bool) {
@@ -198,7 +201,7 @@ func parse(argv []string) (*args, error) {
 			value = argv[i]
 		}
 		// An empty one is a script that lost the name it meant to give. Without this it would speak for the person here.
-		if value == "" && (name == "profile" || name == "as" || name == "with" || name == "to" || name == "choice") {
+		if value == "" && (name == "profile" || name == "as" || name == "with" || name == "to" || name == "choice" || name == "words") {
 			fail(usage("--" + name + " needs a value."))
 			continue
 		}
@@ -213,6 +216,10 @@ func parse(argv []string) (*args, error) {
 		}
 		if name == "choice" {
 			a.picks = append(a.picks, value)
+			continue
+		}
+		if name == "words" {
+			a.words = append(a.words, value)
 			continue
 		}
 		if name == "to" {
@@ -354,7 +361,7 @@ func usualProfile() string {
 }
 
 // onChat are the commands whose first argument is a chat or a group.
-var onChat = strings.Fields("add answer ask bring browse catch-up chat close delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
+var onChat = strings.Fields("add announce answer ask bring browse catch-up chat close delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
 
 func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.Writer) error {
 	cmd := a.pos[0]
@@ -391,7 +398,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 	// what is here. Listening runs until interrupted.
 	if cmd != "listen" {
 		limit := 30 * time.Second
-		if cmd == "fetch" || cmd == "retry" || cmd == "send" && (len(a.files) > 0 || a.flags["from-json"] != "") {
+		if cmd == "fetch" || cmd == "retry" || cmd == "ask" || cmd == "announce" || cmd == "send" && (len(a.files) > 0 || a.flags["from-json"] != "") {
 			limit = moving
 		} else if cmd == "pair" && len(a.pos) > 1 && a.pos[1] == "join" {
 			limit = 150 * time.Second
@@ -759,7 +766,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		for _, x := range a.picks {
 			q.Choices = append(q.Choices, client.AskChoice{Text: x})
 		}
-		q.To, q.Several = a.to, a.flags["several"] != ""
+		q.To, q.Several = a.to, q.Several || a.flags["several"] != ""
 		x := client.Extra{ID: a.flags["id"], Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != ""}
 		if x.AlsoToChat && x.Reply == "" {
 			return usage("--also-to-chat goes with --reply. Without --reply a question is in the chat already.")
@@ -771,6 +778,25 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return sent(m, show(m, func() { said(stdout, m) }))
+	case "announce":
+		if err := a.need(2, "announce CHAT - [--as AGENT]"); err != nil {
+			return err
+		}
+		text, err := words(a.pos[2:], stdin)
+		if err != nil {
+			return err
+		}
+		n, err := client.ReadAnnouncement(text)
+		if err != nil {
+			return err
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		m, err := c.Announce(ctx, a.pos[1], as, *n, client.Extra{ID: a.flags["id"]})
+		if err != nil {
+			return err
+		}
+		return sent(m, show(m, func() { said(stdout, m) }))
 	case "answer", "close":
 		if err := a.need(2, cmd+" CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT]"); err != nil {
 			return err
@@ -778,8 +804,20 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if len(a.pos) < 3 {
 			return usage("Usage: " + cmd + " CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT].")
 		}
-		g := client.Given{Picks: a.picks}
-		if len(a.pos) > 3 {
+		g := client.Given{Picks: a.picks, Words: a.words}
+		if a.flags["from-json"] != "" {
+			if len(a.pos) > 3 || len(a.picks)+len(a.words) > 0 {
+				return usage("--from-json has the whole answer. Leave out the rest.")
+			}
+			var in struct {
+				Text string        `json:"text"`
+				Each []client.Said `json:"each"`
+			}
+			if err := json.NewDecoder(io.LimitReader(stdin, 4<<20)).Decode(&in); err != nil {
+				return usage(`--from-json reads {"each":[{"question":1,"choices":[2],"text":"…"}],"text":"…"} from standard input.`)
+			}
+			g.Text, g.Each = in.Text, in.Each
+		} else if len(a.pos) > 3 {
 			var err error
 			if g.Text, err = words(a.pos[3:], stdin); err != nil {
 				return err
@@ -787,7 +825,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		g.Pass = a.flags["pass"] != ""
 		back := a.flags["take-back"] != ""
-		if said := len(a.picks) > 0 || strings.TrimSpace(g.Text) != ""; said && (g.Pass || back) || g.Pass && back {
+		if said := len(a.picks)+len(a.words)+len(g.Each) > 0 || strings.TrimSpace(g.Text) != ""; said && (g.Pass || back) || g.Pass && back {
 			return usage("--pass and --take-back go alone.")
 		} else if !said && !g.Pass && !back {
 			return usage("Say something, with --choice N, TEXT or both.")
@@ -1583,10 +1621,10 @@ func printAnswers(w io.Writer, q *client.Question) {
 	if q == nil {
 		return
 	}
-	say := func(who string, choices []int, text string) {
+	say := func(who string, of []client.Choice, choices []int, text string) {
 		var said []string
 		for _, i := range choices {
-			said = append(said, fmt.Sprintf("%d. %s", i, one(q.Choices[i-1].Text)))
+			said = append(said, fmt.Sprintf("%d. %s", i, one(of[i-1].Text)))
 		}
 		if text != "" {
 			said = append(said, "“"+text+"”")
@@ -1596,15 +1634,23 @@ func printAnswers(w io.Writer, q *client.Question) {
 		}
 		fmt.Fprintln(w, "    "+who+": "+strings.ReplaceAll(strings.Join(said, "  "), "\n", "\n      "))
 	}
+	all := func(who string, choices []int, text string, each []client.Said) {
+		if len(each) == 0 || len(choices) > 0 || text != "" {
+			say(who, q.Choices, choices, text)
+		}
+		for _, x := range each {
+			say(fmt.Sprintf("%s, question %d", who, x.Question), q.Questions[x.Question-1].Choices, x.Choices, x.Text)
+		}
+	}
 	fmt.Fprintf(w, "    %d of %d answered\n", q.Answered, q.Asked)
 	for _, x := range q.Answers {
-		say(one(x.From.Label), x.Choices, x.Text)
+		all(one(x.From.Label), x.Choices, x.Text, x.Each)
 	}
 	if x := q.Closed; x != nil {
-		if len(x.Choices) == 0 && x.Text == "" {
+		if len(x.Choices)+len(x.Each) == 0 && x.Text == "" {
 			fmt.Fprintln(w, "    Closed by "+one(x.By.Label))
 		} else {
-			say("Closed by "+one(x.By.Label), x.Choices, x.Text)
+			all("Closed by "+one(x.By.Label), x.Choices, x.Text, x.Each)
 		}
 	}
 }
