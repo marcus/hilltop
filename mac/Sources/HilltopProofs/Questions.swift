@@ -11,11 +11,28 @@ import SwiftUI
     let only = ProcessInfo.processInfo.environment["ONLY"].map { $0.split(separator: ",").map(String.init) }
     for ask in Sample.Ask.allCases where only?.contains(ask.rawValue) != false {
         let s = await store(Sample.question(ask, looks: looks))
-        try await shoot(MainWindow(store: s), ask.rawValue, to: out, size: ask == .many ? NSSize(width: 980, height: 1000) : usual)
-        guard [.asked, .answered, .decided, .several, .sentences, .words, .among].contains(ask) else { continue }
+        try await shoot(MainWindow(store: s), ask.rawValue, to: out, size: ask == .many || ask.rawValue.hasPrefix("set") ? NSSize(width: 980, height: 1000) : usual)
+        guard [.asked, .answered, .decided, .several, .sentences, .words, .among, .set, .setAnswered].contains(ask) else { continue }
         if ask != .among { try await shoot(MainWindow(store: s).dynamicTypeSize(.accessibility2), ask.rawValue + "-large-text", to: out, size: NSSize(width: 980, height: 1300)) }
         s.openThread("ask")
         try await shoot(MainWindow(store: s), ask.rawValue + "-thread", to: out, size: small)
+    }
+    if only?.contains("news") != false {
+        let hero = try Drawings.track("hero.png", 1600, 800, in: art, bend: 0.6)
+        for (name, picture) in [("news", hero), ("news-plain", nil)] {
+            let s = await store(Sample.announcement(picture))
+            try await shoot(MainWindow(store: s), name, to: out, size: usual); s.openThread("news"); try await shoot(MainWindow(store: s), name + "-thread", to: out, size: small)
+        }
+    }
+    if only?.contains("set-writing") != false {
+        let tall = NSSize(width: 980, height: 1000), s = await store(Sample.question(.set, looks: looks))
+        s.answer("ask", 0, with: nil, choices: [0]); s.answer("ask", 1, with: "But not before Friday", choices: [0]); try await shoot(MainWindow(store: s), "set-marked", to: out, size: tall)
+        s.viewing = Viewing(message: "ask", file: "pixel", among: true, part: 0); try await shoot(MainWindow(store: s), "set-viewer", to: out, size: usual)
+        let c = await store(Sample.question(.setAnswered, looks: looks))
+        c.changeAnswers("ask"); try await shoot(MainWindow(store: c), "set-changing", to: out, size: tall)
+        c.keep.answering = [:]; c.beginClosing("ask"); c.answer("ask", 0, with: nil, choices: [0]); try await shoot(MainWindow(store: c), "set-closing", to: out, size: tall)
+        let l = await store(Sample.question(.setDecided, looks: looks))
+        l.answer("ask", 0, with: "Painterly, but dar", choices: nil); try await shoot(MainWindow(store: l), "set-left", to: out, size: tall)
     }
     guard only == nil || only?.contains("writing") == true else { return }
     // Words on their way, choices that are marked, and the viewer.

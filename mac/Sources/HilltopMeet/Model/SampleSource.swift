@@ -146,7 +146,7 @@ public actor SampleSource: ShareSource {
     @discardableResult public func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response, as author: Author) throws -> Message {
         try change(question, in: chat) {
             var q = $0
-            q.closed = .init(by: author, choices: response.choices.isEmpty ? nil : response.choices, text: response.text.isEmpty ? nil : response.text, at: now().milliseconds)
+            q.closed = .init(by: author, choices: response.choices.isEmpty ? nil : response.choices, text: response.text.isEmpty ? nil : response.text, each: response.each.isEmpty ? nil : response.each, at: now().milliseconds)
             q.waiting = nil; q.canClose = nil
             return q
         }

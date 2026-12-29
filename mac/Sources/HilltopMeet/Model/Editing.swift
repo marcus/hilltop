@@ -8,8 +8,8 @@ public struct Edit: Codable, Equatable, Sendable {
 }
 
 extension Message {
-    /// Your own words, once they have been sent. Files stay as they are, and so does a question, because answers go by its choices.
-    func canEdit(in chat: Chat) -> Bool { chat.isActive && isTalk && from?.isMe == true && question == nil && !text.isEmpty && !isPlaceholder && (failed ?? "").isEmpty }
+    /// Your own words, once they have been sent. Files stay as they are, and so do a question, because answers go by its choices, and an announcement.
+    func canEdit(in chat: Chat) -> Bool { chat.isActive && isTalk && from?.isMe == true && question == nil && announcement == nil && !text.isEmpty && !isPlaceholder && (failed ?? "").isEmpty }
 }
 
 extension ChatStore {

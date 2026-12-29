@@ -95,6 +95,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var text: String
     /// A card in place of the words, which say the same.
     public var question: Question?
+    /// Another card in place of them.
+    public var announcement: Announcement?
     /// Its words have changed since it was sent. These are the latest.
     public var edited: Bool?
     /// Taken back since. It has no words any more, and is here only for its replies.
@@ -126,7 +128,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, question, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
+        case id, chat, pos, at, kind, from, text, question, announcement, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
     }
 
     public var date: Date { Date(milliseconds: at) }

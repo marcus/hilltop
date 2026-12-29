@@ -32,9 +32,10 @@ enum Scenes {
         case "duplicate-names": source = Sample.duplicateNames()
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
+        case "news", "news-plain": source = Sample.announcement(scene == "news" ? art.wide : nil)
         case "ask-groups", "ask-groups-folded": source = Sample.groups()
         case let scene where scene.hasPrefix("ask-"):
-            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-viewer-chosen" ? .answered : scene == "ask-closing" ? .noted : scene == "ask-left" ? .decided : .asked), looks: art.looks)
+            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-viewer-chosen" ? .answered : scene == "ask-closing" ? .noted : scene == "ask-left" ? .decided : scene == "ask-set-marked" ? .set : scene == "ask-set-changing" ? .setAnswered : .asked), looks: art.looks)
         case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
@@ -58,6 +59,7 @@ enum Scenes {
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
             switch scene {
             case "ask-list": break
+            case "news", "news-plain": store.show("kart")
             case "ask-groups", "ask-groups-folded":
                 try? await Task.sleep(for: .milliseconds(400))
                 await store.ask("Which look for the start screen? The menu needs one by Friday", in: "menu"); await store.ask("May I move the save files?", in: "tracks")
@@ -66,6 +68,8 @@ enum Scenes {
                 store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }
                 if scene == "ask-writing", let m = store.messages["kart"]?.last { try? await Task.sleep(for: .milliseconds(600)); store.write(on: m); store.write("Neither, but show me the first one ", on: m) }
                 if scene == "ask-chosen" { store.answer("ask", with: nil, choices: [0]) }
+                if scene == "ask-set-marked" { store.answer("ask", 0, with: nil, choices: [0]); store.answer("ask", 1, with: "But not before Friday", choices: [0]) }
+                if scene == "ask-set-changing" { store.changeAnswers("ask") }
                 if scene == "ask-left" { store.answer("ask", with: "With bolder sha", choices: nil) }
                 if scene == "ask-marked" { store.answer("ask", with: nil, choices: [0, 1]) }
                 if scene == "ask-closing" { try? await Task.sleep(for: .milliseconds(600)); store.beginClosing("ask"); store.keep.answering["ask"]?.choices = [0]; store.keep.answering["ask"]?.text = "Robin and I agreed on the call." }

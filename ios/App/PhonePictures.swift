@@ -14,18 +14,20 @@ struct PhonePictures: View {
     @State private var bare = false
     /// The question whose choices these are, when one was opened from it.
     @State private var question: Message.ID?
+    @State private var part: Int?
 
     init(store: ChatStore, thread: Message.ID?) {
         self.store = store; self.thread = thread
         _page = State(initialValue: store.viewing.map { Page(message: $0.message, file: $0.file) })
         _question = State(initialValue: store.viewing.flatMap { $0.among ? $0.message : nil })
+        _part = State(initialValue: store.viewing?.part)
     }
 
-    private var all: [(page: Page, message: Message, file: Attachment)] { (question.map(store.choices) ?? store.gallery(in: thread)).map { (Page(message: $0.message.id, file: $0.file.id), $0.message, $0.file) } }
+    private var all: [(page: Page, message: Message, file: Attachment)] { (question.map { store.choices(of: $0, part) } ?? store.gallery(in: thread)).map { (Page(message: $0.message.id, file: $0.file.id), $0.message, $0.file) } }
 
     var body: some View {
         let all = all, at = all.firstIndex { $0.page == page }, shown = at.map { all[$0] }
-        let choice = question == nil ? nil : shown.flatMap { store.choice(with: $0.file, of: $0.message) }
+        let choice = question == nil ? nil : shown.flatMap { store.choice(with: $0.file, of: $0.message, part) }
         let chooses = question != nil && (all.first.flatMap { one in store.chat(one.message.chat).map(one.message.canAnswer) } ?? false)
         NavigationStack {
             ScrollView(.horizontal) {
@@ -42,8 +44,8 @@ struct PhonePictures: View {
                 ToolbarItem(placement: .principal) {
                     if let shown {
                         VStack(spacing: 0) {
-                            Text(choice.map { shown.message.question!.options[$0].name } ?? shown.file.name).font(.heading).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
-                            Text(choice.map { shown.message.place(of: $0, among: all.count, at: at ?? 0) } ?? [shown.message.from?.isMe == true ? "You" : shown.message.from?.name, ChatTime.brief(shown.message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
+                            Text(choice.map { shown.message.question!.part(part).options[$0].name } ?? shown.file.name).font(.heading).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
+                            Text(choice.map { shown.message.place(of: $0, part, among: all.count, at: at ?? 0) } ?? [shown.message.from?.isMe == true ? "You" : shown.message.from?.name, ChatTime.brief(shown.message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
                                 .font(.detail).foregroundStyle(Color(theme.secondary))
                         }.lineLimit(1).accessibilityElement(children: .combine)
                     }
@@ -59,12 +61,12 @@ struct PhonePictures: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark", role: .close) { store.viewing = nil }.tint(Color(theme.ink)) }
             }
             .overlay(alignment: .bottom) {
-                if chooses, let shown, let choice, !bare { ChoosePicture(store: store, message: shown.message, choice: choice) { store.viewing = nil }.padding(.bottom, 8).transition(.opacity) }
+                if chooses, let shown, let choice, !bare { ChoosePicture(store: store, message: shown.message, part: part, choice: choice) { store.viewing = nil }.padding(.bottom, 8).transition(.opacity) }
             }
             .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar, .bottomBar)
         }
         .statusBarHidden(bare).animation(motion.quick, value: bare)
-        .onChange(of: page) { if let page, store.viewing != nil { store.viewing = Viewing(message: page.message, file: page.file, thread: thread, among: question != nil) } }
+        .onChange(of: page) { if let page, store.viewing != nil { store.viewing = Viewing(message: page.message, file: page.file, thread: thread, among: question != nil, part: part) } }
         .onChange(of: all.isEmpty) { _, none in if none { store.viewing = nil } }
         .onDisappear { store.files.lookAway() }
     }

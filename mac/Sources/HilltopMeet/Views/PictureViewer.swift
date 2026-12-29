@@ -16,7 +16,8 @@ struct PictureViewer: View {
     @FocusState private var focused: Bool
     private static let edge = EdgeInsets(top: 64, leading: 72, bottom: 32, trailing: 72)
     /// The choice of a question it belongs to, and room under it to choose it.
-    private var choice: Int? { store.viewing?.among == true ? store.choice(with: file, of: message) : nil }
+    private var choice: Int? { store.viewing?.among == true ? store.choice(with: file, of: message, part) : nil }
+    private var part: Int? { store.viewing?.part }
     private var foot: CGFloat { choice != nil && store.chat(message.chat).map(message.canAnswer) == true ? 68 : 0 }
 
     var body: some View {
@@ -98,7 +99,7 @@ struct PictureViewer: View {
     private var controls: some View {
         ZStack {
             VStack(spacing: 1) {
-                Text(choice.map { message.question!.options[$0].name } ?? file.name).font(theme.type.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
+                Text(choice.map { message.question!.part(part).options[$0].name } ?? file.name).font(theme.type.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
                 Text(choice.map { place($0) } ?? [message.from?.isMe == true ? "You" : message.from?.name, ChatTime.brief(message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
                     .font(theme.type.detail).foregroundStyle(Color(theme.secondary))
             }
@@ -116,12 +117,12 @@ struct PictureViewer: View {
                 step(1, "Next Picture", "chevron.right")
             }.padding(.horizontal, 16)
             if let choice, foot > 0 {
-                ChoosePicture(store: store, message: message, choice: choice, done: close).keyboardShortcut(.defaultAction)
+                ChoosePicture(store: store, message: message, part: part, choice: choice, done: close).keyboardShortcut(.defaultAction)
                     .frame(height: foot).frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
     }
-    private func place(_ choice: Int) -> String { message.place(of: choice, among: store.gallery.count, at: store.gallery.firstIndex { $0.file.id == file.id } ?? 0) }
+    private func place(_ choice: Int) -> String { message.place(of: choice, part, among: store.gallery.count, at: store.gallery.firstIndex { $0.file.id == file.id } ?? 0) }
 
     @ViewBuilder private func step(_ by: Int, _ label: String, _ symbol: String) -> some View {
         let all = store.gallery

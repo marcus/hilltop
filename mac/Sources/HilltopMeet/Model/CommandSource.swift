@@ -73,6 +73,11 @@ public struct CommandSource: ShareSource {
     public func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message { try await tell("close", question, chat, response) }
     /// It counts choices from 1, and reads the words from standard input.
     private func tell(_ command: String, _ question: Message.ID, _ chat: Chat.ID, _ response: Question.Response, _ alone: [String] = []) async throws -> Message {
+        if alone.isEmpty, !response.each.isEmpty {
+            struct Whole: Encodable { let each: [Question.Said], text: String }
+            let after: Message = try await run([command, chat, question, "--local", "--from-json"], input: String(decoding: try JSONEncoder().encode(Whole(each: response.each, text: response.text)), as: UTF8.self))
+            return after.printable
+        }
         let words = response.text.isEmpty ? nil : response.text
         let after: Message = try await run([command, chat, question, "--local"] + (alone.isEmpty ? response.choices.flatMap { ["--choice", "\($0 + 1)"] } + (words == nil ? [] : ["-"]) : alone), input: alone.isEmpty ? words : nil)
         return after.printable

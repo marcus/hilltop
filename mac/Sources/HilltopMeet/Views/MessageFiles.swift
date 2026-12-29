@@ -8,7 +8,7 @@ struct MessageFiles: View {
     var body: some View {
         if let store {
             // Those on a question's card are there already.
-            let below = (message.files ?? []).filter { $0.placed != true || message.question == nil }
+            let below = (message.files ?? []).filter { $0.placed != true || !message.isCard }
             let pictures = below.filter { $0.isPicture && $0.gone != true }, rows = below.filter { !$0.isPicture || $0.gone == true }
             VStack(alignment: .leading, spacing: 4) {
                 if !pictures.isEmpty {
@@ -57,6 +57,7 @@ struct PictureTile: View {
     var corner: CGFloat = 12
     /// It belongs to a choice. The other choices' pictures are its neighbors then.
     var among = false
+    var part: Int?
     /// For several side by side, which are cropped a little to one shape.
     static func ratio(_ shape: CGSize) -> CGFloat { shape.width > 0 && shape.height > 0 ? min(max(shape.width / shape.height, 0.8), 2) : 1.6 }
     @Environment(\.inThread) private var thread
@@ -102,9 +103,9 @@ struct PictureTile: View {
 
     private func press() {
         #if os(iOS)
-        if image != nil { return store.view(file, of: message, in: thread, among: among) }
+        if image != nil { return store.view(file, of: message, in: thread, among: among, part: part) }
         #endif
-        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within ?? edges?.frame(), among: among) } else { store.files.show(file, of: message, in: thread, asked: true) }
+        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within ?? edges?.frame(), among: among, part: part) } else { store.files.show(file, of: message, in: thread, asked: true) }
     }
 
     @ViewBuilder private var note: some View {

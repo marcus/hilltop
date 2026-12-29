@@ -93,7 +93,7 @@ struct PhoneMessage: View {
         }
     }
 
-    private var hasCard: Bool { message.question != nil && store != nil }
+    private var hasCard: Bool { message.isCard && store != nil }
     private var isMe: Bool { message.from?.isMe == true }
     private var canReact: Bool { message.canReact(in: chat) }
     /// The open thread it shows in. Nil in the chat.
@@ -125,6 +125,8 @@ struct PhoneMessage: View {
             if message.deleted == true { Text(Message.gone).foregroundStyle(Color(theme.secondary)) }
             if let store, let question = message.question {
                 QuestionCard(store: store, chat: chat, message: message, question: question) { AnyView(PhoneAnswerField(writing: $0)) }.modifier(ComesIn(.words, coming)).isSpot(block: nil)
+            } else if let store, let news = message.announcement {
+                AnnouncementCard(store: store, chat: chat, message: message, news: news).modifier(ComesIn(.words, coming)).isSpot(block: nil)
             } else if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
             Group {
                 if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil) }
@@ -161,7 +163,7 @@ struct PhoneMessage: View {
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
-        parts += [message.deleted == true ? Message.gone : message.question?.introduced ?? MessageBlock.spoken(message.text)] + (message.files ?? []).filter { !hasCard || $0.placed != true }.map(spoken) + [message.preview?.spoken ?? ""]
+        parts += [message.deleted == true ? Message.gone : message.question?.introduced ?? message.announcement?.introduced ?? MessageBlock.spoken(message.text)] + (message.files ?? []).filter { !hasCard || $0.placed != true }.map(spoken) + [message.preview?.spoken ?? ""]
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         if let unseen { parts.append(unseen) }

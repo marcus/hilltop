@@ -43,6 +43,7 @@ struct MessageRow: View {
                             .modifier(ComesIn(.words, coming)).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 }
                     }
                     #endif
+                    if let store, message.question == nil, let news = message.announcement { AnnouncementCard(store: store, chat: chat, message: message, news: news).modifier(ComesIn(.words, coming)).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     if !message.text.isEmpty, !editing, !hasCard { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
                     Group {
                         if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
@@ -128,7 +129,7 @@ struct MessageRow: View {
     }
     private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
     private var isPlaying: Bool { store?.playing == Playing(message: message.id, thread: thread) }
-    private var hasCard: Bool { message.question != nil && store != nil }
+    private var hasCard: Bool { message.isCard && store != nil }
     private var canReact: Bool { message.canReact(in: chat) }
     private var canReply: Bool { chat.isActive && message.pos != nil }
     private var names: [String] { message.names(in: chat) }
@@ -140,7 +141,7 @@ struct MessageRow: View {
             parts.append("replying to " + (chat.replyAuthorName(for: r) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
-        parts.append(message.deleted == true ? Message.gone : message.question?.introduced ?? MessageBlock.spoken(message.text))
+        parts.append(message.deleted == true ? Message.gone : message.question?.introduced ?? message.announcement?.introduced ?? MessageBlock.spoken(message.text))
         for file in message.files ?? [] where file.placed != true || !hasCard { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let page = message.preview { parts.append(page.spoken) }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }

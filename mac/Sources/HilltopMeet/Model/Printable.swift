@@ -34,7 +34,7 @@ extension Message {
         m.reactions = reactions?.map { .init(emoji: $0.emoji.printable(), by: $0.by.map(\.printable), mine: $0.mine) }
         m.failed = failed?.printable(); m.seenBy = seenBy?.map(\.label)
         m.preview = preview?.printable; m.summary = summary?.printable(); m.files = files?.map { var f = $0; f.name = f.name.printable(); return f }
-        m.opened?.title = opened?.title.printable() ?? ""; m.question = question?.printable
+        m.opened?.title = opened?.title.printable() ?? ""; m.question = question?.printable; m.announcement = announcement?.printable
         return m
     }
 }

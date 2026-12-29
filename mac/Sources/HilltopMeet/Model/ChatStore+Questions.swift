@@ -20,31 +20,33 @@ struct Saying {
 
 extension ChatStore {
     /// The choices that show as yours: those you have marked, or those you have answered.
-    func marks(on m: Message) -> [Int] {
+    /// `part` is one of several questions on a card, here and below.
+    func marks(on m: Message, _ part: Int? = nil) -> [Int] {
         let draft = keep.answering[m.id]
-        return draft?.choices ?? (draft?.closes == true ? [] : m.question?.mine?.choices ?? [])
+        return draft?[part].choices ?? (draft?.closes == true ? [] : m.question?.part(part).mine?.choices ?? [])
     }
     /// The choice whose picture is on show, if it was opened from a question.
-    func choice(with file: Attachment, of m: Message) -> Int? { m.question?.options.firstIndex { $0.file == file.id } }
+    func choice(with file: Attachment, of m: Message, _ part: Int? = nil) -> Int? { m.question?.part(part).options.firstIndex { $0.file == file.id } }
     /// All that you would answer now.
     func response(to m: Message) -> Question.Response {
         guard let q = m.question else { return .init() }
-        let draft = keep.answering[m.id]
-        return .init(choices: marks(on: m), text: draft?.text == nil ? q.mine?.words ?? "" : draft!.words)
+        func words(_ part: Int?) -> String { keep.answering[m.id].flatMap { $0[part].text == nil ? nil : $0[part].words } ?? self.words(on: m, part) }
+        let each = q.places.compactMap { $0 }.map { Question.Said(question: $0, choices: marks(on: m, $0), text: words($0)) }
+        return .init(choices: marks(on: m), text: words(nil), each: each.filter { $0.choices != nil || $0.text != nil })
     }
     /// There is something to send that you haven't said yet.
     func hasAnswer(to m: Message) -> Bool {
         guard let q = m.question, let draft = keep.answering[m.id] else { return false }
         let now = response(to: m)
         if draft.closes == true { return !now.isNothing }
-        return now.choices != q.response.choices || now.text != q.response.text
+        return now.choices != q.response.choices || now.text != q.response.text || now.each != q.response.each
     }
 
     /// A press marks a choice or takes its mark away. Nothing goes before Answer.
-    func choose(_ choice: Int, on m: Message) {
-        guard let q = m.question, let chat = chat(m.chat), m.canAnswer(in: chat), q.options.indices.contains(choice) else { return }
-        let marks = marks(on: m), now = marks.contains(choice) ? marks.filter { $0 != choice } : q.takesSeveral ? (marks + [choice]).sorted() : [choice]
-        change(m) { $0.choices = $0.closes != true && now == q.mine?.choices ?? [] ? nil : now }
+    func choose(_ choice: Int, on m: Message, _ part: Int? = nil) {
+        guard let q = m.question?.part(part), let chat = chat(m.chat), m.canAnswer(in: chat), q.options.indices.contains(choice) else { return }
+        let marks = marks(on: m, part), now = marks.contains(choice) ? marks.filter { $0 != choice } : q.takesSeveral ? (marks + [choice]).sorted() : [choice]
+        change(m) { $0[part].choices = $0.closes != true && now == q.mine?.choices ?? [] ? nil : now }
     }
     /// Sends the words, and the choices that are marked.
     func sendAnswer(to m: Message, in thread: Message.ID? = nil) {
@@ -54,15 +56,28 @@ extension ChatStore {
     func pass(_ m: Message, in thread: Message.ID? = nil) { respond(.init(pass: true), to: m, in: thread) }
 
     /// Opens the field on the card, with what you said before.
-    func write(on m: Message) { change(m) { $0.text = $0.text ?? m.question?.mine?.words ?? "" } }
+    func write(on m: Message, _ part: Int? = nil) { let words = words(on: m, part); change(m) { $0[part].text = words } }
+    /// Opens all that you have said on a card with several.
+    func changeAnswers(on m: Message) {
+        for said in m.question?.mine?.each ?? [] { write(on: m, said.question) }
+        if m.question?.mine?.words.isEmpty == false { write(on: m) }
+    }
     /// Leaves your answer as it was, and gives the keyboard back to the message box. What you marked for a first answer stays, with its note.
     func stopWriting(on m: Message) {
         asked += 1
+        // On a card with several, what you have marked or written for a first answer stays too.
+        if m.question?.parts != nil, m.question?.mine == nil, keep.answering[m.id]?.closes != true { return }
         if m.question?.isOpen == true, keep.answering[m.id]?.closes == true || m.question?.mine != nil || marks(on: m).isEmpty { keep.answering[m.id] = nil }
     }
+    /// Esc in the field of one of several. An empty one closes, and an answer from before stays as it was.
+    func stopWriting(on m: Message, _ part: Int) {
+        guard let q = m.question, q.isOpen, keep.answering[m.id]?.closes != true else { return stopWriting(on: m) }
+        asked += 1
+        if q.part(part).mine != nil || words(on: m, part).allSatisfy(\.isWhitespace) && !q.part(part).options.isEmpty && marks(on: m, part).isEmpty { change(m) { $0[part] = .init() } }
+    }
     /// The words in the field: what you have written, or else what you said before.
-    func words(on m: Message) -> String { keep.answering[m.id].flatMap { $0.text ?? ($0.closes == true ? "" : nil) } ?? m.question?.mine?.words ?? "" }
-    func write(_ words: String, on m: Message) { if words != self.words(on: m) { change(m) { $0.text = words } } }
+    func words(on m: Message, _ part: Int? = nil) -> String { keep.answering[m.id].flatMap { $0[part].text ?? ($0.closes == true ? "" : nil) } ?? m.question?.part(part).mine?.words ?? "" }
+    func write(_ words: String, on m: Message, _ part: Int? = nil) { if words != self.words(on: m, part) { change(m) { $0[part].text = words } } }
     private func change(_ m: Message, _ edit: (inout Answering) -> Void) {
         var draft = keep.answering[m.id] ?? Answering(chat: m.chat)
         edit(&draft)
@@ -133,8 +148,12 @@ extension ChatStore {
     /// It was closed while you were writing. Your words stay on the card until you send them in its thread or discard them.
     func tidy(question m: Message) {
         guard let q = m.question, !q.isOpen, let draft = keep.answering[m.id] else { return }
-        let said = [q.mine?.words, draft.closes == true ? q.closed?.text : nil]
-        let left = draft.words.isEmpty || said.contains(draft.words) ? nil : Answering(chat: m.chat, text: draft.text)
+        var left: Answering? = Answering(chat: m.chat)
+        for part in [nil] + q.places.compactMap({ $0 }) {
+            let one = draft[part], q = q.part(part)
+            if !one.words.isEmpty, one.words != q.mine?.words, draft.closes != true || one.words != q.closed?.text { left?[part].text = one.text }
+        }
+        if left?.isNothing == true { left = nil }
         if left != draft { keep.answering[m.id] = left }
     }
     func discardWords(on m: Message) { asked += 1; keep.answering[m.id] = nil }
@@ -142,7 +161,7 @@ extension ChatStore {
         guard let draft = keep.answering[m.id], !draft.words.isEmpty, let chat = chat(m.chat), chat.isActive else { return }
         asked += 1; problem = nil
         keep.answering[m.id] = nil
-        let source = source, words = chat.agentsPaused == true ? naming(m.from, in: chat, draft.words) : draft.words
+        let source = source, written = m.question?.inThread(draft) ?? draft.words, words = chat.agentsPaused == true ? naming(m.from, in: chat, written) : written
         Task {
             do { insert(answer: try await source.send(words, to: chat.id, replyingTo: m.threadID, alsoToChat: false, id: Message.makeID(), preview: true)) } catch {
                 if keep.answering[m.id] == nil { keep.answering[m.id] = draft }
@@ -154,6 +173,16 @@ extension ChatStore {
     private func naming(_ who: Author?, in chat: Chat, _ words: String) -> String {
         guard let who, who.agent != nil, let agent = chat.members.first(where: { $0.id == who.id }), !words.contains("@" + agent.name) else { return words }
         return "@" + agent.name + (words.contains("\n") ? "\n" : " ") + words
+    }
+}
+
+extension Question {
+    /// Words left on a closed card, each under the question it was for.
+    fileprivate func inThread(_ draft: Answering) -> String {
+        (places.compactMap { $0 } + [nil]).compactMap { part in
+            let words = draft[part].words
+            return words.isEmpty ? nil : part == nil ? words : "**\(self.part(part).title)**\n\(words)"
+        }.joined(separator: "\n\n")
     }
 }
 

@@ -12,6 +12,8 @@ extension Sample {
         /// Before and after among the words, a video, and a file that belongs to nothing on the card.
         case among
         case severalPictures = "several-pictures", mixed, passed, crowd, long
+        /// Three questions on one card: asked, two of them answered, all of them, and decided.
+        case set, setSome = "set-some", setAnswered = "set-answered", setDecided = "set-decided"
     }
 
     private static func person(_ name: String) -> Author { Author(room.first { $0.name == name }!) }
@@ -35,7 +37,23 @@ extension Sample {
             Question(title: "Which tracks go in the first test?", choices: [.init(text: "Harbor", about: "Finished"), .init(text: "Old Town", about: "Finished"), .init(text: "Night Pass", about: "The lights still flicker")],
                      several: true, whom: ["Sam", "Robin"].map(person), asked: 2)
         }
+        func three() -> Question {
+            files = shots
+            return Question(title: "Three things before Friday’s build", parts: [
+                .init(title: "Which look for the start screen?", choices: look().choices),
+                .init(title: "Can I move the save files?", body: "Old saves come along.", choices: [.init(text: "Move them", suggested: true), .init(text: "Keep them where they are")]),
+                .init(title: "What is the last corner called?"),
+            ], whom: [person("Sam")], asked: 1, otherwise: "I start on Painterly and leave the files.")
+        }
+        func answers(_ who: String, _ each: [Question.Said]) -> (Author, Question.Response) { (person(who), .init(each: each)) }
+        let two: [Question.Said] = [.init(question: 0, choices: [0], text: "With **bolder** shapes, please."), .init(question: 1, choices: [0])]
         switch ask {
+        case .set: q = three()
+        case .setSome: q = three(); said = [answers("Sam", two)]
+        case .setAnswered, .setDecided:
+            q = three(); q.whom = ["Sam", "Robin"].map(person); q.asked = 2
+            said = [answers("Sam", two + [.init(question: 2, text: "Keeper’s Bend")])] + (ask == .setDecided ? [answers("Robin", [.init(question: 0, choices: [2]), .init(question: 2, text: "Lantern Corner")])] : [])
+            if ask == .setDecided { end = .init(by: person(asker), text: "It all goes into Friday’s build.", each: [.init(question: 0, choices: [0]), .init(question: 1, choices: [0], text: "Once build 50 is out."), .init(question: 2, text: "Keeper’s Bend")], at: at(9, 48).milliseconds) }
         case .asked: q = look()
         case .answered: q = look(); said = [answer("Robin", [0]), answer("Finch", [2]), answer("Sam", [0])]
         case .noted: q = look(); said = [answer("Robin", [0], "But keep the sun from Flat. It’s the first thing you see."), answer("Sam", [0], "With **bolder** shapes, please.")]
@@ -87,11 +105,29 @@ extension Sample {
         q.canClose = person(asker).mine == true ? true : nil
         if let end { q.closed = end; q.waiting = nil; q.canClose = nil }
 
-        let first = kartTalk[0], text = "**\(q.title)**\n\n" + q.options.enumerated().map { "\($0 + 1). \($1.text)" }.joined(separator: "\n")
+        let text = "**\(q.title)**\n\n" + q.options.enumerated().map { "\($0 + 1). \($1.text)" }.joined(separator: "\n")
         let message = Message(id: "ask", chat: "kart", pos: 2, at: at(9, 42).milliseconds, kind: "message", from: person(asker), text: text, question: q, files: files.isEmpty ? nil : files, summary: Message.summary(files))
+        return alone(message, asks: q.waiting == true ? Asks(message: "ask", pos: 2, title: q.title, from: person(asker), count: 1) : nil, urls)
+    }
+
+    /// News from an agent, with or without a picture.
+    public static func announcement(_ picture: Drawing?, from teller: String = "Wren") -> SampleSource {
+        let shot = picture.map { Self.picture("hero", $0) }
+        let news = shot == nil ? Announcement(title: "The server moves on Saturday", body: "From **10 to 11** in the morning nobody can race online. Everything else keeps working.", button: .init(text: "Read the Plan", url: "https://tinykart.example/plan", host: "tinykart.example"))
+            : Announcement(title: "Tiny Kart 0.4 is out", body: "Night races are here, and the last corner no longer slides.\n\n- **Three new tracks**, all after dark\n- Your saves moved along\n- Controllers work in the menu", picture: "hero",
+                           button: .init(text: "See What’s New", url: "https://tinykart.example/0.4", host: "tinykart.example"))
+        var message = Message(id: "news", chat: "kart", pos: 2, at: at(9, 42).milliseconds, kind: "message", from: person(teller), text: "**\(news.title)**\n\n\(news.body!)", files: shot.map { [$0] }, summary: shot == nil ? nil : "Picture")
+        message.announcement = news
+        message.reactions = [.init(emoji: "🎉", by: ["Robin", "Lee", "Mina"].compactMap { name in room.first { $0.name == name }.map(Author.init) }), .init(emoji: "🏁", by: [person("Robin")])]
+        return alone(message, asks: nil, picture.map { ["hero": $0.url] } ?? [:])
+    }
+
+    /// The Tiny Kart chat with one message from before, and this one.
+    private static func alone(_ message: Message, asks: Asks?, _ urls: [String: URL]) -> SampleSource {
+        let first = kartTalk[0]
         var chat = kart
         chat.last = message; chat.head = 2; chat.lastAt = message.at
-        chat.asks = q.waiting == true ? Asks(message: "ask", pos: 2, title: q.title, from: person(asker), count: 1) : nil
+        chat.asks = asks
         for i in chat.members.indices { chat.members[i].readTo = 2 }
         var before = first; before.pos = 1; before.at = at(9, 38).milliseconds; before.replies = nil
         return SampleSource(name: "Sam", chats: [chat] + others, messages: Dictionary(uniqueKeysWithValues: [("kart", [before, message])] + others.map { ($0.id, [$0.last!]) }), files: urls, now: { now })
@@ -104,6 +140,13 @@ extension ChatStore {
         guard let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) else { return }
         keep.answering[message] = Answering(chat: m.chat, choices: choices, text: words)
     }
+    /// The same on a card with several questions.
+    public func answer(_ message: Message.ID, _ part: Int, with words: String?, choices: [Int]?) {
+        guard let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) else { return }
+        var draft = keep.answering[message] ?? Answering(chat: m.chat)
+        draft[part] = .init(choices: choices, text: words); keep.answering[message] = draft
+    }
+    public func changeAnswers(_ message: Message.ID) { if let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) { changeAnswers(on: m) } }
     public func beginClosing(_ message: Message.ID) { if let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) { beginClosing(m) } }
     /// It was asked a while ago, and you have read all that was said since.
     public func openAfterMore(_ source: SampleSource) async throws {

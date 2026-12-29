@@ -118,6 +118,8 @@ struct MacType: Equatable, Sendable {
     var message: Font { .system(size: textSize) }
     var name: Font { .system(size: textSize, weight: .semibold) }
     var heading: Font { .system(size: 15 * scale, weight: .semibold) }
+    /// Over several questions, and of an announcement.
+    var cardTitle: Font { .system(size: 18 * scale, weight: .semibold) }
     var chatTitle: Font { .system(size: 15 * chrome, weight: .semibold) }
     var panelTitle: Font { .system(size: 18 * chrome, weight: .semibold) }
     var screenTitle: Font { .system(size: 26 * chrome, weight: .semibold) }
@@ -145,6 +147,7 @@ extension Font {
     static let message = Font.body
     static let name = Font.body.weight(.semibold)
     static let heading = Font.headline
+    static let cardTitle = Font.title3.weight(.semibold)
     static let panelTitle = Font.title2.weight(.semibold)
     static let screenTitle = Font.title.weight(.semibold)
     static let screenControl = Font.body

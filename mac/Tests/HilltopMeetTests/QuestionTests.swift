@@ -89,6 +89,67 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(asked.map(\.1), ["Both, --please", nil, "Neither", nil, nil, nil])
     }
 
+    func testSeveralGoToTheCommandTogether() async throws {
+        let runner = Recorder(answer: Self.said), source = CommandSource(runner: runner)
+        _ = try await source.answer(question: "m1", in: "kart", with: .init(text: "Thanks", each: [.init(question: 0, choices: [1]), .init(question: 2, text: "--No")]))
+        let asked = await runner.asked
+        XCTAssertEqual(asked[0].0, ["--json", "answer", "kart", "m1", "--local", "--from-json"])
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data((asked[0].1 ?? "").utf8)) as? NSDictionary)
+        XCTAssertEqual(sent, ["text": "Thanks", "each": [["question": 1, "choices": [2]], ["question": 3, "text": "--No"]]] as NSDictionary)
+    }
+
+    func testReadingSeveralQuestionsAndNews() throws {
+        let q: Question = try CommandSource.read(Data(#"{"title":"Two things","questions":[{"title":"Which?","choices":[{"text":"A"},{"text":"B"}]},{"title":"Why?"}],"asked":2,"answered":1,"answers":[{"from":{"seat":"s2","name":"Robin","label":"Robin"},"each":[{"question":1,"choices":[2]},{"question":2,"text":"Because"}],"at":2}],"mine":{"from":{"seat":"s1","name":"Sam","label":"Sam","mine":true},"each":[{"question":2,"text":"Hm"}],"at":3}}"#.utf8))
+        XCTAssertEqual(q.places, [0, 1]); XCTAssertEqual(q.part(0).answers?.first?.choices, [1]); XCTAssertNil(q.part(0).mine); XCTAssertEqual(q.part(1).mine?.words, "Hm"); XCTAssertEqual(q.part(1).spoken.map(\.words), ["Because"])
+        XCTAssertEqual(q.foot, "You answered 1 of 2 · 1 of 2 answered"); XCTAssertTrue(q.introduced.hasPrefix("2 questions: Two things"), q.introduced)
+        XCTAssertEqual(try JSONDecoder().decode(Question.self, from: JSONEncoder().encode(q)), q)
+        let m: Message = try CommandSource.read(Data(##"{"id":"m1","chat":"kart","pos":3,"at":1,"kind":"message","from":{"seat":"s1","name":"Sam","label":"Sam","mine":true},"text":"**Out**","announcement":{"title":"Out","body":"Now","picture":"f1","button":{"text":"Get it","url":"https://example.org/a","host":"example.org"}}}"##.utf8))
+        XCTAssertEqual(m.gist, "Out"); XCTAssertTrue(m.isCard); XCTAssertEqual(m.printable.announcement, m.announcement); XCTAssertNotNil(m.announcement?.button?.page)
+        XCTAssertNil(Announcement.Link(text: "x", url: "file:///etc", host: "").page)
+    }
+
+    /// Each has its own marks and words, and one press of Answer sends them.
+    func testSeveralQuestionsAreAnsweredTogether() async throws {
+        let (store, _) = await open(.set)
+        func m() -> Message { message(store) }
+        func send() async { store.sendAnswer(to: m()); await store.reacting?.value }
+        store.choose(1, on: m(), 0); store.choose(0, on: m(), 0); store.choose(0, on: m(), 1); store.write(" With bolder shapes ", on: m(), 0)
+        XCTAssertEqual(store.marks(on: m(), 0), [0]); XCTAssertEqual(store.marks(on: m()), []); XCTAssertNil(question(store).mine)
+        store.stopWriting(on: m(), 0); store.stopWriting(on: m()); XCTAssertEqual(store.words(on: m(), 0), " With bolder shapes ", "Esc loses nothing"); XCTAssertEqual(store.marks(on: m(), 1), [0])
+        store.write(on: m(), 2); store.stopWriting(on: m(), 2); XCTAssertEqual(store.response(to: m()).each.count, 2)
+        await send()
+        XCTAssertTrue(store.keep.answering.isEmpty); XCTAssertEqual(question(store).mine?.each, [.init(question: 0, choices: [0], text: "With bolder shapes"), .init(question: 1, choices: [0])])
+        XCTAssertEqual(question(store).waiting, true, "what you skip stays open"); XCTAssertEqual(question(store).answered, 0); XCTAssertNotNil(store.selected?.asks); XCTAssertEqual(question(store).foot, "You answered 2 of 3")
+
+        store.write("Keeper’s Bend", on: m(), 2); await send()
+        XCTAssertEqual(question(store).mine?.each?.count, 3); XCTAssertNotEqual(question(store).waiting, true); XCTAssertEqual(question(store).foot, "You answered all three"); await wait("the list no longer asks") { store.selected?.asks == nil }
+
+        store.changeAnswers(on: m()); XCTAssertEqual(store.words(on: m(), 2), "Keeper’s Bend"); XCTAssertFalse(store.hasAnswer(to: m()))
+        store.write("Lantern Corner", on: m(), 2); store.stopWriting(on: m(), 2); XCTAssertEqual(store.words(on: m(), 2), "Keeper’s Bend", "Esc leaves that answer as it was")
+        store.choose(1, on: m(), 1); store.stopWriting(on: m()); XCTAssertNil(store.keep.answering["ask"]); XCTAssertEqual(store.marks(on: m(), 1), [0], "Cancel leaves all of them")
+        store.choose(0, on: m(), 0); store.write("", on: m(), 0); store.choose(0, on: m(), 1); store.write("", on: m(), 2)
+        XCTAssertTrue(store.response(to: m()).isNothing); XCTAssertTrue(store.hasAnswer(to: m())); await send()
+        XCTAssertNil(question(store).mine, "taken back"); XCTAssertEqual(question(store).waiting, true)
+    }
+
+    /// It ends while you write: what you hadn't sent stays at its question.
+    func testSeveralQuestionsAreClosed() async throws {
+        let (store, source) = await open(.set), place = ChatStore.place("kart", "ask")
+        func m() -> Message { message(store) }
+        store.choose(1, on: m(), 1); store.write("But dark", on: m(), 0); store.write("Keeper’s Bend", on: m(), 2)
+        try await source.close(question: "ask", in: "kart", with: .init(text: "All in.", each: [.init(question: 0, choices: [2])]), as: Author(member("Wren")))
+        await wait("it is closed") { !self.question(store).isOpen }
+        XCTAssertEqual(question(store).part(0).closed?.choices, [2]); XCTAssertNil(question(store).part(1).closed?.choices); XCTAssertEqual(question(store).foot, "All in.")
+        XCTAssertEqual(store.keep.answering["ask"]?.each, [0: .init(text: "But dark"), 2: .init(text: "Keeper’s Bend")])
+        store.sendInThread(m()); store.openThread("ask")
+        await wait("it is in the thread") { store.messages[place]?.last?.text.hasSuffix("**Which look for the start screen?**\nBut dark\n\n**What is the last corner called?**\nKeeper’s Bend") == true }
+
+        let (mine, _) = await open(.setSome), card = message(mine)
+        mine.beginClosing(card); XCTAssertEqual(mine.marks(on: card, 0), []); mine.choose(1, on: card, 0); mine.write("Done", on: card); mine.sendAnswer(to: card)
+        await wait("closed") { !self.question(mine).isOpen }
+        XCTAssertEqual(question(mine).closed?.each, [.init(question: 0, choices: [1])]); XCTAssertEqual(question(mine).closed?.text, "Done")
+    }
+
     /// Marks and answers, as someone does it.
     private func answer(_ choice: Int, in store: ChatStore) async { store.choose(choice, on: message(store)); store.sendAnswer(to: message(store)); await store.reacting?.value }
 
@@ -248,6 +309,7 @@ private actor Recorder: CommandRunner {
         var keep = Keepsake(); keep.answering["ask"] = Answering(chat: "kart", choices: [1], text: "Half a thou")
         let back = try JSONDecoder().decode(Keepsake.self, from: JSONEncoder().encode(keep))
         XCTAssertEqual(back.answering["ask"], keep.answering["ask"])
+        keep.answering["ask"]?[2] = .init(choices: [0], text: "One of several"); XCTAssertEqual(try JSONDecoder().decode(Keepsake.self, from: JSONEncoder().encode(keep)).answering, keep.answering)
         XCTAssertTrue(try JSONDecoder().decode(Keepsake.self, from: Data(#"{"drafts":{}}"#.utf8)).answering.isEmpty)
     }
 
