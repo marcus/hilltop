@@ -65,7 +65,11 @@ def sound():
     run("send", beside, "The engine loop clicks at the end.")
 
 
-does = {"Sound needs its own chat": sound, "Finch may ask me": asks, "I can hear it too": lambda: run("send", "Sound", "Good ears"),
+def three():
+    words = "# Three things before Friday\n\n## Which look?\n- [ ] Painterly\n- [ ] Pixel\n\n## May I move the save files?\n- [ ] Move them\n- [ ] Leave them\n\n## What is the last corner called?\n"
+    subprocess.run([*base, "ask", chat, "-", "--as", "Finch"], input=words, check=True, capture_output=True, text=True)
+
+does = {"Finch may ask three things": three, "Sound needs its own chat": sound, "Finch may ask me": asks, "I can hear it too": lambda: run("send", "Sound", "Good ears"),
         "That was all from me": lambda: run("remove", run("groups")[0]["id"], "Sam")}
 heard = set()
 listener = subprocess.Popen([*base, "listen", "--json"], stdout=subprocess.PIPE, text=True)
@@ -73,6 +77,10 @@ for line in listener.stdout:
     event = json.loads(line)
     message = event.get("message") or {}
     # Sam's note is the last thing Finch waits for.
+    if event["type"] == "reacted" and any(len(a.get("each", [])) == 3 for a in message.get("question", {}).get("answers", [])):
+        news = f"![Night]({looks[0]})\n# Tiny Kart 0.4 is out\nNight races are here.\n\n[See What’s New](https://example.org/0.4)\n"
+        subprocess.run([*base, "announce", chat, "-", "--as", "Finch"], input=news, check=True, capture_output=True, text=True)
+        print("Finch announced it", flush=True)
     if event["type"] == "reacted" and any(a.get("text") == "With bolder shapes" for a in message.get("question", {}).get("answers", [])) and not message["question"].get("closed"):
         # Sam looks at the answer first.
         time.sleep(6)

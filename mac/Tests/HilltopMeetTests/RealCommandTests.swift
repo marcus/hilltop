@@ -166,6 +166,39 @@ import XCTest
         await wait("Robin has it in the thread") { message(robin).replies?.count == 1 && message(sam).replies?.count == 1 }
     }
 
+    /// Three questions on one card, two answered at once and the last later, and then news with a picture.
+    func testSeveralQuestionsAndNews() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam"), told = Told()
+        defer { robin.stop(); sam.stop() }
+        await robin.start()
+        let chat = try XCTUnwrap(robin.selection), made = await robin.makeLink(sharingEverything: true)
+        await sam.open(link: try XCTUnwrap(made?.url)); await sam.join()
+        sam.notifier = told
+        try run("Robin", ["bring", chat, "--agent", "Wren"])
+        try await Task.sleep(for: .seconds(1))
+        try run("Robin", ["ask", chat, "-", "--to", "Sam", "--as", "Wren"], input: "# Before Friday\n\n## Which look?\n- [ ] Painterly\n- [ ] Pixel\n\n## Which tracks? (several)\n- [ ] Harbor\n- [ ] Old Town\n- [ ] Quarry\n\n## The last corner?\n")
+        func message(_ store: ChatStore) -> Message { talk(store).last { $0.question != nil }! }
+        func question(_ store: ChatStore) -> Question? { talk(store).last { $0.question != nil }?.question }
+        await wait("Sam is asked") { question(sam)?.waiting == true && question(sam)?.parts?.count == 3 }
+        sam.choose(1, on: message(sam), 0); sam.write("With *bold* shapes", on: message(sam), 0); sam.choose(2, on: message(sam), 1); sam.choose(0, on: message(sam), 1); sam.sendAnswer(to: message(sam))
+        let first: [Question.Said] = [.init(question: 0, choices: [1], text: "With *bold* shapes"), .init(question: 1, choices: [0, 2])]
+        await wait("Robin sees both") { question(robin)?.answers?.first?.each == first && question(robin)?.answered == 0 && question(sam)?.pending != true }
+        XCTAssertEqual(question(sam)?.waiting, true); XCTAssertEqual(question(robin)?.part(1).options.map { $0.who.count }, [1, 0, 1])
+        sam.write("Keeper’s Bend", on: message(sam), 2); sam.sendAnswer(to: message(sam))
+        await wait("and the last") { question(robin)?.answers?.first?.each == first + [.init(question: 2, text: "Keeper’s Bend")] && question(robin)?.answered == 1 && sam.selected?.asks == nil }
+        robin.beginClosing(message(robin)); robin.choose(1, on: message(robin), 0); robin.write("Thanks.", on: message(robin)); robin.sendAnswer(to: message(robin))
+        await wait("it is closed") { [robin, sam].allSatisfy { question($0)?.closed?.each == [.init(question: 0, choices: [1])] && question($0)?.foot == "Thanks." } }
+
+        let art = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 160, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let picture = folder.appendingPathComponent("night.png"); try art.representation(using: .png, properties: [:])!.write(to: picture)
+        try run("Robin", ["announce", chat, "-", "--as", "Wren"], input: "![Night](\(picture.path))\n# Tiny Kart 0.4 is out\nNight races.\n\n[See it](https://www.example.org/0.4)")
+        await wait("Sam has the news") { self.talk(sam).last?.announcement?.title == "Tiny Kart 0.4 is out" }
+        let news = try XCTUnwrap(talk(sam).last)
+        XCTAssertEqual(news.announcement?.button?.host, "example.org"); XCTAssertEqual(news.files?.first?.id, news.announcement?.picture); XCTAssertEqual(news.files?.first?.placed, true)
+        await wait("and is notified") { told.shown.last?.text.hasSuffix("Tiny Kart 0.4 is out") == true }
+        XCTAssertEqual(told.shown.last?.title.contains("asks"), false)
+    }
+
     /// Through the same steps as the app: wait in the message box, send, show, open, lose the server, fail and try again.
     func testPicturesAndFiles() async throws {
         let robin = try await person("Robin"), sam = try await person("Sam")

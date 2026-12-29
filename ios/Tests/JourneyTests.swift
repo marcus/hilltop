@@ -300,6 +300,37 @@ import XCTest
         backToList(); XCTAssertFalse(row.exists)
     }
 
+    /// Three questions on one card, answered in two goes, and then news with a button.
+    func testSeveralQuestionsAndNews() throws {
+        continueAfterFailure = false
+        let given = ProcessInfo.processInfo.environment
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"]; tap(field); field.typeText(link)
+        let name = app.textFields["Your name"]; tap(name); name.typeText("Sam")
+        tap(app.buttons["Join"])
+        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if permission.waitForExistence(timeout: 30) { permission.buttons["Allow"].tap() }
+        say("Finch may ask three things", in: app.textViews["message"])
+        func choice(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+        func note(_ question: String) -> XCUIElement { app.textViews.matching(NSPredicate(format: "label ENDSWITH %@", question)).firstMatch }
+        appears(choice("Painterly"), "the questions"); hears("3 questions: Three things before Friday"); app.swipeUp()
+
+        tap(choice("Painterly")); XCTAssertTrue(choice("Painterly").wait(for: \.isSelected, toEqual: true, timeout: 5))
+        appears(app.staticTexts["1 of 3"], "how many so far"); keep("set-marked")
+        tap(note("Which look?")); appears(app.keyboards.firstMatch, "the keyboard"); note("Which look?").typeText("With bolder shapes"); keep("set-note")
+        tap(choice("Move them")); appears(app.staticTexts["2 of 3"], "two of them")
+        tap(app.buttons["Answer"]); appears(app.buttons["Change Answers"], "what was answered"); XCTAssertTrue(choice("Move them").label.contains("chosen by You")); keep("set-some")
+
+        let corner = note("What is the last corner called?"); tap(corner); corner.typeText("Lantern Corner"); keep("set-last")
+        tap(app.buttons["Answer"])
+        let open = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'See What’s New, opens example.org'")).firstMatch
+        appears(open, "the news"); XCTAssertTrue(open.isHittable, "a finger finds its button with VoiceOver"); hears("Tiny Kart 0.4 is out"); keep("news")
+        XCTAssertTrue(app.buttons["Change Answers"].exists)
+    }
+
     /// Robin starts a second chat beside the one you're in, you join it by writing, and later you're removed while you look at it.
     func testAChatBecomesAGroup() throws {
         continueAfterFailure = false

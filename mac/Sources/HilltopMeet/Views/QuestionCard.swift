@@ -105,7 +105,7 @@ struct QuestionCard: View {
         // The same field when it is closed meanwhile, so you can go on writing.
         if writes || left {
             field(AnswerWriting(text: Binding { store.words(on: message, part) } set: { store.write($0, on: message, part) },
-                                label: closes ? "How it ended" : isSet && part == nil ? "About all of it" : left || marks.isEmpty ? "Your answer" : "Add a note",
+                                label: closes ? "How it ended" : isSet && part == nil ? "About all of it" : left || marks.isEmpty ? "Your answer" : "Add a note", question: part == nil ? nil : MessageBlock.plainText(q.title),
                                 asks: asks[part, default: 0] + (closes ? 1 : 0), comes: comes[part, default: 0], send: left ? sendInThread : { send(from: part) }, cancel: { cancel(part) }))
         } else if part != nil, can, !closes, invites, q.mine == nil {
             // As tall as the field that comes in its place, so nothing moves.
@@ -201,6 +201,9 @@ struct AnswerWriting {
     static let foot: CGFloat = 56
 
     let text: Binding<String>, label: String
+    /// Which of several questions it is for, in VoiceOver’s words for the field.
+    var question: String?
+    var spoken: String { question.map { "\(label), \($0)" } ?? label }
     /// Another number takes the keyboard. Zero leaves it where it is.
     let asks: Int
     /// Another number brings it into view, and leaves the keyboard where it is.
@@ -652,7 +655,7 @@ struct AnswerField: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        ComposerText(text: writing.text, now: { writing.text.wrappedValue }, height: $height, label: writing.label, theme: theme, writing: formats, mention: $mention, completion: $completion,
+        ComposerText(text: writing.text, now: { writing.text.wrappedValue }, height: $height, label: writing.spoken, theme: theme, writing: formats, mention: $mention, completion: $completion,
                      focusToken: writing.asks == 0 ? nil : AnyHashable(writing.asks), comes: writing.comes, onSend: writing.send, onMenuKey: { _ in false }, onCancel: writing.cancel,
                      onFocus: { if $0 { store.formatting = formats } else if store.formatting === formats { store.formatting = nil } }, foot: AnswerWriting.foot)
             .frame(height: height)

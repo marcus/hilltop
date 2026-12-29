@@ -206,7 +206,7 @@ private struct PhoneAnswerField: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        GrowingText(text: writing.text, now: { writing.text.wrappedValue }, mention: $mention, completion: $completion, label: writing.label, takesKeyboard: writing.asks > 0, theme: theme, writing: formats, box: box,
+        GrowingText(text: writing.text, now: { writing.text.wrappedValue }, mention: $mention, completion: $completion, label: writing.spoken, takesKeyboard: writing.asks > 0, theme: theme, writing: formats, box: box,
                     onSend: writing.send, onPaste: { _, _ in false }, onFocus: { _ in }, onLink: { _ in }, onCancel: writing.cancel)
             .overlay(alignment: .topLeading) {
                 if writing.text.wrappedValue.isEmpty, !formats.inBlock { Text(writing.label).font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
