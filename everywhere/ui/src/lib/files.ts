@@ -50,13 +50,15 @@ export const attachmentOf = (f: WaitingFile): Attachment => ({ id: f.id, name: f
 export interface Viewing { chat: string; message: string; file: string; thread?: string
   /** Which choice of a question it belongs to, from 0. Then only the choices are beside it. */
   choice?: number
+  /** And which question, when the card has several. */
+  part?: number
   from?: DOMRect; within?: DOMRect }
 /** Every picture in the chat, or in the thread one was opened in, in order. */
-export function galleryOf(messages: Map<string, Message[]>, v: { chat: string; thread?: string; message?: string; choice?: number }): { message: Message; file: Attachment; choice?: number }[] {
+export function galleryOf(messages: Map<string, Message[]>, v: { chat: string; thread?: string; message?: string; choice?: number; part?: number }): { message: Message; file: Attachment; choice?: number }[] {
   const all = messages.get(placeOf(v.chat, v.thread)) ?? []
   if (v.choice !== undefined) {
     const message = all.find(m => m.id === v.message), pictures = message ? picturesIn(message).filter(f => !f.gone) : []
-    return (message?.question?.choices ?? []).flatMap((o, choice) => { const file = pictures.find(f => f.id === o.file); return file ? [{ message: message!, file, choice }] : [] })
+    return ((v.part === undefined ? message?.question : message?.question?.questions?.[v.part])?.choices ?? []).flatMap((o, choice) => { const file = pictures.find(f => f.id === o.file); return file ? [{ message: message!, file, choice }] : [] })
   }
   return all.filter(m => !m.local).flatMap(message => picturesIn(message).filter(f => !f.gone).map(file => ({ message, file })))
 }

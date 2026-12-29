@@ -26,7 +26,7 @@ export interface Attachment { id: string; name: string; type?: string; size: num
   gone?: boolean
   /** Too large for the server to keep. It comes from a computer that has it. */
   straight?: boolean
-  /** The message's question shows it where it belongs. */
+  /** The message's card shows it where it belongs. */
   placed?: boolean
 }
 /** The page behind a link, as whoever sent it saw it. It came with the message, so showing it asks nobody. */
@@ -61,15 +61,21 @@ export interface Question {
   /** It asks you, and you haven't answered. */
   waiting?: boolean
   pending?: boolean; can_close?: boolean; closed?: Closing
+  /** Several on one card, answered together. The title and body are then about all of them, and there are no choices beside theirs. */
+  questions?: QuestionPart[]
 }
+export type QuestionPart = Pick<Question, 'title' | 'body' | 'choices' | 'several'>
+/** What someone said to one of several. Those count from 1 too. */
+export interface Said { question: number; choices?: number[]; text?: string }
 /** `file` is the ID of one of the message's files, and `by` who chose it. */
 export interface Choice { text: string; about?: string; file?: string; suggested?: boolean; by?: Author[] }
-/** What someone said to it. Choices count from 0. */
-/** Choices count from 1, as in the command. */
-export interface Answer { from: Author; choices?: number[]; text?: string; pass?: boolean; at: number }
-export interface Closing { by: Author; choices?: number[]; text?: string; at: number }
-/** An answer on its way: words, and marks where several can be chosen. The field is open while there is a `text`, also an empty one. With `closes` it's how your question ends. */
-export interface AnswerDraft { text?: string; choices?: number[]; closes?: boolean }
+/** What someone said to it. Choices count from 1, as in the command. With `each`, the text is about the whole card. */
+export interface Answer { from: Author; choices?: number[]; text?: string; pass?: boolean; each?: Said[]; at: number }
+export interface Closing { by: Author; choices?: number[]; text?: string; each?: Said[]; at: number }
+/** An answer on its way: words, and marks where several can be chosen. The field is open while there is a `text`, also an empty one. With `closes` it's how your question ends. On a card with several, `each` has the same for those where there is something, from 0. */
+export interface AnswerDraft { text?: string; choices?: number[]; closes?: boolean; each?: Record<number, AnswerDraft> }
+/** News on a card: a picture, which is one of the message's files, a headline, words as Markdown, and a button that opens a link. */
+export interface Announcement { title: string; body?: string; picture?: string; button?: { text: string; url: string; /** Where it really goes. */ host: string } }
 export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
 export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
   /** What you haven't read, in a thread you're part of, and the position before the first of it. */
@@ -102,6 +108,8 @@ export interface Message {
   preview?: LinkPreview
   /** Shown in place of `text`, which says the same in words. */
   question?: Question
+  /** So is this. */
+  announcement?: Announcement
   /** Only here: on screen while the command takes it. */
   local?: boolean
 }

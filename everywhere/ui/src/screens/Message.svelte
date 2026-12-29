@@ -18,6 +18,7 @@
   import Glyph from './Glyph.svelte'
   import Landed from './Landed.svelte'
   import LinkCard from './LinkCard.svelte'
+  import Announcement from './Announcement.svelte'
   import Question from './Question.svelte'
   import Reactions from './Reactions.svelte'
   import Summary from './Summary.svelte'
@@ -38,7 +39,7 @@
     return m ? isMe(m) ? 'You' : m.name : r.from
   })
   /** On a phone a message is pressed to read its thread. What can be pressed in it goes first. */
-  function read(e: MouseEvent) { if (phone && !editing && !(e.target as Element).closest('a, button, video, .edit, .choice, .writing') && answerTo(chat, message, thread)) store.openThread(threadOf(message)) }
+  function read(e: MouseEvent) { if (phone && !editing && !(e.target as Element).closest('a, button, video, .edit, .choice, .field, .writing') && answerTo(chat, message, thread)) store.openThread(threadOf(message)) }
   // The pointer is on it, or the keyboard is.
   let over = $state(false), on = $state(false)
 
@@ -71,6 +72,7 @@
     {#if message.deleted}<p class="deleted">Message deleted</p>
     {:else if editing}<EditBox {message} {thread} {turn} />
     {:else if message.question}<Question {chat} {message} question={message.question} {thread} {names} {opening} {turn} />
+    {:else if message.announcement}<Announcement {message} news={message.announcement} {thread} {names} {opening} />
     {:else}
       <Blocks id={message.id} text={message.text} {names} {opening} />
     {/if}
@@ -92,7 +94,7 @@
   /* The one the keyboard is on. Wider than the words, so they don't move. */
   article:focus::before { content: ''; position: absolute; inset: -4px -10px; background: var(--code); border-radius: var(--row); z-index: -1; }
   article:focus { outline: 0; }
-  article:focus :global(:is(.block, .question, .reactions button:not(.mine))) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
+  article:focus :global(:is(.block, .question, .news, .reactions button:not(.mine))) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
   .face { width: var(--icon); height: var(--icon); flex: none; margin-top: 2px; }
   .body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: stretch; align-content: start; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }
@@ -115,7 +117,7 @@
   :global(.phone) {
     article { user-select: none; -webkit-user-select: none; margin-top: 14px; } article.continues { margin-top: 2px; }
     article:focus:not(:focus-visible)::before { display: none; }
-    article:active:not(:has(:is(button, a, .edit, .choice, .writing):active)) { opacity: 0.72; transition: opacity 0.12s ease-out 0.08s; }
+    article:active:not(:has(:is(button, a, .edit, .choice, .field, .writing):active)) { opacity: 0.72; transition: opacity 0.12s ease-out 0.08s; }
     header b { white-space: normal; overflow-wrap: anywhere; }
     .quote { max-width: 100%; min-height: 32px; margin: -6px 0; }
     .failed button { min-height: 48px; margin: -8px 0; padding: 0 4px; }

@@ -1,7 +1,7 @@
 import { isGone, isMe, withoutWords } from './chats'
 import type { Account, Device, Email } from './devices'
 import { idOf } from './icons'
-import type { Answer, Attachment, Attention, Author, Chat, ChatGroup, Member, Message, MyAgent, Open, OpenChat, PersonalInvitation, Question } from './types'
+import type { Announcement, Answer, Attachment, Attention, Author, Chat, ChatGroup, Member, Message, MyAgent, Open, OpenChat, PersonalInvitation, Question, Said } from './types'
 
 // Compact sample states for inspecting screens in dev (?sample=groups, many, agents-many, agents-absent, deleted-thread, questions, asked, asked-first, note, invite-account).
 // Never included in production builds (hilltop.ts only loads this under import.meta.env.DEV).
@@ -79,7 +79,7 @@ function makeSeed(kind: SampleKind): State {
     ;(opts.away ? elsewhere : chats).push(c); messages[id] = ms; attention[id] = { mode: opts.mode ?? 'people' }
   }
 
-  /** A question in each state there is, one to a chat. */
+  /** A question in each state there is, and announcements, one to a chat. */
   function addQuestions() {
     const mina = person('s-mina', 'Mina', 'bird-7'), all = [sam, wren, robin, finch, mina], by = (...m: Member[]) => m.map(authorOf)
     const file = (id: string, placed = true, more: Partial<Attachment> = {}): Attachment => { const [, name, w, h] = id.match(/^(\w+)-(\d+)x(\d+)/)!; return { id, name: name + '.png', type: 'image/png', size: 48_000, picture: true, width: +w!, height: +h!, placed, ...more } }
@@ -89,10 +89,21 @@ function makeSeed(kind: SampleKind): State {
       choices: [{ text: 'Painterly', suggested: true, file: 'painterly-800x500', by: by(...chosen[0]!) }, { text: 'Pixel', about: 'Quickest to finish', file: 'pixel-800x500', by: by(...chosen[1]!) }, { text: 'Flat', about: 'Easiest to animate', file: 'flat-800x500', by: by(...chosen[2]!) }], ...more,
     })
     const answer = (m: Member, choices?: number[], text?: string): Answer => ({ from: authorOf(m), choices, text, at: at(10, 50) })
+    const three = (more: Partial<Question> = {}, chosen: Member[][] = [[], [], [], []], several = false): Question => ({
+      title: 'Three things before Friday’s build', asked: 1, answered: 0, for: by(sam), otherwise: 'I start on Painterly and leave the files.',
+      questions: [
+        { title: 'Which look for the start screen?', choices: [{ text: 'Painterly', suggested: true, file: 'painterly-800x500', by: by(...chosen[0]!) }, { text: 'Pixel', about: 'Quickest to finish', file: 'pixel-800x500', by: by(...chosen[1]!) }, { text: 'Flat', about: 'Easiest to animate', file: 'flat-800x500' }] },
+        { title: several ? 'Which tracks go in it?' : 'Can I move the save files?', several: several || undefined, body: several ? undefined : 'Old saves come along.', choices: several ? [{ text: 'Harbor', by: by(...chosen[2]!) }, { text: 'Old Town', by: by(...chosen[3]!) }, { text: 'Night Pass', about: 'The lights still flicker' }] : [{ text: 'Move them', suggested: true, by: by(...chosen[2]!) }, { text: 'Keep them where they are', by: by(...chosen[3]!) }] },
+        { title: 'What is the last corner called?' },
+      ], ...more,
+    })
+    const all3 = (m: Member, each: Said[], text?: string): Answer => ({ from: authorOf(m), each, text, at: at(10, 50) })
     const ask = (id: string, title: string, q: Question, files?: Attachment[], more: Partial<Message> = {}, unread = 0, who = wren) => {
       add(id, title, undefined, all, { unread }, [[robin, 'The new build is up.', at(10, 30)], [who, `**${q.title}**`, at(10, 42), { question: q, files, ...more }]])
       if (q.waiting) chats.at(-1)!.asks = { message: `${id}-2`, title: q.title, from: authorOf(who), count: 1 }
     }
+    const tell = (id: string, title: string, a: Announcement, files?: Attachment[], more: Partial<Message> = {}) => add(id, title, undefined, all, {}, [[robin, 'The new build is up.', at(10, 30)], [wren, `**${a.title}**`, at(16, 5), { announcement: a, files, ...more }]])
+    const night = { title: 'Tiny Kart 0.4 is out', body: 'Night races are here, and the last corner no longer slides.\n\n- **Three new tracks**, all after dark\n- Your saves moved along\n- Controllers work in the menu', button: { text: 'See What’s New', url: 'https://tinykart.example/0.4', host: 'tinykart.example' } }
     ask('look', 'Tiny Kart', look({ waiting: true }), looks(), {}, 1)
     ask('answered', 'Answered', look({ answers: [answer(robin, [1]), answer(finch, [3]), answer(sam, [1], 'With bolder shapes, please.')], mine: answer(sam, [1], 'With bolder shapes, please.') }, [[robin, sam], [], [finch]]), looks())
     ask('decided', 'Decided', look({ answers: [answer(robin, [1]), answer(sam, [1]), answer(finch, [3])], closed: { by: authorOf(wren), choices: [1], text: 'The bold shapes go on the menu.', at: at(11, 0) } }, [[robin, sam], [], [finch]]), looks())
@@ -108,6 +119,16 @@ function makeSeed(kind: SampleKind): State {
       choices: [{ text: 'Slow it down by the **same amount** everywhere, so that leaving the road costs the same on every track and nobody has to learn three kinds of ground', about: 'One line in `ground.lua`. See https://github.com/tinykart/kart/pull/31.', suggested: true, by: by(robin, finch, mina, lee, kit) }, { text: 'Keep three amounts', about: 'As it is now.\n\nThe sand on Harbor would need a sign.' }, { text: 'Neither' }] },
       [file('pixel-800x500'), file('painterly-800x500'), file('menu-390x844'), file('lap-1x1', true, { name: 'one-lap.mp4', type: 'video/mp4', picture: undefined, width: undefined, height: undefined, size: 8_400_000 }), file('flat-800x500', false)])
     ask('phones', 'Tall pictures', { title: 'Which menu?', asked: 5, answered: 0, waiting: true, choices: [{ text: 'With the kart on top', file: 'menu-390x844' }, { text: 'With the track behind it, and the name in the corner', file: 'painterly-390x844', about: 'Two days more' }, { text: 'Only words', file: 'flat-390x844' }, { text: 'As it is', file: 'pixel-390x844' }] }, [file('menu-390x844'), file('painterly-390x844'), file('flat-390x844'), file('pixel-390x844')])
+    // Several on one card.
+    ask('three', 'Three questions', three({ waiting: true }), looks())
+    const robins = all3(robin, [{ question: 1, choices: [2] }, { question: 2, choices: [1, 2], text: 'Old Town only if the lamps are done.' }, { question: 3, text: 'Keeper’s Bend' }]), sams = all3(sam, [{ question: 1, choices: [1], text: 'With bolder shapes, please.' }, { question: 2, choices: [1] }], 'All of it by Thursday, if you can.')
+    ask('three-yours', 'Three, asked by you', three({ can_close: true, asked: 2, answered: 1, for: by(robin, finch), answers: [robins] }, [[], [robin], [robin], [robin]], true), looks(), {}, 0, sam)
+    ask('three-answered', 'Three, answered', three({ asked: 2, answered: 2, for: by(sam, robin), answers: [robins, sams], mine: sams }, [[sam], [robin], [robin, sam], [robin]], true), looks())
+    ask('three-closed', 'Three, closed', three({ asked: 2, answered: 1, for: by(sam, robin), answers: [robins], closed: { by: authorOf(wren), each: [{ question: 1, choices: [1] }, { question: 2, choices: [1, 2] }, { question: 3, text: 'It’s **Keeper’s Bend**.' }], text: 'All of it goes in tonight’s build.', at: at(11, 0) } }, [[], [robin], [robin], [robin]], true), looks())
+    // Announcements.
+    tell('news', 'Announcement', { ...night, picture: 'painterly-1200x720' }, [file('painterly-1200x720')], { reactions: [{ emoji: '🎉', by: by(robin, mina, sam), mine: true }, { emoji: '🏁', by: by(robin) }], replies: { count: 2, last_at: at(16, 20), from: by(robin) } })
+    tell('news-plain', 'Without a picture', { title: 'The server moves on Saturday', body: 'From **10 to 11** in the morning nobody can race online. Everything else keeps working.', button: { text: 'Read the Plan', url: 'https://tinykart.example/plan', host: 'tinykart.example' } })
+    tell('news-tall', 'With far too much', { title: 'Tiny Kart is on every phone, every tablet and the two old computers in the workshop, and all of them can race each other', picture: 'menu-390x844', body: long + '\n\n```lua\nkart.speed = 40\n```', button: { text: 'Read everything that is new in 0.4 today', url: 'https://a.very.long.name.for.a.site.that.goes.on.and.on.tinykart.example/0.4', host: 'a.very.long.name.for.a.site.that.goes.on.and.on.tinykart.example' } }, [file('menu-390x844')])
   }
   if (kind === 'asked-first') return { groups, chats, elsewhere, messages, links, attention, mine: [], account, devices, email, invitations, seq: 1 }
 
@@ -160,7 +181,7 @@ function makeSeed(kind: SampleKind): State {
   return { groups, chats, elsewhere, messages, links, attention, mine, account, devices, email, invitations, seq: 1 }
 }
 
-/** Pictures for the questions, drawn here. */
+/** Pictures for the cards, drawn here. */
 export function samplePicture(id: string) {
   const [, name, w, h] = id.match(/^(\w+)-(\d+)x(\d+)/) ?? [], width = Number(w ?? 800), height = Number(h ?? 500)
   const [sky, hill, sun] = ({ painterly: ['#9cc3e6', '#4f8a66', '#ffeec2'], pixel: ['#2c2a5e', '#3d6b5b', '#ffe08a'], flat: ['#ffd062', '#27567d', '#ffffff'], menu: ['#e6edf5', '#165dc3', '#ff8f5a'] } as Record<string, string[]>)[name ?? ''] ?? ['#dce4ec', '#8494a5', '#526173']
@@ -232,15 +253,17 @@ export function runSample(args: string[], input = ''): unknown {
     case 'answer': case 'close': {
       const lists = Object.entries(s.messages).filter(([k]) => k === pos[0] || k.startsWith(pos[0] + '/')).map(([, l]) => l), m = lists.flat().find(m => m.id === pos[1]), q = m?.question
       if (!m || !q) throw new SampleError('no_question', 'That message is not a question.')
-      const from = authorOf(chat(pos[0]!)!.members.find(isMe)!), had = q.mine
-      if (cmd === 'close') q.closed = { by: from, choices: picks, text: input, at: Date.now() }
+      const from = authorOf(chat(pos[0]!)!.members.find(isMe)!), given: { each?: Said[]; text?: string } = args.includes('--from-json') ? JSON.parse(input) : { text: input }
+      const whole = (a?: Answer) => !!a && (a.pass || !!a.text || !q.questions || a.each?.length === q.questions.length), had = whole(q.mine)
+      if (cmd === 'close') q.closed = { by: from, choices: picks, ...given, at: Date.now() }
       else {
         q.answers = (q.answers ?? []).filter(a => !isMe(a.from)); q.mine = undefined
-        if (!args.includes('--take-back')) { q.mine = { from, choices: picks, text: input || undefined, pass: args.includes('--pass') || undefined, at: Date.now() }; q.answers.push(q.mine) }
+        if (!args.includes('--take-back')) { q.mine = { from, choices: picks, each: given.each, text: given.text || undefined, pass: args.includes('--pass') || undefined, at: Date.now() }; q.answers.push(q.mine) }
         for (const [i, o] of (q.choices ?? []).entries()) o.by = [...(o.by ?? []).filter(a => !isMe(a)), ...(q.mine?.choices?.includes(i + 1) ? [from] : [])]
-        q.answered += Number(!!q.mine) - Number(!!had)
+        for (const [n, p] of (q.questions ?? []).entries()) for (const [i, o] of (p.choices ?? []).entries()) o.by = [...(o.by ?? []).filter(a => !isMe(a)), ...(q.mine?.each?.find(s => s.question === n + 1)?.choices?.includes(i + 1) ? [from] : [])]
+        q.answered += Number(whole(q.mine)) - Number(had)
       }
-      q.waiting = !q.mine && !q.closed; if (q.closed) q.can_close = undefined
+      q.waiting = !whole(q.mine) && !q.closed; if (q.closed) q.can_close = undefined
       const c = chat(pos[0]!)!; if (c.asks?.message === m.id && !q.waiting) c.asks = undefined
       return clone(m)
     }

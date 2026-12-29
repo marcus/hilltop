@@ -148,7 +148,7 @@ class Notices(private val client: Client) {
                 val from = m.optJSONObject("from")
                 val person = Person.Builder().setName(from?.optString("name") ?: title)
                     .setIcon(avatar(from?.optString("icon").orEmpty())).build()
-                val body = m.optJSONObject("question")?.optString("title").orEmpty().ifEmpty { m.optString("text") }.ifEmpty { m.optString("summary", "New message") }
+                val body = (m.optJSONObject("question") ?: m.optJSONObject("announcement"))?.optString("title").orEmpty().ifEmpty { m.optString("text") }.ifEmpty { m.optString("summary", "New message") }
                 style.addMessage(body, m.optLong("at"), person)
                 ids.add(m.getString("id"))
             }

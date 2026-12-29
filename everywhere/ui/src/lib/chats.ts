@@ -12,14 +12,14 @@ export const hasAgents = (c: Chat) => isActive(c) && c.members.some(m => m.kind 
 export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== true
 /** What the server doesn't have yet can't be answered. */
 export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined && !m.deleted
-/** Your own words, once they have been sent. Files stay as they are, and so does a question, because answers refer to it. */
-export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.question && !m.local && !m.failed && !m.deleted
+/** Your own words, once they have been sent. Files stay as they are, and so does a card, because answers refer to it or its words are only a part of it. */
+export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.question && !m.announcement && !m.local && !m.failed && !m.deleted
 /** Your own message, once sent. One that never went is taken back from here alone. */
 export const canDelete = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && m.pos !== undefined && !m.deleted && !m.local
 /** What stays of a deleted message when it has replies. */
 export const withoutWords = (m: Message): Message => ({
   ...m, deleted: true, text: '', edited: undefined, files: undefined, summary: undefined,
-  question: undefined, mentions: undefined, everyone: undefined, reactions: undefined, reactions_pending: undefined,
+  question: undefined, announcement: undefined, mentions: undefined, everyone: undefined, reactions: undefined, reactions_pending: undefined,
 })
 /** Taken back, and nothing was said to it. */
 export const isGone = (m: Message) => m.deleted === true && !(m.replies?.count)
@@ -64,7 +64,7 @@ export function newsOf(first: Message): string {
   // Someone going on in a thread of their own. Its first words come next.
   return one && first.from && one.seat === first.from.seat && one.agent === first.from.agent ? said : `${said} to ${first.from ? isMe(first.from) ? 'you' : first.from.name : 'a message'}`
 }
-export const says = (m: Message) => (m.question ? said(m.question.title) : gist(m.text)) || m.summary || ''
+export const says = (m: Message) => (m.question || m.announcement ? said((m.question ?? m.announcement)!.title) : gist(m.text)) || m.summary || ''
 
 /** Each stays on one line. */
 export const notListening = 'Not\u00a0listening', notHere = 'Not\u00a0here\u00a0yet'

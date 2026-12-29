@@ -42,7 +42,12 @@ export function matching(c: Chat, query: string, groupTitle = c.group_title): st
 }
 
 /** What has to be opened before these words show: the rest of a long message, or long code in it. */
-export const folding = (m: Message, words: string) => [m.id, ...blocks(m.question ? m.question.body ?? '' : m.text).flatMap((b, i) => {
-  const text = b.kind === 'code' ? b.code : b.kind === 'table' ? [b.header, ...b.rows].map(r => r.join('  ')).join('\n') : ''
-  return placeIn(text, words) ? [`${m.id}/${i}`] : []
-})]
+export const folding = (m: Message, words: string) => {
+  const card = m.question ?? m.announcement, all = [{ id: m.id, text: card ? card.body : m.text }, ...(m.question?.questions ?? []).map((q, n) => ({ id: partKey(m, n), text: q.body }))]
+  return all.flatMap(({ id, text }) => [id, ...blocks(text ?? '').flatMap((b, i) => {
+    const text = b.kind === 'code' ? b.code : b.kind === 'table' ? [b.header, ...b.rows].map(r => r.join('  ')).join('\n') : ''
+    return placeIn(text, words) ? [`${id}/${i}`] : []
+  })])
+}
+/** What was opened in one of several questions is kept under this. */
+export const partKey = (m: Message, part?: number) => part === undefined ? m.id : `${m.id}/part/${part}`
