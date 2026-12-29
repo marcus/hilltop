@@ -3,7 +3,7 @@ name: Everywhere
 on:
   push:
     branches: ['**']
-    paths: ['everywhere/**', 'internal/**', 'go.mod', '.github/workflows/everywhere.yml']
+    paths: ['everywhere/**', 'internal/**', 'go.mod', 'scripts/test-client.sh', '.github/workflows/everywhere.yml']
 permissions:
   contents: read
 concurrency:
@@ -41,7 +41,7 @@ jobs:
       - name: Check the client on Windows, where files and locks are different
         if: runner.os == 'Windows'
         working-directory: .
-        run: go vet ./internal/... ./cmd/... && go test ./internal/storage ./internal/meet/client ./internal/meet/cli ./internal/meet/embed
+        run: go vet ./internal/... ./cmd/... && scripts/test-client.sh && go test ./internal/storage ./internal/meet/cli ./internal/meet/embed
       - run: go build -tags measure -o "$RUNNER_TEMP/hilltop-measure" .
       - name: Build the package for Ubuntu, which the Arch one is made from, and install it
         if: runner.os == 'Linux'
