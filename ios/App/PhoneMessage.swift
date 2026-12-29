@@ -182,7 +182,8 @@ private struct SpokenRow<Actions: View>: ViewModifier {
     @ViewBuilder let actions: Actions
     func body(content: Content) -> some View {
         if hasCard {
-            content.accessibilityElement(children: .contain).overlay { said(Color.clear.accessibilityElement()).accessibilityAddTraits(.isStaticText).accessibilitySortPriority(1).allowsHitTesting(false) }
+            // Behind it, so that a finger on a choice finds the choice.
+            content.background { said(Color.clear.accessibilityElement()).accessibilityAddTraits(.isStaticText).accessibilitySortPriority(1).allowsHitTesting(false) }.accessibilityElement(children: .contain)
         } else {
             said(content.accessibilityElement(children: isPlaying ? .contain : .ignore)).accessibilityAddTraits(isPlaying ? [] : .isStaticText)
         }
@@ -211,6 +212,8 @@ private struct PhoneAnswerField: View {
             .padding(.horizontal, 12)
             .background(Color(theme.page), in: shape).overlay { shape.strokeBorder(Color(theme.outline)).allowsHitTesting(false) }
             .onChange(of: writing.asks) { box.view?.becomeFirstResponder() }
+            // Once the conversation has made room for it.
+            .task(id: writing.comes) { guard writing.comes > 0 else { return }; try? await Task.sleep(for: .milliseconds(80)); box.view?.reveal(foot: AnswerWriting.foot, anyway: true) }
             // The keyboard covers half the chat, and the field can be under it.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in box.view?.reveal(foot: AnswerWriting.foot) }
             .onChange(of: writing.text.wrappedValue) { box.view?.reveal(foot: AnswerWriting.foot) }

@@ -40,23 +40,11 @@ extension ChatStore {
         return now.choices != q.response.choices || now.text != q.response.text
     }
 
-    /// With one choice, a press answers, and a press on yours takes it back. Where several can be chosen it marks one, and Answer sends them.
-    func choose(_ choice: Int, on m: Message, in thread: Message.ID? = nil) {
+    /// A press marks a choice or takes its mark away. Nothing goes before Answer.
+    func choose(_ choice: Int, on m: Message) {
         guard let q = m.question, let chat = chat(m.chat), m.canAnswer(in: chat), q.options.indices.contains(choice) else { return }
-        if let draft = keep.answering[m.id], draft.closes == true {
-            let marks = draft.choices ?? [], on = marks.contains(choice)
-            return change(m) { $0.choices = on ? marks.filter { $0 != choice } : q.takesSeveral ? (marks + [choice]).sorted() : [choice] }
-        }
-        if q.takesSeveral {
-            let marks = Set(marks(on: m)).symmetricDifference([choice]).sorted()
-            return change(m) { $0.choices = marks == q.mine?.choices ?? [] ? nil : marks }
-        }
-        // The words you have written go along, and those you have sent stay with your answer.
-        var now = response(to: m)
-        guard q.mine?.choices == [choice] else { now.choices = [choice]; return respond(now, to: m, in: thread) }
-        respond(.init(), to: m, in: thread)
-        // They are not lost with it. They wait for the next choice.
-        if !now.text.isEmpty { change(m) { $0.text = now.text } }
+        let marks = marks(on: m), now = marks.contains(choice) ? marks.filter { $0 != choice } : q.takesSeveral ? (marks + [choice]).sorted() : [choice]
+        change(m) { $0.choices = $0.closes != true && now == q.mine?.choices ?? [] ? nil : now }
     }
     /// Sends the words, and the choices that are marked.
     func sendAnswer(to m: Message, in thread: Message.ID? = nil) {
@@ -67,9 +55,14 @@ extension ChatStore {
 
     /// Opens the field on the card, with what you said before.
     func write(on m: Message) { change(m) { $0.text = $0.text ?? m.question?.mine?.words ?? "" } }
-    /// Leaves your answer as it was, and gives the keyboard back to the message box.
-    func stopWriting(on m: Message) { asked += 1; change(m) { if $0.closes == true { $0 = Answering(chat: m.chat) } else { $0.text = nil } } }
-    func write(_ words: String, on m: Message) { change(m) { $0.text = words } }
+    /// Leaves your answer as it was, and gives the keyboard back to the message box. What you marked for a first answer stays, with its note.
+    func stopWriting(on m: Message) {
+        asked += 1
+        if m.question?.isOpen == true, keep.answering[m.id]?.closes == true || m.question?.mine != nil || marks(on: m).isEmpty { keep.answering[m.id] = nil }
+    }
+    /// The words in the field: what you have written, or else what you said before.
+    func words(on m: Message) -> String { keep.answering[m.id].flatMap { $0.text ?? ($0.closes == true ? "" : nil) } ?? m.question?.mine?.words ?? "" }
+    func write(_ words: String, on m: Message) { if words != self.words(on: m) { change(m) { $0.text = words } } }
     private func change(_ m: Message, _ edit: (inout Answering) -> Void) {
         var draft = keep.answering[m.id] ?? Answering(chat: m.chat)
         edit(&draft)
@@ -92,6 +85,8 @@ extension ChatStore {
             if answer == nil {
                 if var before = messages.values.lazy.compactMap({ $0.first { $0.id == m.id } }).first { before.question = was; show(before) }
                 if keep.answering[m.id] == nil { keep.answering[m.id] = draft }
+                // It may have been closed just before.
+                if let was { var now = m; now.question = was; tidy(question: now) }
             }
             return true
         }
@@ -135,11 +130,30 @@ extension ChatStore {
         m.question = q.with(mine.response, from: Author(me), at: q.mine?.at ?? now().milliseconds)
         return m
     }
-    /// Words for a question that was closed meanwhile go to its thread, where there is room for them.
+    /// It was closed while you were writing. Your words stay on the card until you send them in its thread or discard them.
     func tidy(question m: Message) {
-        guard m.question?.isOpen == false, let draft = keep.answering.removeValue(forKey: m.id), !draft.words.isEmpty, draft.closes != true else { return }
-        let place = Self.place(m.chat, m.threadID)
-        keep.drafts[place] = [keep.drafts[place] ?? "", draft.words].filter { !$0.isEmpty }.joined(separator: "\n")
+        guard let q = m.question, !q.isOpen, let draft = keep.answering[m.id] else { return }
+        let said = [q.mine?.words, draft.closes == true ? q.closed?.text : nil]
+        let left = draft.words.isEmpty || said.contains(draft.words) ? nil : Answering(chat: m.chat, text: draft.text)
+        if left != draft { keep.answering[m.id] = left }
+    }
+    func discardWords(on m: Message) { asked += 1; keep.answering[m.id] = nil }
+    func sendInThread(_ m: Message, in thread: Message.ID? = nil) {
+        guard let draft = keep.answering[m.id], !draft.words.isEmpty, let chat = chat(m.chat), chat.isActive else { return }
+        asked += 1; problem = nil
+        keep.answering[m.id] = nil
+        let source = source, words = chat.agentsPaused == true ? naming(m.from, in: chat, draft.words) : draft.words
+        Task {
+            do { insert(answer: try await source.send(words, to: chat.id, replyingTo: m.threadID, alsoToChat: false, id: Message.makeID(), preview: true)) } catch {
+                if keep.answering[m.id] == nil { keep.answering[m.id] = draft }
+                if selection == m.chat { problem = ChatProblem.of(error).message; problemThread = thread }
+            }
+        }
+    }
+    /// An agent that waits for its name hears of it only with that.
+    private func naming(_ who: Author?, in chat: Chat, _ words: String) -> String {
+        guard let who, who.agent != nil, let agent = chat.members.first(where: { $0.id == who.id }), !words.contains("@" + agent.name) else { return words }
+        return "@" + agent.name + (words.contains("\n") ? "\n" : " ") + words
     }
 }
 

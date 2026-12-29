@@ -2,36 +2,49 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canEdit, says } from '../src/lib/chats.ts'
 import { galleryOf } from '../src/lib/files.ts'
-import { asksAt, commandFor, footOf, namesIn, noticeOf, piecesOf, press, seenIn, toSend, wentWith } from '../src/lib/questions.ts'
+import { asksAt, commandFor, footOf, namesIn, noticeOf, piecesOf, left, press, seenIn, toSend, wentWith, unsaid } from '../src/lib/questions.ts'
 import type { Author, Chat, Message, Question, Wake } from '../src/lib/types.ts'
 
 const sam: Author = { seat: 's', name: 'Sam', label: 'Sam', mine: true }, robin: Author = { seat: 'r', name: 'Robin', label: 'Robin' }, wren: Author = { seat: 'w', agent: 'Wren', name: 'Wren', label: 'Wren (Mina’s agent)' }
 const look = (more: Partial<Question> = {}): Question => ({ title: 'Which `look`?', asked: 2, answered: 0, for: [robin, sam], waiting: true, otherwise: 'I start on Painterly.', choices: [{ text: 'Painterly.' }, { text: 'Pixel' }], ...more })
 const asked = (question: Question, more: Partial<Message> = {}): Message => ({ id: 'q', chat: 'c', pos: 1, at: 0, kind: 'message', from: wren, text: '**Which `look`?**', question, ...more })
 
-test('a press answers, takes the words along, and takes an answer back without losing them', () => {
-  assert.deepEqual(press(look(), undefined, 1), { given: { choices: [1], text: '' } })
-  assert.deepEqual(press(look(), { text: 'but bolder' }, 1).given, { choices: [1], text: 'but bolder' })
-  const mine = { from: sam, choices: [1], text: 'but bolder', at: 0 }
-  assert.deepEqual(press(look({ mine }), undefined, 1).given, { choices: [1], text: 'but bolder' })
-  assert.deepEqual(press(look({ mine }), undefined, 0), { given: { choices: [], text: '' }, draft: { text: 'but bolder' } })
+test('a press only marks, and what is written goes along with the mark', () => {
+  const one = press(look(), { text: 'but bolder' }, 1)
+  assert.deepEqual(one, { text: 'but bolder', choices: [1] })
+  assert.deepEqual(press(look(), one, 0).choices, [0])
+  assert.deepEqual(toSend(look(), one), { choices: [1], text: 'but bolder' })
+  assert.equal(press(look(), { choices: [1] }, 1).choices, undefined)
+  const mine = { from: sam, choices: [2], text: 'but bolder', at: 0 }
+  assert.equal(toSend(look({ mine }), { text: 'but bolder' }), undefined)
+  assert.deepEqual(toSend(look({ mine }), press(look({ mine }), undefined, 0)), { choices: [0], text: 'but bolder' })
+  assert.deepEqual(toSend(look({ mine: { ...mine, text: undefined } }), press(look({ mine }), undefined, 1)), { choices: [], text: '' })
+})
+test('nothing you wrote is lost', () => {
+  const mine = { from: sam, choices: [2], text: 'mine', at: 0 }, closed = { by: wren, choices: [1], text: 'Done.', at: 0 }, d = { choices: [1], text: 'but bolder' }
+  assert.deepEqual(left(look(), d), d)
+  assert.equal(left(look(), { text: 'but bolder' }), undefined)
+  assert.equal(left(look({ mine }), d), undefined)
+  assert.deepEqual(unsaid(look({ closed }), d), { text: 'but bolder' })
+  assert.equal(unsaid(look({ closed }), { choices: [1] }), undefined)
+  assert.equal(unsaid(look({ closed, mine }), { text: 'mine' }), undefined)
+  assert.equal(unsaid(look({ closed }), { text: 'Done.', closes: true }), undefined)
 })
 test('where several can be chosen, a press only marks', () => {
   const q = look({ several: true, mine: { from: sam, choices: [1], at: 0 } }), one = press(q, undefined, 1)
-  assert.deepEqual(one, { draft: { choices: [0, 1] } })
-  assert.deepEqual(toSend(q, one.draft), { choices: [0, 1], text: '' })
-  const back = press(q, one.draft, 1)
-  assert.equal(back.draft?.choices, undefined)
-  assert.equal(toSend(q, back.draft), undefined)
+  assert.deepEqual(one, { choices: [0, 1] })
+  assert.deepEqual(toSend(q, one), { choices: [0, 1], text: '' })
+  const back = press(q, one, 1)
+  assert.equal(back.choices, undefined)
+  assert.equal(toSend(q, back), undefined)
   // Taking every mark away takes the answer back.
-  assert.deepEqual(commandFor(asked(q), toSend(q, press(q, undefined, 0).draft)!), ['answer', 'c', 'q', '--local', '--take-back'])
+  assert.deepEqual(commandFor(asked(q), toSend(q, press(q, undefined, 0))!), ['answer', 'c', 'q', '--local', '--take-back'])
 })
 test('closing never answers, and starts without your own marks', () => {
   const q = look({ mine: { from: sam, choices: [1], text: 'mine', at: 0 }, can_close: true })
   assert.equal(toSend(q, { closes: true, text: '' }), undefined)
   const d = press(q, { closes: true, text: 'Done.' }, 1)
-  assert.equal(d.given, undefined)
-  assert.deepEqual(commandFor(asked(q), toSend(q, d.draft)!, true), ['close', 'c', 'q', '--local', '--choice', '2', '-'])
+  assert.deepEqual(commandFor(asked(q), toSend(q, d)!, true), ['close', 'c', 'q', '--local', '--choice', '2', '-'])
 })
 test('the foot says whom it is for, and then how many answered', () => {
   assert.deepEqual(footOf(look()), { before: 'For ', names: ['you', 'Robin'], after: '. ', otherwise: 'I start on Painterly.' })

@@ -10,6 +10,8 @@ struct QuestionCard: View {
     let field: (AnswerWriting) -> AnyView
     /// Goes up when you ask for the field, which then takes the keyboard.
     @State private var asks = 0
+    /// Goes up when the field comes with a mark. It is brought into view then, without the keyboard.
+    @State private var comes = 0
     /// What the foot said when the card came.
     @State private var firstFoot: String?
 
@@ -21,14 +23,16 @@ struct QuestionCard: View {
 
     var body: some View {
         let names = message.names(in: chat), can = message.canAnswer(in: chat), draft = store.keep.answering[message.id], marks = store.marks(on: message)
-        let closes = draft?.closes == true, writes = can && (draft?.text != nil || question.options.isEmpty && question.mine == nil)
+        let closes = draft?.closes == true, writes = can && (draft != nil || question.options.isEmpty && question.mine == nil)
+        // It was closed while you were writing.
+        let left = !question.isOpen && draft?.text != nil && chat.isActive
         VStack(alignment: .leading, spacing: Self.gap) {
             Group {
                 Words(text: question.title, names: names).font(theme.type.heading)
                 if let body = question.body, !body.isEmpty { QuestionBody(store: store, message: message, parts: QuestionPart.parts(of: body), names: names).environment(\.theme, theme.onCard) }
             }.accessibilityHidden(true)
             if !question.options.isEmpty {
-                Choices(store: store, chat: chat, message: message, question: question, marks: marks, can: can, names: names) { store.choose($0, on: message, in: thread) }
+                Choices(store: store, chat: chat, message: message, question: question, marks: marks, can: can, names: names) { if !writes { comes += 1 }; store.choose($0, on: message) }
             }
             // While you change what you wrote, it is in the field.
             let spoken = question.spoken.filter { !(writes && !closes && $0.from.isMe) }
@@ -37,11 +41,13 @@ struct QuestionCard: View {
                     ForEach(spoken) { AnswerWords(store: store, chat: chat, message: message, answer: $0, names: names) }
                 }.environment(\.theme, theme.onCard)
             }
-            if writes {
-                field(AnswerWriting(text: Binding { store.keep.answering[message.id]?.text ?? "" } set: { store.write($0, on: message) }, label: closes ? "How it ended" : question.mine?.choices == nil ? "Your answer" : "Your note",
-                                    asks: closes ? asks + 1 : asks, send: send, cancel: cancel))
+            if left { FootWords(text: question.foot) }
+            // The same field when it is closed meanwhile, so you can go on writing.
+            if writes || left {
+                field(AnswerWriting(text: Binding { store.words(on: message) } set: { store.write($0, on: message) }, label: closes ? "How it ended" : left || marks.isEmpty ? "Your answer" : "Add a note",
+                                    asks: closes ? asks + 1 : asks, comes: comes, send: left ? sendInThread : send, cancel: cancel))
             }
-            foot(can: can, writes: writes, closes: closes, drafted: draft?.text != nil)
+            if left { ended } else { foot(can: can, writes: writes, closes: closes, drafted: draft != nil) }
         }
         // The foot has room of its own around its words.
         .padding(EdgeInsets(top: Self.inset, leading: Self.inset, bottom: Self.inset - 4, trailing: Self.inset)).frame(maxWidth: Metrics.measure, alignment: .leading)
@@ -54,8 +60,16 @@ struct QuestionCard: View {
 
     private func send() { store.sendAnswer(to: message, in: thread) }
     private func cancel() { store.stopWriting(on: message) }
-    /// The field brings itself into view.
-    private func write() { store.write(on: message); asks += 1 }
+    private func sendInThread() { store.sendInThread(message, in: thread) }
+    /// The field brings itself into view. On an iPhone the keyboard would cover the choices, which you may want to change.
+    private func write() {
+        store.write(on: message)
+        #if os(macOS)
+        asks += 1
+        #else
+        if question.mine?.choices == nil { asks += 1 } else { comes += 1 }
+        #endif
+    }
 
     // MARK: The foot
 
@@ -67,27 +81,42 @@ struct QuestionCard: View {
         }
         return FootRow {
             VStack(alignment: .leading, spacing: 2) {
+                #if os(macOS)
                 words
+                #else
+                // The button is right under the field, where it can be seen above the keyboard.
+                if !drafted || question.options.isEmpty { words }
+                #endif
                 if question.pending == true, chat.isActive, !message.isOnItsWay { StillWaits() }
             }
             if can { controls(writes: writes, closes: closes, drafted: drafted) }
         }
     }
+    private var ended: some View {
+        FootRow {
+            FootWords(text: "Closed while you were writing")
+            row { link("Discard") { store.discardWords(on: message) }; button("Send in Thread", sendInThread).disabled(store.words(on: message).allSatisfy(\.isWhitespace)) }.modifier(AtTheEnd())
+        }
+    }
 
     private func controls(writes: Bool, closes: Bool, drafted: Bool) -> some View {
-        let ready = store.hasAnswer(to: message)
-        let all = Group {
-            if writes, drafted, closes || !question.options.isEmpty || question.mine != nil { link("Cancel", cancel) }
-            else if !writes { link(question.mine == nil || question.mine?.pass == true ? "Answer in Words" : question.mine?.words.isEmpty == false ? (question.options.isEmpty ? "Edit Answer" : "Edit Note") : "Add a Note", write) }
-            if writes || question.takesSeveral && (question.mine == nil || ready) {
-                Button(closes ? "Close Question" : question.mine == nil || question.mine?.pass == true ? "Answer" : "Save", action: send).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)).disabled(!ready)
+        let answered = question.mine != nil && question.mine?.pass != true
+        return row {
+            if !writes { link(answered ? "Change Answer" : "Answer in Words", write) } else {
+                // Pressing a choice again takes its mark away, so a first answer needs no other way back.
+                if drafted, closes || question.mine != nil || !question.options.isEmpty && store.marks(on: message).isEmpty { link("Cancel", cancel) }
+                button(closes ? "Close Question" : !answered ? "Answer" : store.response(to: message).isNothing ? "Take Back" : "Save", send).disabled(!store.hasAnswer(to: message))
             }
-        }
+        }.modifier(AtTheEnd(on: writes))
+    }
+    private func row(@ViewBuilder _ all: () -> some View) -> some View {
+        let all = all()
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 14) { all }.lineLimit(1).fixedSize().frame(minHeight: Self.target)
             VStack(alignment: .leading, spacing: 4) { all }
         }
     }
+    private func button(_ title: String, _ act: @escaping () -> Void) -> some View { Button(title, action: act).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)) }
     private func link(_ title: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Text(title).font(theme.type.button).multilineTextAlignment(.leading).foregroundStyle(Color(theme.accent)).frame(minHeight: Self.target).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
@@ -101,7 +130,20 @@ struct AnswerWriting {
     let text: Binding<String>, label: String
     /// Another number takes the keyboard. Zero leaves it where it is.
     let asks: Int
+    /// Another number brings it into view, and leaves the keyboard where it is.
+    let comes: Int
     let send: () -> Void, cancel: () -> Void
+}
+/// On an iPhone the buttons are where a thumb is, under the end of the field. On the Mac they are beside the words anyway.
+private struct AtTheEnd: ViewModifier {
+    var on = true
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+        #else
+        content.frame(maxWidth: .infinity, alignment: on ? .trailing : .leading)
+        #endif
+    }
 }
 
 /// Words, with the names in them in full ink.
@@ -305,7 +347,7 @@ private struct Choices: View {
     }
 }
 
-/// One choice. Pressing its picture looks closer, and pressing anywhere else on it answers.
+/// One choice. Pressing its picture looks closer, and pressing anywhere else on it marks it.
 private struct ChoiceView: View {
     enum Form { case plain, tile, row, large }
     @Environment(\.theme) private var theme
@@ -451,7 +493,7 @@ private struct HoldsNames: ViewModifier {
         if choice.who.isEmpty { content } else {
             content.contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contextMenu {
-                    if can { Button(isOn ? "Take Back" : "Choose", systemImage: isOn ? "arrow.uturn.backward" : "checkmark", action: choose) } else { Text(choice.who.names) }
+                    if can { Button(isOn ? "Don’t Choose" : "Choose", systemImage: isOn ? "xmark" : "checkmark", action: choose) } else { Text(choice.who.names) }
                 } preview: { WhoIsOn(chat: chat, title: choice.name, by: choice.who) }
         }
     }
@@ -468,14 +510,14 @@ extension Message {
     fileprivate var suggests: String { "\(from?.isMe == true ? "You suggest" : "\(from?.name ?? "They") suggests") this" }
 }
 
-/// Chooses what you see. A single answer goes back to the question, and pressing it again takes it back.
+/// Marks what you see. Where one can be chosen it goes back to the question, where Answer is.
 struct ChoosePicture: View {
     let store: ChatStore, message: Message, choice: Int
     let done: () -> Void
     var body: some View {
         let name = message.question?.options[choice].name ?? "", isOn = store.marks(on: message).contains(choice)
         Button {
-            store.choose(choice, on: message, in: store.viewing?.thread)
+            store.choose(choice, on: message)
             if !isOn, message.question?.takesSeveral == false { done() }
         } label: { if isOn { Label("Chosen", systemImage: "checkmark") } else { Text(name.count > 32 ? "Choose This" : "Choose \(name)") } }
             .modifier(FloatingButton(primary: !isOn)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityLabel(isOn ? "Chosen, \(name)" : "Choose \(name)").accessibilityAddTraits(isOn ? .isSelected : [])
@@ -538,7 +580,7 @@ struct AnswerField: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         ComposerText(text: writing.text, now: { writing.text.wrappedValue }, height: $height, label: writing.label, theme: theme, writing: formats, mention: $mention, completion: $completion,
-                     focusToken: writing.asks == 0 ? nil : AnyHashable(writing.asks), onSend: writing.send, onMenuKey: { _ in false }, onCancel: writing.cancel,
+                     focusToken: writing.asks == 0 ? nil : AnyHashable(writing.asks), comes: writing.comes, onSend: writing.send, onMenuKey: { _ in false }, onCancel: writing.cancel,
                      onFocus: { if $0 { store.formatting = formats } else if store.formatting === formats { store.formatting = nil } }, foot: AnswerWriting.foot)
             .frame(height: height)
             .overlay(alignment: .topLeading) {

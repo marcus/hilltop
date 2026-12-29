@@ -4,7 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, answer in your own words, or both. **Reply** in its notification answers it too. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
+- **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, add a note or answer in your own words, and nothing goes until you press **Answer**. **Reply** in its notification answers it too. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
 - **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `answer`, `close` and `questions` do the rest, and `hilltop ask --help` has an example.
 
 ## 0.18.0 · December 28, 2026

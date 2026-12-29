@@ -7,7 +7,7 @@
   import { blocks, said } from '../lib/markdown'
   import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
-  import { chosenIn, canAnswer, footOf, marksOf, namesIn, toSend, wentWith, type Placed } from '../lib/questions'
+  import { chosenIn, canAnswer, footOf, marksOf, namesIn, toSend, wentWith, wordsOf, type Placed } from '../lib/questions'
   import { questions } from '../lib/questions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Attachment, Chat, Choice, Message, Question } from '../lib/types'
@@ -38,20 +38,28 @@
   const spoken = (o: Choice, i: number) => [said(o.text), o.suggested && asker ? `${asker} this` : '', o.about ? said(o.about) : '', q.closed && marks.includes(i) ? 'Decided' : '', o.by?.length ? `Chosen by ${chose(o)}` : ''].filter(Boolean).join('. ')
 
   // Words. Without choices there is nothing else to answer with, so the field is there from the start.
-  const words = $derived((q.answers ?? []).filter(a => a.text)), mine = $derived(q.mine?.text ?? '')
-  const bare = $derived(can && !choices.length && !q.mine), writing = $derived(draft?.text !== undefined || bare), send = $derived(can ? toSend(q, draft) : undefined)
+  const words = $derived((q.answers ?? []).filter(a => a.text)), answered = $derived(!!q.mine && !q.mine.pass)
+  /** It was closed while you were writing. */
+  const late = $derived(q.closed && isActive(chat) ? questions.draft(message)?.text : undefined)
+  const bare = $derived(can && !choices.length && !q.mine), writing = $derived(!!draft || bare), send = $derived(can ? toSend(q, draft) : undefined)
   let field = $state<Writing>(), asked = $state(false)
-  function open() { asked = true; questions.open(message) }
-  function cancel() { asked = false; if (draft) questions.cancel(message); store.asked++ }
+  let card = $state<HTMLElement>()
+  /** Brings the field and its button into view, and leaves the keyboard where it is. */
+  const come = () => void tick().then(() => requestAnimationFrame(() => card?.querySelector('.foot')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })))
+  // On a phone the keyboard would cover the choices, which you may want to change.
+  function open() { asked = !phone || !q.mine?.choices; questions.open(message); come() }
+  function cancel() { asked = false; questions.cancel(message); store.asked++ }
   function answer() { field?.finish(); void tick().then(() => { if (!send) return; questions.send(message, thread); asked = false; store.asked++ }) }
-  function press(i: number) { if (can) { field?.finish(); questions.press(message, i, thread) } }
+  function press(i: number) { if (!can) return; field?.finish(); const first = !writing; questions.press(message, i); if (first) come() }
+  function sendInThread() { field?.finish(); void tick().then(() => { void questions.sendInThread(message, thread); asked = false; store.asked++ }) }
+  function discard() { questions.discard(message); asked = false; store.asked++ }
   if (phone) $effect(() => { if (asked && writing && (choices.length || q.mine)) return closes(cancel) })
   // The menu opened it to be closed.
   $effect(() => { if (ending) untrack(() => { asked = true; void tick().then(() => { if (!phone) field?.focus() }) }) })
   $effect(() => { if (q.closed) untrack(() => questions.ended(message)) })
 
   const foot = $derived(footOf(q)), went = $derived(q.closed ? wentWith(q) : ''), last = $derived(q.closed?.text ? blocks(q.closed.text) : [])
-  const opener = $derived(mine ? choices.length ? 'Edit Note' : 'Edit Answer' : q.mine?.choices ? 'Add a Note' : 'Answer in Words')
+  const says = $derived(ending ? 'How it ended' : late === undefined && marks.length ? 'Add a note' : 'Your answer')
   // Waiting is only worth a word when it takes a moment, and a message that waits itself says so already.
   let slow = $state(false)
   $effect(() => { if (!q.pending || !isActive(chat) || message.pending) return; const t = setTimeout(() => (slow = true), 600); return () => { clearTimeout(t); slow = false } })
@@ -62,7 +70,7 @@
   <div class="placed"><Files {message} files={found} {thread} words={f => all.find(p => p.id === f.id)?.words} /></div>
 {/snippet}
 
-<section class={['question', { closed: q.closed }]} aria-label="Question, {said(q.title)}">
+<section bind:this={card} class={['question', { closed: q.closed, writing: draft && choices.length || late !== undefined }]} aria-label="Question, {said(q.title)}">
   <h3><Words text={q.title} {names} /></h3>
   {#if q.body}<div class="body"><Blocks id={message.id} text={q.body} {names} {opening} {placed} /></div>{/if}
   {#if choices.length}
@@ -89,30 +97,37 @@
     </div>
   {/if}
   {#each words as a (idOf(a.from))}{#if !(writing && isMe(a.from) && !ending)}<Said {chat} id="{message.id}/answer/{idOf(a.from)}" answer={a} {names} {opening} />{/if}{/each}
-  {#if writing}
-    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-    <div class="writing" onclick={e => { if (e.target === e.currentTarget) field?.focus() }}>
-      <Writing bind:this={field} text={draft?.text ?? ''} write={t => questions.write(message, t)} done={answer} {cancel} {turn} takes={asked && !ending} label={ending ? 'How it ended' : 'Your answer'} says={ending ? 'How it ended' : 'Your answer'} />
-    </div>
-  {/if}
   {#if q.closed}
     <div class="ended">
       <p>{#if went}<b>{went}</b>{' '}{/if}{#if last[0]?.kind === 'paragraph'}<Words text={last[0].text} {names} />{/if}</p>
       {#if q.closed.text && (last.length > 1 || last[0]?.kind !== 'paragraph')}<Blocks id="{message.id}/closed" text={last[0]?.kind === 'paragraph' ? q.closed.text.slice(q.closed.text.indexOf(last[0].text) + last[0].text.length).trim() : q.closed.text} {names} {opening} />{/if}
     </div>
-  {:else}
+  {/if}
+  <!-- The same field when it is closed meanwhile, so you can go on writing. -->
+  {#if writing || late !== undefined}
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <div class="field" onclick={e => { if (e.target === e.currentTarget) field?.focus() }}>
+      <Writing bind:this={field} text={late ?? wordsOf(q, draft)} write={t => questions.write(message, t)} done={late === undefined ? answer : sendInThread} {cancel} {turn} takes={asked && !ending} label={says} {says} />
+    </div>
+  {/if}
+  {#if late !== undefined}
+    <div class="foot">
+      <p>Closed while you were writing</p>
+      <div class="do">
+        <button class="link" onmousedown={stays} onclick={discard}>Discard</button>
+        <button class="act first" disabled={!late.trim()} onmousedown={stays} onclick={sendInThread}>Send in Thread</button>
+      </div>
+    </div>
+  {:else if !q.closed}
     <div class="foot">
       <p title={foot.names.length > 5 ? list(foot.names) : undefined}>{foot.before}{#each namesIn(foot.names) as n}<b>{n.name}</b>{n.between}{/each}{foot.after}{#if foot.otherwise}If nobody answers: <Words text={foot.otherwise} {names} />{/if}{#if slow}<span class="slow">{foot.before ? ' · ' : ''}Waiting to send</span>{/if}</p>
       {#if can}
         <div class="do">
-          {#if ending}
-            <button class="act" onmousedown={stays} onclick={cancel}>Cancel</button>
-            <button class="act first" disabled={!send} onmousedown={stays} onclick={answer}>Close Question</button>
-          {:else}
-            {#if writing}{#if !bare}<button class="act" onmousedown={stays} onclick={cancel}>Cancel</button>{/if}
-            {:else}<button class="link" onclick={open}>{opener}</button>{/if}
-            {#if send}<button class="act first" onmousedown={stays} onclick={answer}>{q.mine ? 'Save' : 'Answer'}</button>{/if}
-          {/if}
+          {#if writing}
+            <!-- Pressing a choice again takes its mark away, so a first answer needs no other way back. -->
+            {#if ending || q.mine && draft || draft && choices.length && !marks.length}<button class="link" onmousedown={stays} onclick={cancel}>Cancel</button>{/if}
+            <button class="act first" disabled={!send} onmousedown={stays} onclick={answer}>{ending ? 'Close Question' : !answered ? 'Answer' : send && !send.choices.length && !send.text ? 'Take Back' : 'Save'}</button>
+          {:else}<button class="link" onclick={open}>{answered ? 'Change Answer' : 'Answer in Words'}</button>{/if}
         </div>
       {/if}
     </div>
@@ -171,7 +186,7 @@
     .mark { background: none; box-shadow: none; color: var(--ink); } .mark::before { display: none; }
   }
 
-  .writing { padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-radius: var(--block); background: var(--page); box-shadow: inset 0 0 0 1px var(--divider); cursor: text; } .writing:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
+  .field { padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-radius: var(--block); background: var(--page); box-shadow: inset 0 0 0 1px var(--divider); cursor: text; } .field:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
   /* As high with a button as without, so that one can come and go. */
   .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-height: 28px; font-size: var(--t-second); color: var(--secondary); line-height: 1.4; }
   .foot p { flex: 1 1 16em; min-width: 0; padding: 5px 0; overflow-wrap: anywhere; } .foot b { font-weight: 600; color: var(--ink); } .slow { animation: come var(--quick) ease-out; }
@@ -179,9 +194,11 @@
   .ended { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: var(--t-second); color: var(--secondary); line-height: 1.4; padding-bottom: 4px; --code: var(--page); } .ended b { font-weight: 600; color: var(--ink); } .ended p:empty { display: none; }
 
   :global(.phone) {
-    .question { padding: 14px 12px 8px; } .choice { min-height: 52px; } .writing { padding: 11px 12px; }
-    .writing > :global(.bar) { margin: 0 -12px -6px; } .writing:not(:focus-within) > :global(.bar) { display: none; }
+    .question { padding: 14px 12px 8px; } .choice { min-height: 52px; } .field { padding: 11px 12px; }
+    .field > :global(.bar) { margin: 0 -12px -6px; } .field:not(:focus-within) > :global(.bar) { display: none; }
     .foot { min-height: 48px; } .foot p { flex-basis: auto; padding: 4px 0; } .do { margin-left: 0; } .do :is(.act, .link) { min-height: 48px; } .do .act { padding: 8px 20px; }
+    /* The button is right under the field, where it can be seen above the keyboard. */
+    .writing .do { margin-left: auto; } .writing:not(.closed) .foot p { display: none; }
     .mark { width: 22px; height: 22px; } .on .mark:not(.many)::before { width: 9px; height: 9px; }
   }
 </style>

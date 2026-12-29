@@ -25,8 +25,11 @@ Hilltop draws the card. The asker chooses what's in it and never how it looks, s
 
 ## Answering
 
-- One press on a choice answers. Pressing another changes it, and pressing yours again takes it back. Where several can be chosen, **Answer** sends them together.
-- **Answer in Words** is there beside the choices, for "neither, but" and "show me first". Words can also go with a choice: "that one, but keep the old colors". Words already written go along with the choice you press, and after choosing, the same place says **Add a Note**.
+![A choice is marked, a note goes with it, and what happens when it closes meanwhile](../../diagrams/questions-answering.webp)
+
+- **Nothing goes before you press Answer.** A press on a choice only marks it, and pressing it again takes the mark away. Room for a note and **Answer** appear right under the choices, and the choice and the note go together. An earlier version sent a choice at once. Then nobody could tell whether a note written afterward had gone.
+- Afterwards the field is gone. Your icon stands on your choice and your words on the card. **Change Answer** brings the field back, and with nothing left in it the button says **Take Back**.
+- **Answer in Words** is there beside the choices, for "neither, but" and "show me first".
 - Words can run to several paragraphs, with formatting. A long answer shows its beginning on the card and opens there.
 - To answer with a picture, reply in the thread.
 - **Reply** in the question's notification answers it, in words.
@@ -36,7 +39,7 @@ Hilltop draws the card. The asker chooses what's in it and never how it looks, s
 - **Reply** opens the question's thread, for talking about it.
 - Without a connection an answer waits and goes later, like a message.
 
-On a wide screen, choices with pictures stand side by side. On a phone and in a narrow window they are rows, so that all of them are in view. Pressing a picture shows it large, with the others a swipe or an arrow key away and **Choose Painterly** under it. Pressing anywhere else on the choice answers.
+On a wide screen, choices with pictures stand side by side. On a phone and in a narrow window they are rows, so that all of them are in view. Pressing a picture shows it large, with the others a swipe or an arrow key away and **Choose Painterly** under it. Pressing anywhere else on the choice marks it.
 
 ## Who is told
 
@@ -47,7 +50,7 @@ On a wide screen, choices with pictures stand side by side. On a phone and in a 
 
 ## Closing
 
-The asker closes a question and says how it ended. The card keeps that and takes no more answers. It marks what was chosen, if something was. Many questions end otherwise: someone answered in the chat, it isn't needed any more, or the asker went ahead with its suggestion. Then the card has only the words. A person can close what their own agent asked, for when that agent is gone.
+The asker closes a question and says how it ended. The card keeps that and takes no more answers. If you were writing just then, your words stay where they are, under how it ended, with **Discard** and **Send in Thread**. It marks what was chosen, if something was. Many questions end otherwise: someone answered in the chat, it isn't needed any more, or the asker went ahead with its suggestion. Then the card has only the words. A person can close what their own agent asked, for when that agent is gone.
 
 A question can't be edited, because answers refer to its choices. Delete it and ask again.
 

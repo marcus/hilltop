@@ -193,9 +193,10 @@ struct SpokenMessage<Actions: View>: ViewModifier {
     @ViewBuilder let actions: Actions
     func body(content: Content) -> some View {
         if hasCard {
-            content.accessibilityElement(children: .contain).overlay {
+            // Behind it, so that VoiceOver finds a choice under the pointer.
+            content.background {
                 Color.clear.accessibilityElement().accessibilityLabel(label).accessibilityAddTraits(.isStaticText).accessibilityActions { actions }.accessibilitySortPriority(1).allowsHitTesting(false)
-            }
+            }.accessibilityElement(children: .contain)
         } else {
             content.accessibilityElement(children: contains ? .contain : .ignore).accessibilityLabel(label).accessibilityAddTraits(contains ? [] : .isStaticText).accessibilityActions { actions }
         }

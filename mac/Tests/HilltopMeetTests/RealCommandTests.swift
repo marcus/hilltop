@@ -142,11 +142,11 @@ import XCTest
         await wait("and notified") { told.shown.last?.text == "Which look for the start screen?" }
         XCTAssertEqual(told.shown.last?.title.hasPrefix("Wren asks in "), true)
 
-        sam.choose(0, on: message(sam)); XCTAssertEqual(who(sam, 0), ["You"])
+        sam.choose(0, on: message(sam)); sam.sendAnswer(to: message(sam)); XCTAssertEqual(who(sam, 0), ["You"])
         await wait("Robin sees it") { who(robin, 0) == ["Sam"] && question(robin)?.answered == 1 }
         await wait("the list no longer asks Sam") { sam.selected?.asks == nil && question(sam)?.pending != true }
         XCTAssertEqual(robin.selected?.asks?.message, message(robin).id); XCTAssertEqual(robin.selected?.asks?.pos, message(robin).pos); XCTAssertNil(robin.selected?.asks?.thread)
-        robin.write(on: message(robin)); robin.write("But keep the *sun*", on: message(robin)); robin.choose(1, on: message(robin))
+        robin.write(on: message(robin)); robin.write("But keep the *sun*", on: message(robin)); robin.choose(1, on: message(robin)); robin.sendAnswer(to: message(robin))
         await wait("Sam sees Robin's note") { question(sam)?.answers?.last?.words == "But keep the *sun*" && who(sam, 1) == ["Robin"] && question(sam)?.answered == 2 }
 
         // Without a server it shows and waits, and goes by itself.
@@ -159,9 +159,11 @@ import XCTest
         await wait("it goes later", seconds: 60) { question(sam)?.pending != true && question(robin)?.answers?.contains { $0.words == "Bolder" && $0.choices == [0] } == true }
 
         XCTAssertTrue(message(robin).canClose(in: robin.selected!)); XCTAssertFalse(message(sam).canClose(in: sam.selected!))
-        robin.beginClosing(message(robin)); robin.choose(0, on: message(robin)); robin.write("Bold shapes it is.", on: message(robin)); robin.sendAnswer(to: message(robin))
+        robin.beginClosing(message(robin)); sam.write("Not yet", on: message(sam)); robin.choose(0, on: message(robin)); robin.write("Bold shapes it is.", on: message(robin)); robin.sendAnswer(to: message(robin))
         await wait("both see how it ended") { [robin, sam].allSatisfy { question($0)?.ending == "**Went with Painterly.** Bold shapes it is." } }
         sam.choose(1, on: message(sam)); XCTAssertEqual(who(sam, 1), ["Robin"])
+        sam.sendInThread(message(sam)); XCTAssertNil(sam.keep.answering[message(sam).id])
+        await wait("Robin has it in the thread") { message(robin).replies?.count == 1 && message(sam).replies?.count == 1 }
     }
 
     /// Through the same steps as the app: wait in the message box, send, show, open, lose the server, fail and try again.

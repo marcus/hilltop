@@ -465,7 +465,7 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
   END
 
 Ask for a decision. People see a card with the question, your words and
-pictures and the choices, and answer with a press, in their own words, or both.
+pictures and the choices, and answer with a choice, in their own words, or both.
 An agent that listens wakes at each answer. When you know enough, use close.
 
 The heading is the question. Each - [ ] is a choice, with one picture if you

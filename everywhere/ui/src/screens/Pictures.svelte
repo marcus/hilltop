@@ -32,7 +32,7 @@
   let foot = $state(0)
   function choose() {
     if (!it || it.choice === undefined) return
-    questions.press(it.message, it.choice, viewing.thread)
+    questions.press(it.message, it.choice)
     // Where several can be chosen you may want another one.
     if (!question?.several && !chosen) close()
   }
@@ -199,7 +199,7 @@
     {#if choice && (can || about)}
       <div class="choose" bind:clientHeight={foot}>
         {#if about}<p><Words text={about} names={[]} /></p>{/if}
-        {#if can}<button class={['act', { first: !chosen }]} onclick={choose}>{chosen ? 'Take Back' : chooses(choice.text)}</button>{/if}
+        {#if can}<button class={['act', { first: !chosen }]} aria-pressed={chosen} onclick={choose}>{#if chosen}<Glyph name="check" size={14} />Chosen{:else}{chooses(choice.text)}{/if}</button>{/if}
       </div>
     {/if}
     {#if at > 0}<button class="round step" aria-label="Previous Picture" title="Previous Picture" onclick={() => go(-1)}><Glyph name="back" size={16} /></button>{/if}

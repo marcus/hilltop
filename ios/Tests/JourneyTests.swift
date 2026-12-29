@@ -278,9 +278,11 @@ import XCTest
         appears(choice("Pixel"), "the question"); hears("Question: Which look for the start screen?")
         app.swipeUp(); keep("question")
 
-        // Pressing the words answers, and doing it again takes it back. The list asks for as long as nobody has.
+        // Pressing the words only marks, and doing it again takes the mark away. The list asks for as long as nobody has answered.
         func press(_ it: XCUIElement) { it.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap() }
-        press(choice("Pixel")); XCTAssertTrue(choice("Pixel").wait(for: \.isSelected, toEqual: true, timeout: 5)); XCTAssertTrue(choice("Pixel").label.contains("chosen by You"))
+        func inView(_ button: String) { appears(app.buttons[button], button); XCTAssertLessThan(rest(app.buttons[button]).maxY, app.textViews["message"].frame.minY, "\(button) is above the message box"); XCTAssertTrue(app.buttons[button].isHittable, "a finger finds it with VoiceOver") }
+        press(choice("Pixel")); XCTAssertTrue(choice("Pixel").wait(for: \.isSelected, toEqual: true, timeout: 5)); XCTAssertFalse(choice("Pixel").label.contains("chosen by You"))
+        inView("Answer"); keep("question-marked")
         press(choice("Pixel")); XCTAssertTrue(choice("Pixel").wait(for: \.isSelected, toEqual: false, timeout: 5))
         backToList()
         let row = app.buttons.matching(NSPredicate(format: "label == 'Tiny Kart. Asks you: Which look for the start screen?'")).firstMatch
@@ -290,11 +292,11 @@ import XCTest
         appears(choice("Pixel"), "the question"); choice("Pixel").coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
         appears(app.buttons["Choose Pixel"], "the picture, large"); app.swipeRight(); appears(app.buttons["Choose Painterly"], "the one before it"); keep("question-picture")
         app.buttons["Choose Painterly"].tap()
-        XCTAssertTrue(choice("Painterly").wait(for: \.isSelected, toEqual: true, timeout: 5)); keep("question-chosen")
-        tap(app.buttons["Add a Note"])
-        let note = app.textViews["Your note"]; appears(note, "the field"); appears(app.keyboards.firstMatch, "the keyboard"); note.typeText("With bolder shapes"); keep("question-note")
-        tap(app.buttons["Save"]); hears("Went with Painterly. The bold shapes go on the menu.")
-        XCTAssertFalse(app.buttons["Edit Note"].exists); keep("question-closed")
+        XCTAssertTrue(choice("Painterly").wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let note = app.textViews["Add a note"]; appears(note, "the field"); tap(note); appears(app.keyboards.firstMatch, "the keyboard"); note.typeText("With bolder shapes"); keep("question-note")
+        inView("Answer"); tap(app.buttons["Answer"]); XCTAssertTrue(app.buttons["Change Answer"].waitForExistence(timeout: 5)); XCTAssertTrue(choice("Painterly").label.contains("chosen by You")); keep("question-chosen")
+        hears("Went with Painterly. The bold shapes go on the menu.")
+        XCTAssertFalse(app.buttons["Change Answer"].exists); keep("question-closed")
         backToList(); XCTAssertFalse(row.exists)
     }
 

@@ -89,34 +89,39 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(asked.map(\.1), ["Both, --please", nil, "Neither", nil, nil, nil])
     }
 
-    func testAPressAnswersAndPressingItAgainTakesItBack() async throws {
+    /// Marks and answers, as someone does it.
+    private func answer(_ choice: Int, in store: ChatStore) async { store.choose(choice, on: message(store)); store.sendAnswer(to: message(store)); await store.reacting?.value }
+
+    func testAPressOnlyMarksAndAnswerSends() async throws {
         let (store, _) = await open(.asked)
         XCTAssertNotNil(store.selected?.asks)
-        store.choose(1, on: message(store))
-        XCTAssertEqual(store.marks(on: message(store)), [1], "at once"); XCTAssertEqual(who(store, 1), ["Sam"])
+        store.choose(1, on: message(store)); store.choose(0, on: message(store))
+        XCTAssertEqual(store.marks(on: message(store)), [0], "one at a time"); XCTAssertNil(question(store).mine); XCTAssertEqual(who(store, 0), []); XCTAssertNotNil(store.selected?.asks)
+        store.choose(0, on: message(store)); XCTAssertNil(store.keep.answering["ask"], "pressing it again leaves the card as it was")
+        await answer(1, in: store); XCTAssertEqual(who(store, 1), ["Sam"])
         await wait("nothing waits in the list") { store.selected?.asks == nil }
-        store.choose(0, on: message(store)); await store.reacting?.value
+        await answer(0, in: store)
         await wait("another instead") { self.who(store, 0) == ["Sam"] && self.who(store, 1) == [] && self.question(store).answered == 1 }
-        store.choose(0, on: message(store)); await store.reacting?.value
+        store.choose(0, on: message(store)); XCTAssertEqual(who(store, 0), ["Sam"]); XCTAssertTrue(store.response(to: message(store)).isNothing)
+        store.sendAnswer(to: message(store)); await store.reacting?.value
         await wait("taken back") { self.question(store).mine == nil && self.question(store).waiting == true }
         await wait("it asks again") { store.selected?.asks?.title == "Which look for the start screen?" }
     }
 
     /// An answer is sent whole each time.
     func testTheNoteAndTheChoiceGoTogether() async throws {
-        let (store, source) = await open(.asked)
-        store.write(on: message(store)); store.write("  With bolder shapes \n", on: message(store))
-        store.choose(0, on: message(store)); await store.reacting?.value
-        XCTAssertEqual(question(store).mine?.choices, [0]); XCTAssertEqual(question(store).mine?.words, "With bolder shapes"); XCTAssertTrue(store.keep.answering.isEmpty)
-        store.choose(2, on: message(store)); await store.reacting?.value
+        let (store, _) = await open(.asked)
+        store.choose(0, on: message(store)); store.write("  With bolder shapes \n", on: message(store)); store.choose(1, on: message(store)); XCTAssertNil(question(store).mine)
+        store.stopWriting(on: message(store)); XCTAssertEqual(store.marks(on: message(store)), [1]); XCTAssertEqual(store.words(on: message(store)), "  With bolder shapes \n", "Esc loses nothing")
+        await answer(0, in: store)
+        XCTAssertEqual(question(store).mine?.choices, [0]); XCTAssertEqual(question(store).mine?.words, "With bolder shapes"); XCTAssertTrue(store.keep.answering.isEmpty, "the field is gone")
+        await answer(2, in: store)
         XCTAssertEqual(question(store).mine?.choices, [2]); XCTAssertEqual(question(store).mine?.words, "With bolder shapes", "another choice keeps the note")
-        store.write(on: message(store)); XCTAssertEqual(store.keep.answering["ask"]?.text, "With bolder shapes")
+        store.write(on: message(store)); XCTAssertEqual(store.words(on: message(store)), "With bolder shapes"); XCTAssertFalse(store.hasAnswer(to: message(store)))
+        store.write("Just the sun", on: message(store)); store.choose(1, on: message(store)); store.stopWriting(on: message(store)); XCTAssertEqual(store.marks(on: message(store)), [2]); XCTAssertNil(store.keep.answering["ask"], "Cancel leaves the answer as it was")
         store.write("Just the sun", on: message(store)); store.sendAnswer(to: message(store)); await store.reacting?.value
         // News of the answer before it can still come in.
         await wait("another note keeps the choice") { self.question(store).mine?.choices == [2] && self.question(store).mine?.words == "Just the sun" }
-        store.choose(2, on: message(store)); await store.reacting?.value
-        let after = try await source.messages("kart", thread: nil, before: nil, limit: 50).last?.question
-        XCTAssertNil(after?.mine); XCTAssertEqual(store.keep.answering["ask"]?.text, "Just the sun", "the words wait for the next choice")
         store.pass(message(store)); await store.reacting?.value
         await wait("you passed") { self.question(store).mine?.pass == true && self.question(store).waiting == nil }
     }
@@ -135,7 +140,7 @@ private actor Recorder: CommandRunner {
     func testAnAnswerThatCouldntBeSaidIsNotShown() async throws {
         let (store, source) = await open(.answered), before = question(store)
         await source.fail(with: ChatProblem(code: "failed", message: "That didn’t work."))
-        store.write(on: message(store)); store.write("Hm", on: message(store)); store.choose(1, on: message(store))
+        store.write("Hm", on: message(store)); store.choose(1, on: message(store)); store.sendAnswer(to: message(store))
         XCTAssertEqual(store.marks(on: message(store)), [1]); await store.reacting?.value
         XCTAssertEqual(question(store), before); XCTAssertEqual(store.keep.answering["ask"]?.text, "Hm", "the words are still there"); XCTAssertEqual(store.problem, "That didn’t work.")
     }
@@ -144,7 +149,7 @@ private actor Recorder: CommandRunner {
     func testNewsWhileYoursIsOnItsWay() async throws {
         let (store, source) = await open(.asked), without = message(store)
         await source.hold(true)
-        store.choose(0, on: without)
+        store.choose(0, on: without); store.sendAnswer(to: without)
         var news = without; news.question = without.question!.with(.init(choices: [1]), from: Author(member("Robin")), at: 5)
         await store.apply(.reacted(news))
         XCTAssertEqual(who(store, 0), ["Sam"]); XCTAssertEqual(who(store, 1), ["Robin"]); XCTAssertEqual(question(store).answered, 2)
@@ -155,18 +160,52 @@ private actor Recorder: CommandRunner {
     func testClosing() async throws {
         let (store, source) = await open(.several), chat = try XCTUnwrap(store.selected)
         XCTAssertTrue(message(store).canPass(in: chat)); XCTAssertFalse(message(store).canEdit(in: chat))
-        store.write(on: message(store)); store.write("Wait for me", on: message(store))
+        store.choose(1, on: message(store)); store.write("Wait for me", on: message(store))
         try await source.close(question: "ask", in: "kart", with: .init(choices: [0], text: "It is ready."), as: Author(member("Wren")))
         await wait("it is closed") { !self.question(store).isOpen }
         XCTAssertEqual(question(store).ending, "**Went with Harbor.** It is ready.")
-        XCTAssertEqual(store.keep.drafts[ChatStore.place("kart", "ask")], "Wait for me", "your words are in its thread, not lost"); XCTAssertNil(store.keep.answering["ask"])
+        XCTAssertEqual(store.keep.answering["ask"], Answering(chat: "kart", text: "Wait for me"), "your words stay where they are"); XCTAssertNil(store.keep.drafts[ChatStore.place("kart", "ask")])
         store.choose(1, on: message(store)); XCTAssertNil(question(store).mine); XCTAssertFalse(message(store).canPass(in: chat)); XCTAssertNil(store.selected?.asks)
+    }
+
+    /// What you had written can still be said, or left.
+    func testWordsForAQuestionThatWasClosed() async throws {
+        let (store, source) = await open(.asked), place = ChatStore.place("kart", "ask")
+        store.write("With bolder shapes", on: message(store))
+        try await source.close(question: "ask", in: "kart", with: .init(choices: [0]), as: Author(member("Wren")))
+        await wait("it is closed") { !self.question(store).isOpen }
+        store.write("With bolder shapes, please", on: message(store)); store.stopWriting(on: message(store)); XCTAssertEqual(store.words(on: message(store)), "With bolder shapes, please", "you can go on writing")
+        await source.fail(with: ChatProblem(code: "failed", message: "That didn’t work."))
+        store.sendInThread(message(store)); await wait("it is back") { store.problem == "That didn’t work." }
+        XCTAssertEqual(store.words(on: message(store)), "With bolder shapes, please")
+        await source.fail(with: nil)
+        store.keep.drafts[place] = "Something else"
+        store.sendInThread(message(store)); XCTAssertNil(store.keep.answering["ask"])
+        store.openThread("ask"); await wait("it is in the thread") { store.messages[place]?.last?.text.hasSuffix("With bolder shapes, please") == true }
+        XCTAssertEqual(store.keep.drafts[place], "Something else", "what is in its box stays there")
+
+        let (other, there) = await open(.asked)
+        other.write("Hm", on: message(other)); try await there.close(question: "ask", in: "kart", with: .init(), as: Author(member("Wren")))
+        await wait("closed there") { !self.question(other).isOpen }
+        other.discardWords(on: message(other)); XCTAssertNil(other.keep.answering["ask"])
+    }
+
+    /// Closed in the moment before you pressed Answer: the command doesn't take it, and your words are still there.
+    func testClosedJustBeforeYouAnswered() async throws {
+        let (store, source) = await open(.asked)
+        store.choose(0, on: message(store)); store.write("With bolder shapes", on: message(store))
+        await source.hold(true); await source.fail(with: ChatProblem(code: "closed", message: "This question is closed."))
+        store.sendAnswer(to: message(store))
+        var news = message(store); news.question = question(store).with(.init(), from: Author(member("Sam")), at: 5); news.question!.closed = .init(by: Author(member("Wren")), choices: [0], text: nil, at: 6); news.question!.waiting = nil
+        await store.apply(.reacted(news)); await store.reacting?.value
+        XCTAssertFalse(question(store).isOpen); XCTAssertEqual(store.keep.answering["ask"], Answering(chat: "kart", text: "With bolder shapes"))
+        await source.hold(false)
     }
 
     /// Marks and words say how it ended, and nothing goes before you press the button.
     func testClosingOnTheCard() async throws {
         let (store, _) = await open(.asked), m = message(store)
-        store.choose(1, on: m); await store.reacting?.value
+        await answer(1, in: store)
         store.beginClosing(message(store))
         XCTAssertEqual(store.marks(on: m), [], "it is not your answer"); XCTAssertFalse(store.hasAnswer(to: message(store)))
         store.choose(1, on: m); store.choose(0, on: m); XCTAssertEqual(store.marks(on: m), [0]); XCTAssertTrue(question(store).isOpen); XCTAssertEqual(question(store).mine?.choices, [1])
@@ -193,7 +232,7 @@ private actor Recorder: CommandRunner {
         // It can be seen at the end, so the chat is at its end.
         store.scrolled(toBottom: true, in: "kart"); XCTAssertNil(store.landing); XCTAssertNil(store.readingAt["kart"])
 
-        store.choose(0, on: message(store)); await wait("it is answered") { store.selected?.asks == nil }
+        await answer(0, in: store); await wait("it is answered") { store.selected?.asks == nil }
         store.show("Mika"); store.openFromList("kart"); XCTAssertNil(store.landing)
     }
 

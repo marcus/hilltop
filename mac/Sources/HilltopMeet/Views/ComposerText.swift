@@ -21,6 +21,8 @@ struct ComposerText: NSViewRepresentable {
     @Binding var completion: String?
     /// The text area takes the keyboard when it appears and when this changes, unless it's nil.
     var focusToken: AnyHashable?
+    /// Another number brings it into view where it is in a conversation, and leaves the keyboard where it is.
+    var comes = 0
     var onSend: () -> Void
     /// Offered Up, Down, Return, Tab and Escape first while names are showing. Returns true if it used the key.
     var onMenuKey: (MenuKey) -> Bool
@@ -75,6 +77,7 @@ struct ComposerText: NSViewRepresentable {
             c.focused = focusToken
             view.wantsFocus = focusToken != nil
         }
+        if c.came != comes { c.came = comes; view.reveal(anyway: true) }
         DispatchQueue.main.async { c.measure(view) }
     }
 
@@ -118,11 +121,11 @@ struct ComposerText: NSViewRepresentable {
         }
         var foot: CGFloat?
         /// Once the conversation has made room for it.
-        private func reveal() {
+        func reveal(anyway: Bool = false) {
             guard foot != nil else { return }
             Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(50))
-                guard let self, let foot, window?.firstResponder === self, let box = enclosingScrollView else { return }
+                guard let self, let foot, anyway || window?.firstResponder === self, let box = enclosingScrollView else { return }
                 box.scrollToVisible(box.isFlipped ? NSRect(x: 0, y: 0, width: box.bounds.width, height: box.bounds.height + foot) : NSRect(x: 0, y: -foot, width: box.bounds.width, height: box.bounds.height + foot))
             }
         }
@@ -132,7 +135,7 @@ struct ComposerText: NSViewRepresentable {
         var parent: ComposerText
         /// The link's own window doesn't get this from here by itself.
         var textStep = 0
-        var focused: AnyHashable?
+        var focused: AnyHashable?, came = 0
         /// The Markdown in the text area now, so only someone else's change replaces it.
         var shown = ""
         /// SwiftUI can draw the box while what was typed is on its way to the store, which still has the words from before.

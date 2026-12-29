@@ -87,22 +87,23 @@ const same = (a: number[], b: number[]) => a.length === b.length && a.every(i =>
 /** The marks as they are now, sent or not. */
 export const marksOf = (q: Question, d?: AnswerDraft) => d?.choices ?? (d?.closes ? [] : chosenIn(q.mine))
 
-/** A press on a choice. It answers at once where one can be chosen, and otherwise leaves a mark. */
-export function press(q: Question, d: AnswerDraft | undefined, i: number): { draft?: AnswerDraft; given?: Given } {
-  const marks = marksOf(q, d), on = marks.includes(i)
-  if (q.several || d?.closes) {
-    const choices = on ? marks.filter(o => o !== i) : q.several ? [...marks, i].sort((a, b) => a - b) : [i]
-    const draft: AnswerDraft = { ...d, choices: !d?.closes && same(choices, chosenIn(q.mine)) ? undefined : choices }
-    return { draft }
-  }
-  const text = d?.text ?? q.mine?.text ?? ''
-  // Taken back, but nothing that was written is lost.
-  if (on) return { given: { choices: [], text: '' }, draft: text.trim() ? { text } : undefined }
-  return { given: { choices: [i], text } }
+/** A press on a choice marks it or takes its mark away. Nothing goes before the button is pressed. */
+export function press(q: Question, d: AnswerDraft | undefined, i: number): AnswerDraft {
+  const marks = marksOf(q, d), choices = marks.includes(i) ? marks.filter(o => o !== i) : q.several ? [...marks, i].sort((a, b) => a - b) : [i]
+  return { ...d, choices: !d?.closes && same(choices, chosenIn(q.mine)) ? undefined : choices }
+}
+/** The words in the field: what is written, or else what was said before. */
+export const wordsOf = (q: Question, d?: AnswerDraft) => d?.text ?? (d?.closes ? '' : q.mine?.text ?? '')
+/** Leaving the field. What is marked for a first answer stays, with its note. */
+export const left = (q: Question, d?: AnswerDraft) => d && !d.closes && !q.mine && marksOf(q, d).length ? d : undefined
+/** What stays on a question that was closed while someone was writing. */
+export const unsaid = (q: Question, d?: AnswerDraft): AnswerDraft | undefined => {
+  const text = d?.text?.trim()
+  return text && text !== q.mine?.text && !(d?.closes && text === q.closed?.text) ? { text: d!.text } : undefined
 }
 /** What a press of the button sends, or nothing while there is nothing new to send. */
 export function toSend(q: Question, d?: AnswerDraft): Given | undefined {
-  const choices = marksOf(q, d), text = (d?.text ?? (d?.closes ? '' : q.mine?.text) ?? '').trim()
+  const choices = marksOf(q, d), text = wordsOf(q, d).trim()
   if (d?.closes) return choices.length || text ? { choices, text } : undefined
   return d && (!same(choices, chosenIn(q.mine)) || text !== (q.mine?.text ?? '')) ? { choices, text } : undefined
 }

@@ -1341,6 +1341,12 @@ class Store {
       files.refused(place, hilltop.problemOf(e).message)
     }
   }
+  /** Says something in a thread from elsewhere than its message box. An agent that waits for its name hears of it only with that. */
+  async say(c: Chat, thread: string, words: string, to?: Author) {
+    const agent = c.agents_paused && to?.agent ? c.members.find(m => idOf(m) === idOf(to)) : undefined
+    const text = agent && !words.includes('@' + agent.name) ? '@' + agent.name + (words.includes('\n') ? '\n' : ' ') + words : words
+    this.#insert(await hilltop.run<Message>(['send', c.id, '-', '--id', newID(), '--reply', thread], text))
+  }
   async again(m: Message) {
     try { this.#insert(await hilltop.run<Message>(['retry', m.chat, m.id, '--local'])) } catch (e) { this.wrong(hilltop.problemOf(e).message, onlyIn(m)) }
   }

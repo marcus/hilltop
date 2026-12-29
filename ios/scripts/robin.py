@@ -74,6 +74,8 @@ for line in listener.stdout:
     message = event.get("message") or {}
     # Sam's note is the last thing Finch waits for.
     if event["type"] == "reacted" and any(a.get("text") == "With bolder shapes" for a in message.get("question", {}).get("answers", [])) and not message["question"].get("closed"):
+        # Sam looks at the answer first.
+        time.sleep(6)
         run("close", chat, message["id"], "--choice", "1", "The bold shapes go on the menu.", "--as", "Finch")
         print("Finch closed the question", flush=True)
     if event["type"] != "message" or (message.get("from") or {}).get("mine") or message["id"] in heard:
