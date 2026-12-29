@@ -10,7 +10,7 @@
   import { markup } from '../lib/markup.svelte'
   import { grown, still } from '../lib/motion'
   import { android, phone } from '../lib/phone'
-  import { canAnswer, chooses, marksOf } from '../lib/questions'
+  import { canAnswer, chooses, marksOf, partOf } from '../lib/questions'
   import { questions } from '../lib/questions.svelte'
   import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
@@ -26,13 +26,13 @@
   let open = $state(false), zoom = $state(1)
   let large = $state<string>(), problem = $state<string>()
   // One of the choices of a question. It can be chosen from here, with the others a key or a swipe away.
-  const nth = $derived(it?.choice ?? -1), question = $derived(nth < 0 ? undefined : it?.message.question), choice = $derived(question?.choices?.[nth]), its = $derived(it && store.chat(it.message.chat))
-  const can = $derived(!!choice && !!its && !!it && canAnswer(its, it.message)), chosen = $derived(!!question && !!it && marksOf(question, questions.draft(it.message)).includes(nth))
+  const nth = $derived(it?.choice ?? -1), question = $derived(nth < 0 || !it?.message.question ? undefined : partOf(it.message.question, viewing.part)), choice = $derived(question?.choices?.[nth]), its = $derived(it && store.chat(it.message.chat))
+  const can = $derived(!!choice && !!its && !!it && canAnswer(its, it.message)), chosen = $derived(!!question && !!it && marksOf(question, questions.draft(it.message, viewing.part)).includes(nth))
   const from = $derived(it?.message.from), about = $derived(choice?.about || (choice?.suggested && from ? isMe(from) ? 'You suggest this' : `${from.name} suggests this` : ''))
   let foot = $state(0)
   function choose() {
     if (!it || it.choice === undefined) return
-    questions.press(it.message, it.choice)
+    questions.press(it.message, it.choice, viewing.part)
     // Where several can be chosen you may want another one.
     if (!question?.several && !chosen) close()
   }
@@ -84,7 +84,7 @@
     const going = grow(v, true)
     if (going) going.onfinish = () => (files.viewing = undefined); else files.viewing = undefined
   }
-  function go(by: number) { const to = all[at + by]; if (to) files.viewing = { chat: viewing.chat, thread: viewing.thread, message: to.message.id, file: to.file.id, choice: to.choice } }
+  function go(by: number) { const to = all[at + by]; if (to) files.viewing = { chat: viewing.chat, thread: viewing.thread, message: to.message.id, file: to.file.id, choice: to.choice, part: viewing.part } }
 
   function closeIn(to: number, e?: { clientX: number; clientY: number }) {
     if (!stage || !shown) return

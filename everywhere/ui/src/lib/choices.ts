@@ -47,7 +47,8 @@ const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answer
 const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message) && store.editing[placeOf(chat.id, thread)] !== message.id ? [{ name: 'Edit', go: () => store.edit(message, thread) }] : []
 /** What there is to do with a question besides answering it on its card. */
 const asked = ({ chat, message: m, thread }: Asked): Item[] => !canAnswer(chat, m) ? [] : [
-  ...(m.question!.waiting ? [{ name: 'Pass', go: () => questions.pass(m, thread) }] : []),
+  // With some of several answered there is nothing to pass on, and it would take those back.
+  ...(m.question!.waiting && !m.question!.mine ? [{ name: 'Pass', go: () => questions.pass(m, thread) }] : []),
   ...(m.question!.can_close ? [{ name: 'Close Question', go: () => questions.beginClosing(m) }] : []),
 ]
 const del = ({ chat, message }: Asked): Item[] => canDelete(chat, message) ? [{ name: 'Delete', alert: true, line: true, go: () => { store.deleting = message } }] : []
