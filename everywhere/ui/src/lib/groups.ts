@@ -9,11 +9,13 @@ export const canWrite = (c: Chat) => isActive(c) || isOpenChat(c)
 export const isGeneral = (c: Chat, g?: ChatGroup) => !!g && isActive(g) && g.general === c.id
 export const isListed = (c: Chat, g?: ChatGroup) => c.listed === true || isGeneral(c, g)
 export const isUnlisted = (c: Chat, g?: ChatGroup) => !!c.group && !isListed(c, g) && c.direct !== true
-export const canAddChat = (c: Chat) => isActive(c) && !c.group && others(c).length > 0
+export const canAddChat = (c: Chat) => isActive(c) && !c.group && !c.only_chat && others(c).length > 0
+export const canStartIn = (g: ChatGroup) => isActive(g) && !g.only_chat
 
 /** A group is kept the way a chat is, with everyone in it. This is that chat, for all that shows people. */
 export const groupRoom = (g: ChatGroup): Chat => ({
   id: g.id, title: g.title, state: g.state, note: g.note, members: g.members, unread: 0, pending: 0, head: 0,
+  only_chat: g.only_chat, can_limit: g.can_limit,
 })
 
 /** As an open chat looks while you look inside without joining it. */
@@ -26,7 +28,7 @@ export function openChatAsChat(open: OpenChat, group: ChatGroup): Chat {
   )
   return {
     id: open.id, title: open.title, state: 'open', members, unread: 0, pending: 0, head: 0,
-    last_at: open.last_at, group: group.id, listed: true,
+    last_at: open.last_at, group: group.id, listed: true, only_chat: group.only_chat,
   }
 }
 
@@ -130,6 +132,10 @@ export function removalFrom(c: Chat, m: Member, group?: ChatGroup, isGroupPage =
   return `Remove ${who}${c.group || isGroupPage ? ` from ${c.title}` : ''}`
 }
 
+/** Whether you may say that someone can only chat. It goes for all who share their seat, so it's offered for the person and not again for their agents. */
+export const canLimit = (c: Chat, m: Member, group?: ChatGroup) =>
+  isActive(c) && m.can_limit === true && !(m.agent && (group ?? c).members.some(o => o.seat === m.seat && !o.agent))
+
 /** Who is in an open chat, for Browse Chats. */
 export function openChatMembers(open: OpenChat, group?: ChatGroup): string {
   const all = open.members ?? []
@@ -173,7 +179,7 @@ export function mentionsFor(typed: string, chat: Chat, group?: ChatGroup, most =
   }))
   if (withEveryone) here.push({ id: '@everyone', name: 'everyone', label: 'everyone', subtitle: everyoneSubtitle(chat), spoken: 'Mention everyone' })
   const have = new Set(chat.members.map(idOf))
-  const addable: MentionChoice[] = adding && isActive(chat) && group
+  const addable: MentionChoice[] = adding && isActive(chat) && !chat.only_chat && group
     ? group.members
         .filter(m => m.kind === 'agent' && !isMe(m) && !have.has(idOf(m)) && matches(m.name) && !cannotAdd(m, chat, group.members, []))
         .map(m => ({ id: 'add/' + idOf(m), name: m.name, label: `Add ${m.name}`, subtitle: whose(m), spoken: `Add ${m.label} and mention it`, member: m, adds: true }))

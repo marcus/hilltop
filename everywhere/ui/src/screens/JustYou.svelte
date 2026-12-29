@@ -37,11 +37,13 @@
       {#if other}{const f = $derived(faceOf(chat, other))}<div class={['theirs', { turned: f.kind === 'person' }]} in:comes><Bird icon={f.icon} kind={f.kind} {size} greets={0.15} /></div>{/if}
     </div>
     <h2>{aloneHeading(chat, store.groupOf(chat))}</h2>
-    <div class="ways">
-      {#each [['invite', 'Invite Someone'], ['agent', 'Bring an Agent']] as const as [kind, name]}
-        <button class={['act', { first: kind === 'invite' }]} bind:this={buttons[kind]} aria-haspopup="dialog" onclick={() => (people.adding = { chat: chat.id, kind })}>{name}</button>
-      {/each}
-    </div>
+    {#if !chat.only_chat}
+      <div class="ways">
+        {#each [['invite', 'Invite Someone'], ['agent', 'Bring an Agent']] as const as [kind, name]}
+          <button class={['act', { first: kind === 'invite' }]} bind:this={buttons[kind]} aria-haspopup="dialog" onclick={() => (people.adding = { chat: chat.id, kind })}>{name}</button>
+        {/each}
+      </div>
+    {/if}
   </div>
   <!-- Beside it and not in it, so that it is over the title as well. -->
   {#if empty && people.adding?.chat === chat.id && people.adding.kind !== 'both' && buttons[people.adding.kind]}{#key people.adding}<Add {chat} adding={people.adding} anchor={buttons[people.adding.kind]!} />{/key}{/if}

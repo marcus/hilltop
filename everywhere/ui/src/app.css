@@ -39,6 +39,10 @@ code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; 
 .act.first:not(:disabled):hover, .act.red:not(:disabled):hover { filter: brightness(1.08); }
 .act:active { transform: scale(0.97); }
 .act:disabled { color: var(--secondary); }
+/* In a row that is the switch, with its name. */
+.switch { flex: none; position: relative; width: 32px; height: 18px; border-radius: var(--pill); background: var(--outline); transition: background var(--quick); }
+.switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 14px; border-radius: inherit; background: var(--page); transition: translate var(--quick); }
+.switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
 .link { font-weight: 500; color: var(--accent); }
 .link:hover { text-decoration: underline; }
 .picks { user-select: text; -webkit-user-select: text; cursor: text; }

@@ -6,10 +6,11 @@ import type { Author, Chat, Member, Message, Open } from './types'
 
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
 export const isActive = (c: { state: string }) => c.state === 'active'
-/** Whether agents wait for their name is a choice once there are some. */
 export const hasAgents = (c: Chat) => isActive(c) && c.members.some(m => m.kind === 'agent')
+/** Whether agents wait for their name is a choice once there are some, unless you can only chat. */
+export const canPauseAgents = (c: Chat) => hasAgents(c) && !c.only_chat
 /** Beside Send where they answer by themselves, to have them wait. */
-export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== true
+export const canHushAgents = (c: Chat) => canPauseAgents(c) && c.agents_paused !== true
 /** What the server doesn't have yet can't be answered. */
 export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined && !m.deleted
 /** Your own words, once they have been sent. Files stay as they are, and so does a card, because answers refer to it or its words are only a part of it. */
@@ -67,7 +68,7 @@ export function newsOf(first: Message): string {
 export const says = (m: Message) => (m.question || m.announcement ? said((m.question ?? m.announcement)!.title) : gist(m.text)) || m.summary || ''
 
 /** Each stays on one line. */
-export const notListening = 'Not\u00a0listening', notHere = 'Not\u00a0here\u00a0yet'
+export const notListening = 'Not\u00a0listening', notHere = 'Not\u00a0here\u00a0yet', onlyChats = 'Can\u00a0only\u00a0chat'
 /** Why an agent may not answer: its computer hasn't been on since it was added, or nothing there listens for it. */
 export const absence = (m: Member): string | undefined => m.kind !== 'agent' ? undefined : m.waiting ? notHere : m.listening === false ? notListening : undefined
 export function ownership(m: Member): string {
@@ -107,9 +108,11 @@ export function grouped(c: Chat): Member[][] {
   return [...groups, ...alone]
 }
 
-/** The line under a name in Chat Info. An agent under its person doesn't repeat whose it is. */
+/** Why a way to bring someone in has just closed. */
+export const limitedNow = (title: string) => `You can only chat in ${title} now. To bring someone in, ask another member.`
+/** The line under a name in Chat Info. An agent under its person doesn't repeat whose it is, or that they can only chat. */
 export function about(m: Member, nested = false): string {
-  const own = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : own.charAt(0).toUpperCase() + own.slice(1), m.device_name, absence(m)]
+  const own = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : '', m.only_chat && onlyChats] : [nested ? 'Agent' : own.charAt(0).toUpperCase() + own.slice(1), m.device_name, !nested && m.only_chat && onlyChats, absence(m)]
   return said.filter(s => s).join(' · ')
 }
 /** What removing someone does, naming everyone who shares their place. Nothing where you can't. */
@@ -120,8 +123,8 @@ export function removal(c: Chat, m: Member): string | undefined {
 }
 export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_username ? `For @${l.for_username}` : l.for_agent ? 'For an agent' : 'For a friend'
 export function terms(l: Open, now: number): string {
-  const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`
-  return l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from
+  const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`, said = l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from
+  return l.only_chat ? `${said} · ${onlyChats}` : said
 }
 
 /** Nothing is there to send. The name alone isn't, as long as it is the one that was put there. */

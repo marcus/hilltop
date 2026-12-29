@@ -7,6 +7,8 @@
     ['Send', 'Enter'], ['Edit last message', '↑'], ['Attach files', 'Ctrl Shift A'], ['Mark up a picture', 'Ctrl Shift M'], ['New line', 'Shift Enter'], ['Undo', 'Ctrl Z'], ...formats.map(f => [f.name, f.key]), ['Reply to the last message', 'Ctrl R'], ['Go to new replies', 'Ctrl Shift T'], ['Page through the chat', 'Page Up  Page Down'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
     ['First and last message', 'G  Shift G'], ['Reply in thread', 'R'], ['React', 'E'], ['Everything else for a message', 'M'], ['Close thread', 'Esc'], ['Copy message', 'Y'], ['Back to writing', 'I'],
   ]
+  // What you can't do in the chat that is open isn't here either.
+  const bringing = ['Invite someone', 'Bring an agent', 'Agents wait for their name'], shown = $derived(store.selected?.only_chat ? keys.filter(([what]) => !bringing.includes(what!)) : keys)
   const put = (el: HTMLElement) => el.focus()
 </script>
 
@@ -14,7 +16,7 @@
 <div class="behind" onclick={() => (store.helping = false)}>
   <div class="panel floats" role="dialog" aria-label="Keyboard Shortcuts" tabindex="-1" {@attach put}>
     <h2>Keyboard Shortcuts</h2>
-    <dl>{#each keys as [what, key]}<dt>{what}</dt><dd>{key}</dd>{/each}</dl>
+    <dl>{#each shown as [what, key]}<dt>{what}</dt><dd>{key}</dd>{/each}</dl>
   </div>
 </div>
 

@@ -10,6 +10,8 @@ export interface Member {
   waiting?: boolean
   /** False when it is known that nothing listens for the agent. */
   listening?: boolean
+  /** They read and write and bring nobody in, in any chat of the group. `can_limit` is there when you may change that. */
+  only_chat?: boolean; can_limit?: boolean
 }
 /** One of your agents, in whatever chats it is and on whichever of your devices it lives. */
 export interface MyAgent {
@@ -127,6 +129,8 @@ export interface Chat {
   direct?: boolean
   /** Nobody has named it, so it is called after who is in it. */
   automatic_title?: boolean
+  /** You can only chat here, or you may let someone in that way. Neither is there where the chat's server doesn't know of it. */
+  only_chat?: boolean; can_limit?: boolean
   /** The newest question that waits for your answer, and how many do. */
   asks?: { message: string; pos?: number; /** Only where the chat doesn't show it. */ thread?: string; title: string; from: Author; count: number }
 }
@@ -135,6 +139,8 @@ export interface ChatGroup {
   id: string; title: string; server?: string; state: string; note?: string; me?: string; agents?: string[]
   members: Member[]; general?: string; chats?: string[]; unread?: number; pinned_at?: number; changed?: number
   offline?: boolean; pending?: number
+  /** As for a chat. */
+  only_chat?: boolean; can_limit?: boolean
 }
 /** One of a group's open chats, whether you're in it or not. */
 export interface OpenChat {
@@ -143,7 +149,7 @@ export interface OpenChat {
 /** What a new chat in a group is going to be, kept until it is started. */
 export interface NewChatDraft { title: string; people: string[]; chosen?: boolean; group: string }
 /** An invitation, as `links` tells it. */
-export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string; for_username?: string }
+export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string; for_username?: string; only_chat?: boolean }
 /** Someone asking you into a group, or a chat by itself, by your username. */
 export interface PersonalInvitation {
   id: string; group_title?: string; from?: string; username?: string; server?: string

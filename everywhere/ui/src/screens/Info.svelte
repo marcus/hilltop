@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { about, absence, audience, grouped, hasAgents, isActive, isMe, me, others, terms, until } from '../lib/chats'
-  import { canAddChat, groupRoom, isGeneral, isListed, isWholeGroup, removalFrom } from '../lib/groups'
+  import { about, absence, audience, canPauseAgents, grouped, isActive, isMe, limitedNow, me, others, terms, until } from '../lib/chats'
+  import { canAddChat, canLimit, groupRoom, isGeneral, isListed, isWholeGroup, removalFrom } from '../lib/groups'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
@@ -35,6 +35,7 @@
   const changed = $derived(room.changed)
   $effect(() => { void changed; if (active) { if (ofGroup) void info.refreshLinks(ofGroup.id); else void info.refresh(chat.id) } })
   $effect(() => { void id; choosing = false; inviting = false })
+  $effect.pre(() => { if (inviting && room.only_chat) untrack(() => { inviting = false; store.wrong(limitedNow(room.title)) }) })
   // What was shared, which takes the place of everything else here.
   let page = $state<SharedKind>()
   $effect(() => { void chat.id; page = undefined; info.showsGroup = info.showsGroup && !!store.groupOf(chat) })
@@ -66,10 +67,13 @@
   }
 
   function under(e: MouseEvent, items: Item[]) { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.menu = { x: r.right - 190, y: r.bottom + 4, items } }
-  const options = (e: MouseEvent, m: Member, name: string) => under(e, [{
-    name, alert: true,
-    go: () => void after(ofGroup ? store.removeFromGroup(ofGroup.id, m) : info.remove(chat, m)),
-  }])
+  const options = (e: MouseEvent, m: Member, limits: boolean, name?: string) => under(e, [
+    ...(limits ? [{ name: 'Can Only Chat', on: m.only_chat === true, go: () => void after(store.limit(id, m, !m.only_chat)) }] : []),
+    ...(name ? [{
+      name, alert: true, line: limits,
+      go: () => void after(ofGroup ? store.removeFromGroup(ofGroup.id, m) : info.remove(chat, m)),
+    }] : []),
+  ])
   // The second press of two may find another invitation there.
   const revoke = (e: MouseEvent, l: Open) => { if (e.detail < 2) void after(info.revoke(id, l)) }
 
@@ -98,7 +102,7 @@
 </script>
 
 {#snippet member(m: Member, nested: boolean)}
-  {const f = $derived(faceOf(room, m))}{const remove = $derived(removalFrom(room, m, group, !!ofGroup))}
+  {const f = $derived(faceOf(room, m))}{const remove = $derived(removalFrom(room, m, group, !!ofGroup))}{const limits = $derived(canLimit(room, m, group))}
   {const canPickIcon = $derived(isMe(m) && active && (!!ofGroup || !group))}
   <div class={['member', { nested }]}>
     {#if canPickIcon}<button class="mine" bind:this={icon} onclick={() => (choosing = true)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img src={picture(f.icon, f.kind)} alt="" /></button>
@@ -106,7 +110,7 @@
     <p><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</p>
     <!-- The icon beside your name says the same to a screen reader. -->
     {#if phone && canPickIcon}<button class="revoke change" tabindex="-1" aria-hidden="true" onclick={() => (choosing = true)}>Change Icon</button>{/if}
-    {#if remove}<button class="tool" onclick={e => options(e, m, remove)} aria-haspopup="menu" aria-label="Options for {m.name}" title="Options for {m.name}"><Glyph name="more" size={16} /></button>{/if}
+    {#if remove || limits}<button class="tool" onclick={e => options(e, m, limits, remove)} aria-haspopup="menu" aria-label="Options for {m.name}" title="Options for {m.name}"><Glyph name="more" size={16} /></button>{/if}
   </div>
 {/snippet}
 
@@ -175,8 +179,10 @@
   {#if ofGroup && active}
     <div class="choices">
       {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
-      <button class="choice" bind:this={inviteBtn} onmousedown={stays} onclick={() => (inviting = true)} aria-haspopup="dialog"><Glyph name="invite" /><b>Invite</b></button>
-      <button class="choice" onclick={() => store.beginStartingIn(ofGroup.id)}><Glyph name="compose" /><b>New Chat</b></button>
+      {#if !ofGroup.only_chat}
+        <button class="choice" bind:this={inviteBtn} onmousedown={stays} onclick={() => (inviting = true)} aria-haspopup="dialog"><Glyph name="invite" /><b>Invite</b></button>
+        <button class="choice" onclick={() => store.beginStartingIn(ofGroup.id)}><Glyph name="compose" /><b>New Chat</b></button>
+      {/if}
       <button class="choice" onclick={() => store.browse(ofGroup.id)}><Glyph name="hash" /><b>Browse Chats</b></button>
       <button class="leave" onclick={() => { onlyOnce(); store.leavingGroup = ofGroup }}><Glyph name="leave" size={16} />Leave Group</button>
     </div>
@@ -188,7 +194,7 @@
         {#if canAddChat(chat)}
           <button class="choice" onclick={() => store.beginStartingIn(chat.id)}><Glyph name="chatPlus" /><b>Add a Chat</b></button>
         {/if}
-        {#if hasAgents(chat)}
+        {#if canPauseAgents(chat)}
           <button class="choice" role="switch" aria-checked={chat.agents_paused === true} onclick={() => void store.pause(chat.id, !chat.agents_paused)}><Glyph name="pause" /><b>Agents Wait for Their Name</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
         {/if}
         {#if now}
@@ -239,9 +245,6 @@
   .choices { flex: none; display: grid; gap: 2px; padding: 6px 12px 14px; }
   .choice { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 4px 8px; } .choice:hover { background: var(--hover); } .choice > b { flex: 1; } .choice > i { flex: none; color: var(--secondary); }
   .choice > :global(svg) { margin-left: 2px; }
-  .switch { position: relative; width: 32px; height: 18px; border-radius: var(--pill); background: var(--outline); transition: background var(--quick); }
-  .switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 14px; border-radius: inherit; background: var(--page); transition: translate var(--quick); }
-  .switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
   .leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 6px 8px 0; font-weight: 500; color: var(--alert); border-radius: var(--pill); background: var(--page); }
   .narrow .leave { background: var(--control); } .leave:hover { background: color-mix(in srgb, var(--page), var(--ink) 8%); }
   /* All of it scrolls, and nothing in it scrolls by itself. */
@@ -258,7 +261,6 @@
     .revoke { min-height: 48px; padding: 0 12px; margin-right: -12px; } :global(&.large) .change { display: none; }
     .choices { padding: 0 calc(var(--side) - 8px) 12px; } .choice { min-height: 52px; padding: 6px 8px; gap: 16px; }
     .leave { min-height: 48px; margin-top: 12px; }
-    .switch { width: 46px; height: 28px; } .switch::after { inset: 3px auto 3px 3px; width: 22px; } .switch.on::after { translate: 18px 0; }
   }
   .problem { padding: 0 8px 4px; font-size: var(--t-second); color: var(--alert); }
 </style>

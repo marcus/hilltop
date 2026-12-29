@@ -1,6 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { isActive, isUnread } from './chats'
-import { canAddChat, chatsInGroup, isGeneral, isOpenChat } from './groups'
+import { canAddChat, canStartIn, chatsInGroup, isGeneral, isOpenChat } from './groups'
 import * as hilltop from './hilltop'
 import { Revision } from './live'
 import { people } from './people.svelte'
@@ -90,7 +90,7 @@ class Info {
       ...(active || c.pinned_at ? [{ name: c.pinned_at ? 'Unpin' : 'Pin', go: () => this.pin(c) }] : []),
       ...(active ? [{ name: isUnread(c) ? 'Mark as Read' : 'Mark as Unread', key: key('Ctrl Shift R'), go: () => store.toggle(c) }] : []),
       { name: 'Chat Info', key: key('Ctrl Alt I'), go: () => { if (phone) { this.#over(c.id); return } store.show(c.id); this.open(byKeyboard) } },
-      ...(active ? [{ name: 'Invite', key: key('Ctrl Shift I'), go: () => people.invite(c.id) }] : []),
+      ...(active && !c.only_chat ? [{ name: 'Invite', key: key('Ctrl Shift I'), go: () => people.invite(c.id) }] : []),
       ...(canAddChat(c) ? [{ name: 'Add a Chat', go: () => store.beginStartingIn(c.id) }] : []),
       ...(!general ? [active ? { name: 'Leave Chat', line: true, alert: true, go: () => void this.leave(c) } : { name: 'Delete Chat', line: true, alert: true, go: () => void store.forget(c.id) }] : []),
     ]
@@ -100,9 +100,9 @@ class Info {
     const active = isActive(g)
     return [
       ...(active ? [
-        { name: 'New Chat', go: () => store.beginStartingIn(g.id) },
+        ...(canStartIn(g) ? [{ name: 'New Chat', go: () => store.beginStartingIn(g.id) }] : []),
         { name: 'Browse Chats', go: () => store.browse(g.id) },
-        ...(g.general ? [{ name: 'Invite', go: () => people.invite(g.general!) }] : []),
+        ...(g.general && !g.only_chat ? [{ name: 'Invite', go: () => people.invite(g.general!) }] : []),
       ] : []),
       { name: 'Group Info', line: active, go: () => this.openGroup(g.id, byKeyboard) },
       ...(active || g.pinned_at ? [{ name: g.pinned_at ? 'Unpin Group' : 'Pin Group', go: () => void store.pinGroup(g.id, !g.pinned_at) }] : []),

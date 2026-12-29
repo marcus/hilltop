@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { closes } from './lib/back'
-  import { hasAgents, isActive, others, placeOf } from './lib/chats'
+  import { canPauseAgents, isActive, limitedNow, others, placeOf } from './lib/chats'
   import { copyMessage } from './lib/clipboard'
   import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
@@ -66,6 +66,11 @@
   const away = $derived(!!store.joining || isNew || store.starting || modal)
   $effect(() => { if (!modal && !store.helping) store.looked() })
   $effect(() => people.giveIcons(store.chats))
+  // Someone said that you can only chat while you were about to bring someone in.
+  $effect.pre(() => {
+    const at = people.adding?.chat ?? store.startingIn, c = store.chat(at), g = store.group(at) ?? store.groupOf(c)
+    if (c?.only_chat || g?.only_chat) untrack(() => { people.adding = undefined; store.startingIn = undefined; store.wrong(limitedNow((g ?? c)!.title)) })
+  })
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
   if (phone) $effect(() => { if (store.toWrite) untrack(() => void tick().then(() => chat?.write())) })
@@ -130,7 +135,7 @@
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
-      else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && hasAgents(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
+      else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && canPauseAgents(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
       else if (k === ',') you.settings = true
       else if (k === 'w') void closeWindow()
       else if (k === 'q') void store.quit()

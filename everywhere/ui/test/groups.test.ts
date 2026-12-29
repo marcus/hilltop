@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { about, absence, audience, canDelete, isGone, withoutWords, whose } from '../src/lib/chats.ts'
-import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isListed, isNewChatOpen, isNewChatReady, isStranded, isUnlisted, isWholeGroup, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
+import { about, absence, audience, canDelete, isGone, onlyChats, terms, withoutWords, whose } from '../src/lib/chats.ts'
+import { aloneHeading, canAddChat, canLimit, cannotAdd, canStartIn, chatsInGroup, emptyNewChat, groupLetters, groupRoom, isListed, isNewChatOpen, isNewChatReady, isStranded, isUnlisted, isWholeGroup, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, openChatAsChat, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
 import { cleanUsername, invitationLine, invitationTitle, isInvitationGone } from '../src/lib/invitations.ts'
 import type { Chat, ChatGroup, Member, Message, MyAgent } from '../src/lib/types.ts'
 
@@ -166,4 +166,29 @@ test('phase 4: personal invitations, usernames, and link audience', () => {
   assert.equal(isInvitationGone({ id: 'i1', state: 'gone' }), true)
   assert.equal(isInvitationGone({ id: 'i1' }), false)
   assert.equal(audience({ id: 'l1', history: 'now', state: 'open', for_username: 'juniper' }), 'For @juniper')
+})
+
+test('someone who can only chat', () => {
+  // Their row says so to everyone, and so does a link that lets someone in that way.
+  const kit: Member = { seat: 's4', name: 'Kit', label: 'Kit', kind: 'person', invited_by: 'Sam', only_chat: true, can_limit: true, state: 'in', read_to: 5 }
+  const pip: Member = { seat: 's4', agent: 'Pip', name: 'Pip', label: 'Pip (Kit’s agent)', kind: 'agent', owner: 'Kit', only_chat: true, can_limit: true, state: 'in', read_to: 5 }
+  assert.deepEqual([about(kit), about(pip, true), about(pip), about(lee)], ['Invited by Sam · ' + onlyChats, 'Agent', 'Kit’s agent · ' + onlyChats, ''])
+  assert.equal(terms({ id: 'l1', history: 'now', state: 'open', mine: true, only_chat: true }, 0), 'From you · ' + onlyChats)
+
+  // One seat is one choice, on the person's row. An agent with a seat of its own has it itself.
+  const all: ChatGroup = { ...kart, members: [...kart.members, kit, pip] }, ideas = chat('c-u', 'Track ideas', { group: kart.id, members: [sam, kit, pip, lee] })
+  assert.deepEqual([kit, pip, lee].map(m => canLimit(ideas, m, all)), [true, false, false])
+  assert.equal(canLimit({ ...ideas, members: [sam, pip] }, pip, all), false)
+  assert.equal(canLimit(ideas, { ...pip, seat: 's9' }, all), true)
+  assert.equal(canLimit({ ...ideas, state: 'left' }, kit, all), false)
+
+  // What brings someone in isn't offered, in the chat or its group. Another group is as it was.
+  const guest = { ...all, only_chat: true }, open = chat('c-o', 'Sound', { group: kart.id, listed: true, members: [sam, lee] })
+  assert.deepEqual([guest, synth].map(canStartIn), [false, true])
+  assert.equal(canAddChat(chat('c-lone', 'Mika', { only_chat: true })), false)
+  assert.deepEqual(mentionsFor('f', { ...open, only_chat: true }, guest), [])
+  assert.deepEqual(mentionsFor('l', { ...open, only_chat: true }, guest).map(m => m.label), ['Lee'])
+  assert.equal(groupRoom(guest).only_chat, true)
+  assert.equal(groupRoom({ ...all, can_limit: true }).can_limit, true)
+  assert.equal(openChatAsChat({ id: 'c-t', title: 'Trailer' }, guest).only_chat, true)
 })
