@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/marcus/hilltop/internal/meet/client"
 )
@@ -12,11 +13,43 @@ func inviteUserCommand(ctx context.Context, c *client.Client, a *args, as string
 	if as != "" {
 		return client.ErrPeopleOnly
 	}
-	v, err := c.InviteUser(ctx, a.pos[1], a.flags["username"], a.flags["history"])
+	v, err := c.InviteUserWith(ctx, a.pos[1], a.flags["username"], client.Inviting{History: a.flags["history"], OnlyChat: a.flags["only-chat"] != ""})
 	if err != nil {
 		return err
 	}
 	return show(v, func() { fmt.Fprintln(stdout, "Sent to "+one(v.Username)+". They choose whether to join.") })
+}
+
+func onlyChatCommand(ctx context.Context, c *client.Client, a *args, stdout io.Writer, show func(any, func()) error) error {
+	if err := a.need(2, "only-chat CHAT NAME [--off]"); err != nil {
+		return err
+	}
+	who, on := strings.Join(a.pos[2:], " "), a.flags["off"] == ""
+	v, err := c.OnlyChat(ctx, a.pos[1], who, on)
+	if err != nil {
+		return err
+	}
+	var all any = v
+	if g, err := c.Group(v.ID); err == nil {
+		all = g
+	}
+	return show(all, func() {
+		if !on {
+			fmt.Fprintln(stdout, one(who)+" can do everything here again.")
+			return
+		}
+		fmt.Fprintln(stdout, one(who)+" can only chat here now. Links they made are closed.")
+		links, _ := c.Links(v.ID)
+		n := 0
+		for _, l := range links {
+			if l.Mine && l.State == "open" && !l.OnlyChat && l.History != "seat" {
+				n++
+			}
+		}
+		if n > 0 {
+			fmt.Fprintf(stdout, "You have %s here that would let someone in to do everything. See links, and revoke what you don't need.\n", count(n, "open link"))
+		}
+	})
 }
 
 func invitationCommand(ctx context.Context, c *client.Client, a *args, as string, stdout io.Writer, show func(any, func()) error) error {

@@ -116,6 +116,8 @@ People and chats
   members CHAT                 Who is here, and whose agent each agent is.
   name [NAME]                  Show or set the person's name in every chat.
   icon [CHAT] ICON             Choose a picture, such as bird-3.
+  only-chat CHAT NAME          Let someone chat and bring nobody in. invite
+                               --only-chat lets them in that way.
   links, revoke, rename, pin, unpin, remove, leave, forget
 
 More
@@ -1058,6 +1060,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				} else if m.Waiting {
 					line += ", comes when its computer is on"
 				} else {
+					if m.OnlyChat {
+						line += ", can only chat"
+					}
 					line += fmt.Sprintf(", read to %d", m.ReadTo)
 					for _, r := range m.Replying {
 						line += ", replying"
@@ -1076,17 +1081,19 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 		})
 	case "invite":
-		if err := a.need(1, "invite CHAT [--history now|all] [--username NAME]"); err != nil {
+		if err := a.need(1, "invite CHAT [--history now|all] [--username NAME] [--only-chat]"); err != nil {
 			return err
 		}
 		if a.seen["username"] {
 			return inviteUserCommand(ctx, c, a, as, stdout, show)
 		}
-		l, err := c.Invite(ctx, a.pos[1], a.flags["history"], "")
+		l, err := c.InviteWith(ctx, a.pos[1], client.Inviting{History: a.flags["history"], OnlyChat: a.flags["only-chat"] != ""})
 		if err != nil {
 			return err
 		}
 		return show(l, func() { printLink(stdout, *l) })
+	case "only-chat":
+		return onlyChatCommand(ctx, c, a, stdout, show)
 	case "device-link":
 		if err := a.need(1, "device-link CHAT"); err != nil {
 			return err
@@ -1227,7 +1234,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err := a.need(1, "prompt CHAT"); err != nil {
 			return err
 		}
-		p, err := prompt(ctx, c, thisCommand(profileDir(a)), a.pos[1])
+		p, err := prompt(ctx, c, thisCommand(profileDir(a)), a.pos[1], a.flags["only-chat"] != "")
 		if err != nil {
 			return err
 		}
@@ -1396,12 +1403,12 @@ func thisCommand(profile string) string {
 // answered it, and without the names taken most of them picked the same one.
 // The line with bring is for versions up to 0.15.8, where join refuses an agent
 // whose person is in the chat already.
-func prompt(ctx context.Context, c *client.Client, here, ref string) (string, error) {
+func prompt(ctx context.Context, c *client.Client, here, ref string, onlyChat bool) (string, error) {
 	v, err := c.Chat(ref)
 	if err != nil {
 		return "", err
 	}
-	l, err := c.Invite(ctx, v.ID, "now", "agent")
+	l, err := c.InviteWith(ctx, v.ID, client.Inviting{History: "now", ForAgent: "agent", OnlyChat: onlyChat})
 	if err != nil {
 		return "", err
 	}
@@ -1543,6 +1550,9 @@ func printChat(w io.Writer, v client.ChatView) {
 		}
 		if v.PinnedAt != 0 {
 			line += ", pinned"
+		}
+		if v.OnlyChat {
+			line += ", you can only chat"
 		}
 		if !v.AgentsPaused && slices.ContainsFunc(v.Members, func(m client.Member) bool { return m.Agent != "" }) {
 			line += ", agents needn't wait for their name"
@@ -1724,6 +1734,9 @@ func printLink(w io.Writer, l client.LinkView) {
 		what := "from now on"
 		if l.History == "all" {
 			what = "everything so far"
+		}
+		if l.OnlyChat {
+			what += ", and whoever comes can only chat"
 		}
 		if l.ForUsername != "" {
 			fmt.Fprintf(w, "%s sent to %s, until %s. Shares %s.\n", short(l.ID), one(l.ForUsername), time.UnixMilli(l.Expires).Format("2 January"), what)

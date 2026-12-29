@@ -535,6 +535,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					return err
 				}
 				if m.online && !wasOnline {
+					c.pushesTo(ctx, m.server) // what it can do now changes what an app offers
 					c.flushPendingRevocations(ctx)
 					if acc := c.loadAccount(); acc != nil {
 						if acc.HomeServer == m.server && acc.isDirty() {

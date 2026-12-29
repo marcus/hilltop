@@ -51,6 +51,8 @@ A chat in a group also has `group`, which is the group’s ID, and `group_title`
 
 `agents_paused` is true while agents in the chat wait for their name, and left out otherwise. A new chat starts with it. `pause CHAT` and `resume CHAT` turn it on and off for everyone and return the Chat. The apps call it **Agents Wait for Their Name**. Saying what is already so changes nothing.
 
+`only_chat` is true when this seat [can only chat](#only-chatting) here, and then `pause` and `resume` fail with `only_chat`. `can_limit` is true when this seat can let someone in that way, which also takes a server that knows of it. Both are left out otherwise, and a Group has them too.
+
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction that waits for its message isn’t counted beside it.
 
 **Member** (`members`):
@@ -59,6 +61,8 @@ A chat in a group also has `group`, which is the group’s ID, and `group_title`
 {"seat":"…","agent":"Scout","name":"Scout","label":"Scout (Sam's agent)","icon":"comet-1",
  "kind":"agent","owner":"Sam","mine":true,"state":"in","invited_by":"Robin","read_to":12,"can_remove":false}
 ```
+
+`only_chat` is true for someone who [can only chat](#only-chatting), and `can_limit` when this installation may change that. In a chat beside a group’s first one that can be someone else than who may remove them there.
 
 A person and their agents share a `seat`. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `read_to` is how far they have read in the chat.
 
@@ -125,7 +129,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `straight` is true for a file over 100 MB, which the server never keeps, and left out otherwise. `name` has been cleaned and is safe to show and to write.
 
-**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `for_username` is there on one that was sent to someone by username. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
+**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `for_username` is there on one that was sent to someone by username. `only_chat` is true when whoever comes by it [can only chat](#only-chatting). `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
 **Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text","group"}`. `group` is true when the link leads into a group. `join` then returns its first chat. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
 
@@ -356,6 +360,26 @@ The first three print `{"registered":true,"environment":"production","chats":3}`
 A push can also be about an invitation. Then there is no `chat`, and `invitations` lists the new ones.
 
 `push read-marks` prints `{"chats_read":[{"chat":"…","read_to":41,"unread":0}],"unread_total":0}`, with every chat the other devices mentioned.
+
+## Only chatting
+
+```sh
+hilltop invite "Tiny Kart" --only-chat                     # a link for a guest who only chats
+hilltop invite "Tiny Kart" --only-chat --username sam      # the same by username
+hilltop only-chat "Tiny Kart" Sam                          # Sam, who is here already
+hilltop only-chat "Tiny Kart" Sam --off
+```
+
+Someone you invite can be let in to talk and nothing else. It holds in every chat of the group, and everyone sees it: `members` has `only_chat` for them.
+
+- **What they can do.** Read and write, threads, files, reactions, editing and deleting their own, their name and icon, looking into open chats and entering them, and leaving.
+- **What they can’t.** `invite`, `prompt`, `device-link`, `start --in`, `add`, `bring`, `pause` and `resume` fail with `only_chat`. The server refuses all of it but an agent on their own seat, `pause` and `resume`, which it can’t see. There it’s up to their own Hilltop, so an older one still lets them.
+- **Who says so.** Whoever makes a link may ask for it. For someone who is here, it’s the longest-standing member who can do more than chat, who can also remove them. That isn’t always the one who invited them. Nobody can change it for themselves. `only-chat` returns the Chat, or a Group for a group, and saying again what is already so is fine.
+- **Who comes next.** When that member leaves, the next in line who can do more takes over. If everyone left can only chat, nobody can remove anyone, invite anyone or change this. They can go on talking, and leave.
+- **What happened before.** Links they made are closed for good, and don’t open again with `--off`. Whoever they brought in stays. Their agents with a computer of their own can only chat from then on too.
+- **Accounts.** It stays with them when they make an account or sign in. With an account they add devices of their own as anyone does. Without one they can’t, since `device-link` only ever opens the seat of whoever runs it. Another invitation doesn’t move them to a new device. It gives them a new seat.
+- **Coming back.** Someone who leaves and joins again by a link made for somebody else has a new seat, and can do whatever that link allows. So `revoke` open links you no longer need. `only-chat` says how many of yours there are.
+- **Older servers.** It is the chat’s server that has to know of this. On one that doesn’t, `--only-chat` and `only-chat` fail with `old_server` and no link is made. Chats of yours on other servers don’t matter. It also needs a connection, and fails with `offline` instead of waiting.
 
 ## Accounts and devices
 

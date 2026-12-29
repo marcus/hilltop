@@ -23,6 +23,8 @@ type GroupView struct {
 	Me       string   `json:"me,omitempty"`
 	Agents   []string `json:"agents"`
 	Members  []Member `json:"members"`
+	OnlyChat bool     `json:"only_chat,omitempty"` // as a chat's, and so is CanLimit
+	CanLimit bool     `json:"can_limit,omitempty"`
 	General  string   `json:"general"`
 	Chats    []string `json:"chats"` // those this installation is in, the first one first
 	Unread   int      `json:"unread"`
@@ -208,7 +210,7 @@ func (c *Client) groupView(first string, offline bool) (*GroupView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &GroupView{ID: groupID(first), Title: g.GroupTitle, Server: g.Server, State: g.State, Me: g.Me, Agents: g.Agents, Members: g.Members,
+	v := &GroupView{ID: groupID(first), Title: g.GroupTitle, Server: g.Server, State: g.State, Me: g.Me, Agents: g.Agents, Members: g.Members, OnlyChat: g.OnlyChat, CanLimit: g.CanLimit,
 		General: first, Chats: []string{first}, Offline: offline}
 	v.Note = strings.NewReplacer("this chat", "this group", "This chat", "This group").Replace(g.Note)
 	var beside []string
@@ -444,17 +446,20 @@ func (c *Client) lookInside(ctx context.Context, o *nearby) (*Client, error) {
 	in := New(mem)
 	in.HTTP, in.Now = c.HTTP, c.Now
 	err = func() error {
-		type member struct{ seat, card, by, state string }
+		type member struct {
+			seat, card, by, state string
+			onlyChat              bool
+		}
 		var members []member
 		if err := c.Store.View(func(tx *sql.Tx) error {
-			rows, err := tx.Query(`SELECT seat, card, invited_by, state FROM members WHERE chat=? ORDER BY joined, rowid`, first.ID)
+			rows, err := tx.Query(`SELECT seat, card, invited_by, state, only_chat FROM members WHERE chat=? ORDER BY joined, rowid`, first.ID)
 			if err != nil {
 				return err
 			}
 			defer rows.Close()
 			for rows.Next() {
 				var m member
-				rows.Scan(&m.seat, &m.card, &m.by, &m.state)
+				rows.Scan(&m.seat, &m.card, &m.by, &m.state, &m.onlyChat)
 				members = append(members, m)
 			}
 			return rows.Err()
@@ -463,7 +468,7 @@ func (c *Client) lookInside(ctx context.Context, o *nearby) (*Client, error) {
 		}
 		if err := mem.Update(func(tx *sql.Tx) error {
 			for i, m := range members {
-				if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, invited_by, joined, state) VALUES(?,?,?,?,?,?)`, first.ID, m.seat, m.card, m.by, i, m.state); err != nil {
+				if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, invited_by, joined, state, only_chat) VALUES(?,?,?,?,?,?,?)`, first.ID, m.seat, m.card, m.by, i, m.state, m.onlyChat); err != nil {
 					return err
 				}
 			}

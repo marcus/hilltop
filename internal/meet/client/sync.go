@@ -259,10 +259,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if err != nil || (ch.State != Active && ch.State != Leaving) {
 		return err
 	}
-	if c.epoch(ch.Server) == "" {
-		if _, err := c.pushesTo(ctx, ch.Server); err != nil {
-			return err
-		}
+	// Which epoch the server is in and what it can do, once for each process.
+	if _, err := c.pushesTo(ctx, ch.Server); err != nil {
+		return err
 	}
 	starting := func(id string) (yes bool) {
 		c.Store.View(func(tx *sql.Tx) error {
@@ -535,6 +534,11 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		// If an earlier version already recorded this rev without adopting our
 		// own seat's card from another device, catch up once.
 		if st.Rev <= rev || (epoch != "" && st.Epoch != epoch) {
+			if st.Rev == rev && (epoch == "" || st.Epoch == epoch) {
+				if err := hearOnlyChat(tx, ch, st); err != nil { // an earlier version left it out
+					return err
+				}
+			}
 			if st.Rev == rev && (epoch == "" || st.Epoch == epoch) && cardDirty == 0 && own != nil {
 				if syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own) {
 					touch(tx, ch.ID)
@@ -580,6 +584,9 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		if err := c.forgetReplying(tx, ch.ID); err != nil {
 			return err
 		}
+		if err := hearOnlyChat(tx, ch, st); err != nil {
+			return err
+		}
 		// A link the server once listed as open and no longer lists is
 		// finished, whatever this installation last heard. After a restore
 		// that is all of them. A link the server has never yet listed proves
@@ -592,9 +599,9 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			if l.State != "open" {
 				secret = `NULL`
 			}
-			if _, err := tx.Exec(`INSERT INTO links(chat, id, history, expires, state, used_by, made_by, seen) VALUES(?,?,?,?,?,?,?,1)
-				ON CONFLICT(chat, id) DO UPDATE SET expires=excluded.expires, state=excluded.state, used_by=excluded.used_by, seen=1, secret=`+secret,
-				ch.ID, l.ID, l.History, l.Expires, l.State, l.UsedBy, l.MadeBy); err != nil {
+			if _, err := tx.Exec(`INSERT INTO links(chat, id, history, expires, state, used_by, made_by, only_chat, seen) VALUES(?,?,?,?,?,?,?,?,1)
+				ON CONFLICT(chat, id) DO UPDATE SET expires=excluded.expires, only_chat=excluded.only_chat, state=excluded.state, used_by=excluded.used_by, seen=1, secret=`+secret,
+				ch.ID, l.ID, l.History, l.Expires, l.State, l.UsedBy, l.MadeBy, l.OnlyChat); err != nil {
 				return err
 			}
 		}
@@ -791,9 +798,9 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 	case opLink:
 		var secret []byte
 		var history, enter string
-		var group bool // only where whoever joins sees another chat
+		var group, onlyChat bool // group only where whoever joins sees another chat
 		if c.Store.View(func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT secret, history, enter, EXISTS(SELECT 1 FROM around WHERE grp=?1) FROM links WHERE chat=?1 AND id=?2 AND state='open'`, ch.ID, ref).Scan(&secret, &history, &enter, &group)
+			return tx.QueryRow(`SELECT secret, history, enter, only_chat, EXISTS(SELECT 1 FROM around WHERE grp=?1) FROM links WHERE chat=?1 AND id=?2 AND state='open'`, ch.ID, ref).Scan(&secret, &history, &enter, &onlyChat, &group)
 		}) != nil || secret == nil {
 			return nil
 		}
@@ -819,7 +826,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.in(ctx, ch, "POST", "/links", proto.CreateLink{ID: ref, ProofHash: cryptokit.Hash(proof), Note: sealed, History: history}, nil)
+		return c.in(ctx, ch, "POST", "/links", proto.CreateLink{ID: ref, ProofHash: cryptokit.Hash(proof), Note: sealed, History: history, OnlyChat: onlyChat}, nil)
 	case opRevoke:
 		return c.in(ctx, ch, "DELETE", "/links/"+ref, nil, nil)
 	case opLeave, opRemove:
@@ -1305,6 +1312,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		}
 	}
 	if err := push(); err != nil {
+		return 0, err
+	}
+	if err := c.giveOnlyChat(ctx, ch, &st); err != nil {
 		return 0, err
 	}
 	return base, c.Store.Update(func(tx *sql.Tx) error {
