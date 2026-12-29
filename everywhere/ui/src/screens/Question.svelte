@@ -6,12 +6,13 @@
   import { blocks, said } from '../lib/markdown'
   import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
-  import { changes, chosenIn, canAnswer, doesWith, draftOf, footOf, inThread, marksOf, namesIn, partOf, toSend, wentWith, wordsOf } from '../lib/questions'
+  import { changes, chosenIn, canAnswer, doesWith, draftOf, footOf, inThread, marksOf, namesIn, invited, nextOpen, partOf, toSend, wentWith, wordsOf } from '../lib/questions'
   import { questions } from '../lib/questions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message, Question } from '../lib/types'
   import Asked from './Asked.svelte'
   import Blocks from './Blocks.svelte'
+  import Glyph from './Glyph.svelte'
   import Said from './Said.svelte'
   import Words from './Words.svelte'
   import Writing from './Writing.svelte'
@@ -26,7 +27,7 @@
   /** It was closed while you were writing. */
   const left = $derived(q.closed && isActive(chat) ? questions.draft(message) : undefined), late = $derived(left?.text)
   const parts = $derived((q.questions ?? []).map((_, n) => {
-    const one = partOf(q, n), own = draftOf(draft, n), late = left?.each?.[n]?.text, open = can && !ending
+    const one = partOf(q, n), own = draftOf(draft, n), late = left?.each?.[n]?.text, open = can && !ending && (invited(q) || !!draft)
     const writing = late !== undefined || open && (!!own || !one.choices?.length && !one.mine)
     return { q: one, marks: q.closed ? chosenIn(one.closed) : marksOf(one, own), writing, waits: open && !writing && (!one.mine || one.mine.pass), text: late ?? wordsOf(one, own) }
   })), several = $derived(parts.length > 0)
@@ -51,6 +52,14 @@
   /** Esc in a field. */
   function stop(part?: number) { if (!several || ending) cancel(); else { asked = undefined; questions.stop(message, part); store.asked++ } }
   function answer() { finish(); void tick().then(() => { if (!send) return; questions.send(message, thread); asked = undefined; store.asked++ }) }
+  /** Return sends a card with several once there is something for each. Before that it goes on to the next field that is empty. */
+  function enter(part?: number) {
+    if (!several || ending) { answer(); return }
+    finish(); void tick().then(() => {
+      const next = nextOpen(q, draft, part)
+      if (next === undefined) answer(); else if (next !== 'none') fields[next]?.focus()
+    })
+  }
   function press(i: number, part?: number) { if (!can) return; finish(); const first = part === undefined ? !writing : !ending && !parts[part]!.writing; questions.press(message, i, part); if (first) come(part) }
   function sendInThread() { finish(); void tick().then(() => { void questions.sendInThread(message, thread); asked = undefined; store.asked++ }) }
   function discard() { questions.discard(message); asked = undefined; store.asked++ }
@@ -65,8 +74,8 @@
   const foot = $derived(footOf(q)), went = $derived(q.closed ? wentWith(q) : '')
   const says = $derived(ending ? 'How it ended' : late === undefined && marks.length ? 'Add a note' : several ? 'About all of it' : 'Your answer')
   const whole = $derived(several ? (q.answers ?? []).filter(a => a.text && !(writing && isMe(a.from) && !ending)) : [])
-  /** The last line is about all of them, so it stands apart, but for a field right above it. */
-  const apart = $derived(several && (writing || !!whole.length || !!q.closed || late !== undefined || !(parts.at(-1)!.writing || parts.at(-1)!.waits)))
+  /** Something is said about all of them. */
+  const wide = $derived(writing || !!whole.length || late !== undefined)
   // Waiting is only worth a word when it takes a moment, and a message that waits itself says so already.
   let slow = $state(false)
   $effect(() => { if (!q.pending || !isActive(chat) || message.pending) return; const t = setTimeout(() => (slow = true), 600); return () => { clearTimeout(t); slow = false } })
@@ -85,7 +94,7 @@
   {const key = $derived(part ?? 'card')}
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
   <div class="field" onclick={e => { if (e.target === e.currentTarget) fields[key]?.focus() }}>
-    <Writing bind:this={fields[key]} {text} write={t => questions.write(message, t, part)} done={isLate ? sendInThread : answer} cancel={() => stop(part)} {turn} takes={asked === key && !ending} label={part === undefined ? says : `${says}, ${said(parts[part]!.q.title)}`} {says} />
+    <Writing bind:this={fields[key]} {text} write={t => questions.write(message, t, part)} done={isLate ? sendInThread : () => enter(part)} cancel={() => stop(part)} {turn} takes={asked === key && !ending} label={part === undefined ? says : `${says}, ${said(parts[part]!.q.title)}`} {says} />
   </div>
 {/snippet}
 
@@ -94,15 +103,17 @@
   {#each parts as p, n (n)}
     <section class="part" aria-label={said(p.q.title)}>
       <Asked {chat} {message} question={p.q} part={n} marks={p.marks} {can} press={i => press(i, n)} rewriting={p.writing} {thread} {names} {opening} />
-      {#if p.q.closed?.text}{@render ended(`${message.id}/closed/${n}`, '', p.q.closed.text)}{/if}
+      {#if p.q.closed?.text}<!-- In words alone there is no choice with a check on it. --><div class="decided">{#if !p.q.closed.choices?.length}<Glyph name="check" size={14} />{/if}{@render ended(`${message.id}/closed/${n}`, '', p.q.closed.text)}</div>{/if}
       {#if p.writing}{@render field(p.text, !q.closed && p.marks.length ? 'Add a note' : 'Your answer', n)}
       {:else if p.waits}<button class="link instead" onclick={() => open(n)}>Answer in Words</button>{/if}
     </section>
   {/each}
-  {#if apart}<hr />{/if}
+  {#if several && wide}<hr />{/if}
   {#each whole as a (idOf(a.from))}<Said {chat} id="{message.id}/answer/{idOf(a.from)}" answer={a} {names} {opening} />{/each}
+  {#if several && !wide}<hr />{/if}
   {#if q.closed}{@render ended(`${message.id}/closed`, went, q.closed.text)}{/if}
   {#if writing || late !== undefined}{@render field(late ?? wordsOf(q, draft), says)}{/if}
+  {#if several && wide}<hr />{/if}
   {#if isLate}
     <div class="foot">
       <p>Closed while you were writing</p>
@@ -121,7 +132,7 @@
             <!-- Pressing a choice again takes its mark away, so a first answer needs no other way back. -->
             {#if ending || (several ? changing : q.mine && draft || draft && choices.length && !marks.length)}<button class="link" onmousedown={stays} onclick={cancel}>Cancel</button>{/if}
             {#if count}<span class="count">{count} of {parts.length}</span>{/if}
-            <button class="act first" disabled={!send} onmousedown={stays} onclick={answer}>{ending ? 'Close Question' : doesWith(q, send)}</button>
+            <button class="act first" disabled={!send} onmousedown={stays} onclick={answer}>{ending ? several ? 'Close Questions' : 'Close Question' : doesWith(q, send)}</button>
           {:else if !several}<button class="link" onclick={change}>{answered ? 'Change Answer' : 'Answer in Words'}</button>{/if}
         </div>
       {/if}
@@ -133,6 +144,8 @@
   .question { container: question / inline-size; width: 100%; max-width: 46em; margin: 2px 0 6px; padding: 14px 14px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border-radius: var(--row); background: var(--code); }
   /* One of several, under a line. */
   .part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--divider); } hr { width: 100%; height: 1px; margin: 4px 0 0; border: 0; background: var(--divider); }
+  .several > :global(h3) { font-size: calc(var(--t-heading) * 1.2); }
+  .decided { display: flex; gap: 6px; color: var(--ink); } .decided > :global(svg) { flex: none; margin-top: 2px; }
   .field { padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-radius: var(--block); background: var(--page); box-shadow: inset 0 0 0 1px var(--divider); cursor: text; } .field:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
   /* As high as the field that takes its place. */
   .instead { justify-self: start; min-height: calc(16px + 1.45 * var(--t-message)); font-size: var(--t-control); }

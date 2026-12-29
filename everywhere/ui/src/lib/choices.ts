@@ -49,7 +49,7 @@ const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message
 const asked = ({ chat, message: m, thread }: Asked): Item[] => !canAnswer(chat, m) ? [] : [
   // With some of several answered there is nothing to pass on, and it would take those back.
   ...(m.question!.waiting && !m.question!.mine ? [{ name: 'Pass', go: () => questions.pass(m, thread) }] : []),
-  ...(m.question!.can_close ? [{ name: 'Close Question', go: () => questions.beginClosing(m) }] : []),
+  ...(m.question!.can_close ? [{ name: m.question!.questions ? 'Close Questions' : 'Close Question', go: () => questions.beginClosing(m) }] : []),
 ]
 const del = ({ chat, message }: Asked): Item[] => canDelete(chat, message) ? [{ name: 'Delete', alert: true, line: true, go: () => { store.deleting = message } }] : []
 /** The words that are selected in it, or else all of them. */

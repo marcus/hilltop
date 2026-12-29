@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canEdit, says } from '../src/lib/chats.ts'
 import { galleryOf } from '../src/lib/files.ts'
-import { asksAt, changes, commandFor, doesWith, drafted, draftOf, footOf, inputFor, inThread, namesIn, noticeOf, partOf, piecesOf, left, press, reopened, seenIn, stopped, toSend, wentWith, unsaid } from '../src/lib/questions.ts'
+import { asksAt, changes, commandFor, doesWith, drafted, draftOf, footOf, inputFor, inThread, invited, namesIn, nextOpen, noticeOf, partOf, piecesOf, left, press, reopened, seenIn, stopped, toSend, wentWith, unsaid } from '../src/lib/questions.ts'
 import type { AnswerDraft, Author, Chat, Message, Question, Wake } from '../src/lib/types.ts'
 
 const sam: Author = { seat: 's', name: 'Sam', label: 'Sam', mine: true }, robin: Author = { seat: 'r', name: 'Robin', label: 'Robin' }, wren: Author = { seat: 'w', agent: 'Wren', name: 'Wren', label: 'Wren (Mina’s agent)' }
@@ -162,4 +162,11 @@ test('an announcement says its headline everywhere, and can’t be edited', () =
   assert.equal(says(m), 'Tiny Kart 0.4 is out')
   assert.ok(!canEdit({ state: 'active' } as Chat, m))
   assert.deepEqual(noticeOf({ title: 'General', reason: 'message', messages: [m] }), { title: 'General', text: 'Sam: Tiny Kart 0.4 is out' })
+})
+test('Return goes on to the next question in words, and sends once there is something for each', () => {
+  const q = three()
+  assert.equal(nextOpen(q, two), 2)
+  assert.equal(nextOpen(q, { each: { 2: { text: 'Keeper’s Bend' } } }, 2), 'none')
+  assert.equal(nextOpen(q, { each: { ...two.each, 2: { text: 'Keeper’s Bend' } } }, 2), undefined)
+  assert.ok(invited(q) && invited(three({ mine: { from: sam, pass: true, at: 0 } })) && !invited(three({ mine: { from: sam, text: 'All fine', at: 0 }, waiting: false })))
 })

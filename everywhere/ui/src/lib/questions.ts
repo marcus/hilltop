@@ -75,6 +75,15 @@ const eachOf = (q: Question, d?: AnswerDraft): Said[] => partsOf(q).flatMap((p, 
   const at = draftOf(d, i), choices = marksOf(p, at).map(n => n + 1), text = wordsOf(p, at).trim()
   return choices.length || text ? [{ question: i + 1, ...(choices.length ? { choices } : {}), ...(text ? { text } : {}) }] : []
 })
+/** Whether what is still open asks to be answered: not once someone has said something about all of it. */
+export const invited = (q: Question) => !q.mine || !!q.mine.pass || !!q.waiting
+/** Where Return goes from a field: the next question in words with nothing in it, `none` while only choices are open, and nothing once there is something for each. */
+export function nextOpen(q: Question, d: AnswerDraft | undefined, from = -1): number | 'none' | undefined {
+  const done = eachOf(q, d).map(s => s.question - 1), open = partsOf(q).flatMap((p, i) => done.includes(i) ? [] : [{ i, words: !p.choices?.length }])
+  if (!open.length) return undefined
+  const fields = open.filter(o => o.words).map(o => o.i)
+  return fields.find(i => i > from) ?? fields[0] ?? 'none'
+}
 /** Opens the fields of all that someone answered. */
 export const reopened = (q: Question, d?: AnswerDraft) => (q.mine?.each ?? []).reduce((d, { question: n }) => drafted(d, { ...draftOf(d, n - 1), text: wordsOf(partOf(q, n - 1), draftOf(d, n - 1)) }, n - 1), q.mine?.text ? { ...d, text: wordsOf(q, d) } : d)
 /** Whether an answer that was sent is being changed, and not only another one added. */

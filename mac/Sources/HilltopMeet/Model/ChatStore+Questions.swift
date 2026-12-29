@@ -3,8 +3,8 @@ import Foundation
 extension Message {
     /// Anyone in the chat can, until it is closed.
     func canAnswer(in chat: Chat) -> Bool { question?.isOpen == true && canReact(in: chat) }
-    /// It waits for you, and you have nothing to say to it.
-    func canPass(in chat: Chat) -> Bool { question?.waiting == true && canAnswer(in: chat) }
+    /// It waits for you, and you have nothing to say to it. After an answer to one of several that would take it back.
+    func canPass(in chat: Chat) -> Bool { question?.waiting == true && question?.mine == nil && canAnswer(in: chat) }
     func canClose(in chat: Chat) -> Bool { question?.canClose == true && canAnswer(in: chat) }
     /// How much others have put on it since it was sent: emoji, answers, and the end of a question. The message grows with it.
     var added: Int { (reactions?.count ?? 0) + (question.map { ($0.answers?.count ?? 0) + ($0.isOpen ? 0 : 1) } ?? 0) }
@@ -65,9 +65,19 @@ extension ChatStore {
     /// Leaves your answer as it was, and gives the keyboard back to the message box. What you marked for a first answer stays, with its note.
     func stopWriting(on m: Message) {
         asked += 1
-        // On a card with several, what you have marked or written for a first answer stays too.
-        if m.question?.parts != nil, m.question?.mine == nil, keep.answering[m.id]?.closes != true { return }
+        // On a card with several, what you have marked or written where you hadn't answered stays too.
+        if let q = m.question, q.parts != nil, q.isOpen, let draft = keep.answering[m.id], draft.closes != true {
+            var left = Answering(chat: m.chat)
+            for part in q.places where q.part(part).mine == nil { left[part] = draft[part] }
+            keep.answering[m.id] = left.isNothing ? nil : left
+            return
+        }
         if m.question?.isOpen == true, keep.answering[m.id]?.closes == true || m.question?.mine != nil || marks(on: m).isEmpty { keep.answering[m.id] = nil }
+    }
+    /// You are changing what you answered, and not only adding to it.
+    func isChanging(_ m: Message) -> Bool {
+        guard let q = m.question, q.mine != nil, let draft = keep.answering[m.id], draft.closes != true else { return false }
+        return draft.text != nil || q.places.contains { q.part($0).mine != nil && draft[$0] != .init() }
     }
     /// Esc in the field of one of several. An empty one closes, and an answer from before stays as it was.
     func stopWriting(on m: Message, _ part: Int) {

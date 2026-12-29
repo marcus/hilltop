@@ -86,7 +86,7 @@ struct QuestionCard: View {
         return !closes && (draft.map { $0[part] != .init() } == true || invites && q.options.isEmpty && q.mine == nil)
     }
     /// What is still open can be answered, unless you have said something about all of it.
-    private var invites: Bool { question.mine == nil || question.waiting == true || draft != nil }
+    private var invites: Bool { question.mine == nil || question.mine?.pass == true || question.waiting == true || draft != nil }
 
     /// The choices, what was said in words, and the field.
     @ViewBuilder private func answer(_ q: Question, _ part: Int?) -> some View {
@@ -168,12 +168,12 @@ struct QuestionCard: View {
         let answered = question.mine != nil && question.mine?.pass != true
         return row {
             if isSet {
-                let now = store.response(to: message)
-                if question.mine != nil, !drafted { link("Change Answers", write) }
-                if drafted, closes || question.mine != nil { link("Cancel", cancel) }
+                let now = store.response(to: message), changing = store.isChanging(message), has = store.hasAnswer(to: message)
+                if answered, !changing, !closes { link("Change Answers", write) }
+                if changing || closes { link("Cancel", cancel) }
                 if writes {
-                    if !closes, drafted, !now.each.isEmpty, question.mine == nil || question.waiting == true || now.each.count < question.places.count { Text("\(now.each.count) of \(question.places.count)").font(theme.type.secondaryText).monospacedDigit().foregroundStyle(Color(theme.secondary)) }
-                    button(closes ? "Close Questions" : question.mine != nil && now.isNothing ? "Take Back" : !answered || question.waiting == true ? "Answer" : "Save", send).disabled(!store.hasAnswer(to: message))
+                    if !closes, has, !now.each.isEmpty { Text("\(now.each.count) of \(question.places.count)").font(theme.type.secondaryText).monospacedDigit().foregroundStyle(Color(theme.secondary)) }
+                    button(closes ? "Close Questions" : question.mine != nil && now.isNothing ? "Take Back" : !answered || question.waiting == true ? "Answer" : "Save", send).disabled(!has)
                 }
             } else if !writes { link(answered ? "Change Answer" : "Answer in Words", write) } else {
                 // Pressing a choice again takes its mark away, so a first answer needs no other way back.

@@ -78,7 +78,7 @@ for line in listener.stdout:
     message = event.get("message") or {}
     # Sam's note is the last thing Finch waits for.
     if event["type"] == "reacted" and any(len(a.get("each", [])) == 3 for a in message.get("question", {}).get("answers", [])):
-        news = f"![Night]({looks[0]})\n# Tiny Kart 0.4 is out\nNight races are here.\n\n[See What’s New](https://example.org/0.4)\n"
+        news = f"![Night]({picture('night.png')})\n# Tiny Kart 0.4 is out\nNight races are here.\n\n[See What’s New](https://example.org/0.4)\n"
         subprocess.run([*base, "announce", chat, "-", "--as", "Finch"], input=news, check=True, capture_output=True, text=True)
         print("Finch announced it", flush=True)
     if event["type"] == "reacted" and any(a.get("text") == "With bolder shapes" for a in message.get("question", {}).get("answers", [])) and not message["question"].get("closed"):

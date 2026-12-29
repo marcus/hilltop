@@ -121,7 +121,10 @@ private actor Recorder: CommandRunner {
         XCTAssertTrue(store.keep.answering.isEmpty); XCTAssertEqual(question(store).mine?.each, [.init(question: 0, choices: [0], text: "With bolder shapes"), .init(question: 1, choices: [0])])
         XCTAssertEqual(question(store).waiting, true, "what you skip stays open"); XCTAssertEqual(question(store).answered, 0); XCTAssertNotNil(store.selected?.asks); XCTAssertEqual(question(store).foot, "You answered 2 of 3")
 
-        store.write("Keeper’s Bend", on: m(), 2); await send()
+        XCTAssertFalse(m().canPass(in: try XCTUnwrap(store.selected)), "that would take back the other two")
+        store.write("Keeper’s Bend", on: m(), 2); XCTAssertFalse(store.isChanging(m()))
+        store.choose(1, on: m(), 0); XCTAssertTrue(store.isChanging(m())); store.stopWriting(on: m()); XCTAssertEqual(store.marks(on: m(), 0), [0]); XCTAssertEqual(store.words(on: m(), 2), "Keeper’s Bend", "Cancel leaves what is new")
+        await send()
         XCTAssertEqual(question(store).mine?.each?.count, 3); XCTAssertNotEqual(question(store).waiting, true); XCTAssertEqual(question(store).foot, "You answered all three"); await wait("the list no longer asks") { store.selected?.asks == nil }
 
         store.changeAnswers(on: m()); XCTAssertEqual(store.words(on: m(), 2), "Keeper’s Bend"); XCTAssertFalse(store.hasAnswer(to: m()))
