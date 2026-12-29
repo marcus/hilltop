@@ -90,6 +90,9 @@ func invitable(tx *sql.Tx, username, chat string) (accountID string, contact []b
 // inviter is the seat that invites someone to a chat, which needs an account.
 func inviter(tx *sql.Tx, chat, cred string) (seat, error) {
 	s, err := member(tx, chat, cred)
+	if err == nil {
+		err = mayBring(tx, chat, s.id)
+	}
 	if err == nil && s.accountID == "" {
 		err = refuse(proto.ErrForbidden)
 	}

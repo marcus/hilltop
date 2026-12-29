@@ -89,8 +89,10 @@ type Health struct {
 	// Invitations means someone with an account here can be invited by username.
 	Invitations int `json:"invitations,omitempty"`
 	// Deletes means a post can delete earlier ones.
-	Deletes int  `json:"deletes,omitempty"`
-	Email   bool `json:"email,omitempty"`
+	Deletes int `json:"deletes,omitempty"`
+	// OnlyChat means a guest here can be let in to only chat.
+	OnlyChat int  `json:"only_chat,omitempty"`
+	Email    bool `json:"email,omitempty"`
 	// Push lists the push environments it can send to: production or sandbox.
 	Push []string `json:"push,omitempty"`
 }

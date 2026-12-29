@@ -96,13 +96,14 @@ func endAgents(tx *sql.Tx, x groupChat, person, by string, at int64, c Change) (
 }
 
 // giveUp ends a seat of someone who stays on another seat of theirs, which gets
-// their agents. The log says so, since a restored server may have to do it over.
+// their agents, and what that one can't do they can't either. The log says so,
+// since a restored server may have to do it over.
 func giveUp(tx *sql.Tx, chat, seat, in string, sig []byte, at int64) (c Change, err error) {
 	if !proto.ValidID(in, 32) {
 		return c, refuse(proto.ErrBadRequest)
 	}
-	if _, err := tx.Exec(`UPDATE seats SET invited_by=?1 WHERE chat=?2 AND invited_by=?3 AND agent=1 AND id<>?1
-		AND EXISTS(SELECT 1 FROM seats WHERE chat=?2 AND id=?1 AND state='in')`, in, chat, seat); err != nil {
+	if _, err := tx.Exec(`UPDATE seats SET invited_by=?1, only_chat=MAX(only_chat, n.limited), only_chat_at=CASE WHEN n.limited>only_chat THEN MAX(?4, only_chat_at+1) ELSE only_chat_at END
+		FROM (SELECT only_chat AS limited FROM seats WHERE chat=?2 AND id=?1 AND state='in') n WHERE chat=?2 AND invited_by=?3 AND agent=1 AND id<>?1`, in, chat, seat, at); err != nil {
 		return c, err
 	}
 	if c, err = end(tx, chat, seat, seat, sig, at); err != nil {

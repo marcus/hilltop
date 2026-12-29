@@ -77,7 +77,7 @@ hilltop server run --data /srv/hilltop --listen 127.0.0.1:7460 --behind-proxy --
 
 - **Nobody can create an account through the proxy.** `--signups` opens a second address where accounts can be created. It must be a loopback address, and the server refuses to start with any other. Never proxy it, and leave `--signups` out except while you are adding someone. Without it, no account can be created at all.
 - **Only a signed-in device can start a chat.**
-- **Joining with a link is unchanged.** Anyone you invite gets in without an account. They can't start chats of their own here.
+- **Joining with a link is unchanged.** Anyone you invite gets in without an account. They can't start chats of their own here. They can invite others to the chat they're in, unless you invite them with `--only-chat`. [What that covers](meeting-cli.md#only-chatting)
 
 To add someone, work on the server's own machine with a new private folder for each account, and give every command that same `--profile`:
 
@@ -95,7 +95,7 @@ The person then signs in from their own device at the public address and changes
 
 ## What it holds
 
-The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which of them are only an agent's and whose, which chats make up a group, which of those are open, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which of them are only an agent's and whose, who can only chat and since when, which chats make up a group, which of those are open, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
 
 ## Email recovery (optional)
 
@@ -213,6 +213,8 @@ Know these limits:
 - A member who left after the snapshot and whose app never runs again is shown as a member until another app that saw them leave reconnects.
 - Messages that no surviving app holds are gone.
 - An invitation that someone ignored after the snapshot is forgotten, so that group can invite them again. If they turned invitations off after it, they are open to them until one of their devices connects and turns them off again.
+- Who can only chat is as it was in the snapshot until an app of the longest-standing member connects that knows of anything later. The latest word then holds, on or off, and what that member says after the restore beats all of it. If the guest has been here longest since that member left, nobody can say it any more, and someone who was removed after that can be back too. Look at `hilltop members`. Links that closed when someone was told to only chat stay closed, also once that is lifted.
+- Going back to a server version from before `only-chat` keeps nobody to it, though the database remembers. Health says `"only_chat":1` where it holds.
 - Files are not in the snapshot. Whoever opened one still has it. Anyone else is told to ask the sender for it again.
 
 [Rehearse a restore](server-backups.md#rehearse) before relying on it.

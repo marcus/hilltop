@@ -36,6 +36,7 @@ type Store interface {
 	State(chat, cred string, now int64) (proto.StateResponse, error)
 	PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error)
 	EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (Change, error)
+	OnlyChat(chat, cred, target string, r proto.PutOnlyChat, now int64) (Change, error)
 	Replay(chat, cred string, r proto.ReplayRequest, now int64) (Change, error)
 	Watch(chat, cred string) (seat string, c Change, err error)
 	Sweep(now int64) error
@@ -123,6 +124,10 @@ func Open(dir string) (*DB, error) {
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
 	if err := migrateAgents(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateOnlyChat(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
@@ -333,7 +338,7 @@ func (d *DB) createChat(r proto.CreateChat, bearer string, now int64) (c Change,
 }
 
 func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change, err error) {
-	if !proto.ValidID(l.ID, 16) || !proto.ValidID(l.ProofHash, 32) || len(l.Note) == 0 || len(l.Note) > NoteBytes || (l.History != "now" && l.History != "all" && l.History != "seat") {
+	if !proto.ValidID(l.ID, 16) || !proto.ValidID(l.ProofHash, 32) || len(l.Note) == 0 || len(l.Note) > NoteBytes || (l.History != "now" && l.History != "all" && l.History != "seat") || (l.OnlyChat && l.History == "seat") {
 		return c, refuse(proto.ErrBadRequest)
 	}
 	err = d.tx(func(tx *sql.Tx) error {
@@ -344,12 +349,16 @@ func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change
 		if inGroup(tx, chat).group != "" {
 			return refuse(proto.ErrBadRequest) // a link leads to the group
 		}
+		if err := mayBring(tx, chat, s.id); err != nil {
+			return err
+		}
 		if l.History == "seat" && s.accountID != "" {
 			return refuse(proto.ErrForbidden)
 		}
 		var by, in, proof string
-		if tx.QueryRow(`SELECT made_by, chat, proof_hash FROM links WHERE id=?`, l.ID).Scan(&by, &in, &proof) == nil {
-			if by == s.id && in == chat && proof == l.ProofHash {
+		var only bool
+		if tx.QueryRow(`SELECT made_by, chat, proof_hash, only_chat FROM links WHERE id=?`, l.ID).Scan(&by, &in, &proof, &only) == nil {
+			if by == s.id && in == chat && proof == l.ProofHash && only == l.OnlyChat {
 				c = heads(tx, chat)
 				return nil
 			}
@@ -363,7 +372,7 @@ func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change
 		if l.History == "seat" {
 			life = DeviceLinkLife
 		}
-		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state,device_id) VALUES(?,?,?,?,?,?,?,'open',?)`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+life.Milliseconds(), s.deviceID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state,device_id,only_chat) VALUES(?,?,?,?,?,?,?,'open',?,?)`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+life.Milliseconds(), s.deviceID, l.OnlyChat); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE chats SET rev=rev+1, bytes=bytes+? WHERE id=?`, len(l.Note), chat)
@@ -401,22 +410,31 @@ type link struct {
 	chat, proof, madeBy, history, state, usedBy, retryHash string
 	note                                                   []byte
 	expires                                                int64
+	onlyChat                                               bool
 }
 
-// openLink finds a link and settles whether it has expired. A wrong proof
-// looks exactly like a link that never existed.
+// openLink finds a link and settles whether it has expired, or was made by a
+// seat that can only chat by now. A wrong proof looks exactly like a link that
+// never existed.
 func openLink(tx *sql.Tx, id, proofHash string, now int64) (link, error) {
 	var l link
-	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by, retry_hash FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy, &l.retryHash) != nil || l.proof != proofHash {
+	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by, retry_hash, only_chat FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy, &l.retryHash, &l.onlyChat) != nil || l.proof != proofHash {
 		return l, refuse(proto.ErrNotFound)
 	}
-	if l.state == "open" && now >= l.expires {
-		l.state, l.note = "expired", nil
-		if _, err := tx.Exec(`UPDATE links SET state='expired', note=NULL WHERE id=?`, id); err != nil {
-			return l, err
-		}
+	if l.state != "open" {
+		return l, nil
 	}
-	return l, nil
+	switch {
+	case now >= l.expires:
+		l.state = "expired"
+	case !brings(tx, l.chat, l.madeBy):
+		l.state = "revoked"
+	default:
+		return l, nil
+	}
+	l.note = nil
+	_, err := tx.Exec(`UPDATE links SET state=?, note=NULL WHERE id=?`, l.state, id)
+	return l, err
 }
 
 func linkRefusal(state string) error {
@@ -535,7 +553,12 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 		if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND (id=? OR cred_hash=?)`, l.chat, r.Seat, r.CredentialHash).Scan(&n); n > 0 {
 			return refuse(proto.ErrConflict)
 		}
-		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: nextAt(tx, l.chat, now)}, true)
+		at, saidAt, saidIn := nextAt(tx, l.chat, now), int64(0), ""
+		if l.onlyChat {
+			saidAt = at
+			saidIn, _ = epochs(tx)
+		}
+		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: at}, true)
 		if err != nil {
 			return err
 		}
@@ -547,7 +570,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,agent,chats) VALUES(?1,?,?,?,?,?,?,'in',?,?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID, r.Agent); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,agent,only_chat,only_chat_at,only_chat_epoch,chats) VALUES(?1,?,?,?,?,?,?,'in',?,?,?,?,?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID, r.Agent, l.onlyChat, saidAt, saidIn); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -669,9 +692,24 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 	return
 }
 
+// eldest is the seat that may remove others and say who can only chat: the
+// longest-standing one that can itself do more than chat. When nobody can, it is
+// empty.
 func eldest(tx *sql.Tx, chat string) (id string) {
-	tx.QueryRow(`SELECT id FROM seats WHERE chat=? AND state='in' ORDER BY joined LIMIT 1`, chat).Scan(&id)
+	tx.QueryRow(`SELECT s.id FROM seats s JOIN chats c ON c.id=s.chat JOIN seats f ON f.id=s.id AND f.chat=CASE WHEN c.grp<>'' THEN c.grp ELSE c.id END
+		WHERE s.chat=? AND s.state='in' AND f.only_chat=0 ORDER BY s.joined LIMIT 1`, chat).Scan(&id)
 	return
+}
+
+// mayEnd checks that a seat may end another's, and says what state that is in.
+func mayEnd(tx *sql.Tx, chat, by, target string) (state string, err error) {
+	if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&state) != nil {
+		return "", refuse(proto.ErrBadRequest)
+	}
+	if eldest(tx, chat) != by {
+		return "", refuse(proto.ErrForbidden)
+	}
+	return state, nil
 }
 
 func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err error) {
@@ -706,7 +744,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			tx.QueryRow(`SELECT chats, agent FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats, &r.Agent)
 		}
 		// Seats that ended before this one could see are none of its business.
-		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place, since FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place, since, only_chat, only_chat_at FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
 		if err != nil {
 			return err
 		}
@@ -714,7 +752,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		for rows.Next() {
 			var x proto.Seat
 			var card, marker []byte
-			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place, &x.Since); err != nil {
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place, &x.Since, &x.OnlyChat, &x.OnlyChatAt); err != nil {
 				return err
 			}
 			if len(card) > 0 {
@@ -732,14 +770,14 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		}
 		// Open links belong to the chat's details. Finished links and seat-copy
 		// links belong only to their maker.
-		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by FROM links WHERE chat=? AND ((state='open' AND history<>'seat') OR made_by=?) ORDER BY expires`, chat, s.id)
+		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by, only_chat FROM links WHERE chat=? AND ((state='open' AND history<>'seat') OR made_by=?) ORDER BY expires`, chat, s.id)
 		if err != nil {
 			return err
 		}
 		defer lr.Close()
 		for lr.Next() {
 			var l proto.Link
-			if err := lr.Scan(&l.ID, &l.MadeBy, &l.History, &l.Expires, &l.State, &l.UsedBy); err != nil {
+			if err := lr.Scan(&l.ID, &l.MadeBy, &l.History, &l.Expires, &l.State, &l.UsedBy, &l.OnlyChat); err != nil {
 				return err
 			}
 			r.Links = append(r.Links, l)
@@ -928,12 +966,9 @@ func (d *DB) EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (
 			return err
 		}
 		if target != s.id {
-			var state string
-			if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&state) != nil {
-				return refuse(proto.ErrBadRequest)
-			}
-			if eldest(tx, chat) != s.id {
-				return refuse(proto.ErrForbidden)
+			state, err := mayEnd(tx, chat, s.id, target)
+			if err != nil {
+				return err
 			}
 			if state != "in" {
 				c = heads(tx, chat)
@@ -978,9 +1013,9 @@ func (d *DB) ended(c Change, err error) {
 // older snapshot. Each lands once, in the order given. A post goes by its ID
 // and needs its author's signature. An ending goes by its seat, whatever ID it
 // comes with, so nothing else can stand in for it. A leaving needs the leaver's
-// signature, and a removal that of whoever is the longest-standing seat at that
-// point in the replay, so nobody can use a restore to remove someone they could
-// not have removed before. A removal also ends whoever that seat let in since
+// signature, and a removal that of whoever eldest names at that point in the
+// replay, so nobody can use a restore to remove someone they could not have
+// removed before. A removal also ends whoever that seat let in since
 // the restore. A join cannot be proved again and is skipped. In a chat beside
 // others a place can be, so it comes back.
 //
@@ -1000,8 +1035,9 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 			}
 		}
 		var let []string
+		only := false // the caller can only chat
 		letIn := func(e proto.Entry) error {
-			in, err := placeAgain(tx, x, e, r.Boxes, now)
+			in, err := placeAgain(tx, x, e, r.Boxes, only, now)
 			if in {
 				let = append(let, e.Seat)
 			}
@@ -1011,10 +1047,15 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 		if prev != "" {
 			var err error
 			if r.Start != nil && !known(tx, chat) {
-				if x, err = startAgain(tx, chat, cred, r.Start, now); err != nil {
+				if x, err = startAgain(tx, chat, cred, r, now); err != nil {
 					return err
 				}
 				started = true
+			}
+			if x.group != "" {
+				if s, err := proved(tx, x.group, cred); err == nil {
+					only = !brings(tx, x.group, s.id)
+				}
 			}
 			for _, e := range r.Places {
 				if x.group != "" && e.Kind == proto.Joined {
