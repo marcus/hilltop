@@ -13,13 +13,13 @@ export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== tr
 /** What the server doesn't have yet can't be answered. */
 export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined && !m.deleted
 /** Your own words, once they have been sent. Files stay as they are, and so does a card, because answers refer to it or its words are only a part of it. */
-export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.question && !m.announcement && !m.local && !m.failed && !m.deleted
+export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.question && !m.announcement && !m.invitation && !m.local && !m.failed && !m.deleted
 /** Your own message, once sent. One that never went is taken back from here alone. */
 export const canDelete = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && m.pos !== undefined && !m.deleted && !m.local
 /** What stays of a deleted message when it has replies. */
 export const withoutWords = (m: Message): Message => ({
   ...m, deleted: true, text: '', edited: undefined, files: undefined, summary: undefined,
-  question: undefined, announcement: undefined, mentions: undefined, everyone: undefined, reactions: undefined, reactions_pending: undefined,
+  question: undefined, announcement: undefined, invitation: undefined, mentions: undefined, everyone: undefined, reactions: undefined, reactions_pending: undefined,
 })
 /** Taken back, and nothing was said to it. */
 export const isGone = (m: Message) => m.deleted === true && !(m.replies?.count)
@@ -64,7 +64,9 @@ export function newsOf(first: Message): string {
   // Someone going on in a thread of their own. Its first words come next.
   return one && first.from && one.seat === first.from.seat && one.agent === first.from.agent ? said : `${said} to ${first.from ? isMe(first.from) ? 'you' : first.from.name : 'a message'}`
 }
-export const says = (m: Message) => (m.question || m.announcement ? said((m.question ?? m.announcement)!.title) : gist(m.text)) || m.summary || ''
+/** What someone is asked into. */
+export const askedInto = (m: Message) => m.invitation?.title || 'a chat'
+export const says = (m: Message) => m.invitation ? `Join ${askedInto(m)}` : (m.question || m.announcement ? said((m.question ?? m.announcement)!.title) : gist(m.text)) || m.summary || ''
 
 /** Each stays on one line. */
 export const notListening = 'Not\u00a0listening', notHere = 'Not\u00a0here\u00a0yet'
@@ -118,7 +120,7 @@ export function removal(c: Chat, m: Member): string | undefined {
   if (m.mine && m.agent) return `Remove ${m.name}`
   return m.can_remove ? `Remove ${list(c.members.filter(o => o.seat === m.seat).map(o => o.name))}` : undefined
 }
-export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_username ? `For @${l.for_username}` : l.for_agent ? 'For an agent' : 'For a friend'
+export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_person ? `For ${l.for_person.name}` : l.for_username ? `For @${l.for_username}` : l.for_agent ? 'For an agent' : 'For a friend'
 export function terms(l: Open, now: number): string {
   const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`
   return l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from

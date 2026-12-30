@@ -5,7 +5,7 @@
   import { copyMessage } from './lib/clipboard'
   import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
-  import { sidebarLines } from './lib/groups'
+  import { chatsOf, sidebarLines } from './lib/groups'
   import { tap } from './lib/finger'
   import { info } from './lib/info.svelte'
   import { allowsKeyBehindModal } from './lib/live'
@@ -18,20 +18,20 @@
   import { reactions } from './lib/reactions.svelte'
   import { room } from './lib/room.svelte'
   import { sharing } from './lib/share.svelte'
-  import { slides } from './lib/sheet'
   import { store } from './lib/store.svelte'
   import { you } from './lib/you.svelte'
   import AddDevice from './screens/AddDevice.svelte'
+  import AddPeople from './screens/AddPeople.svelte'
   import AlreadyUse from './screens/AlreadyUse.svelte'
   import BrowseChats from './screens/BrowseChats.svelte'
   import Chat from './screens/Chat.svelte'
   import DeleteMessage from './screens/DeleteMessage.svelte'
-  import Info from './screens/Info.svelte'
   import LeaveGroup from './screens/LeaveGroup.svelte'
   import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
   import MenuSheet from './screens/MenuSheet.svelte'
   import NewChat from './screens/NewChat.svelte'
+  import NewGroup from './screens/NewGroup.svelte'
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
@@ -40,6 +40,7 @@
   import Settings from './screens/Settings.svelte'
   import Share from './screens/Share.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
+  import Side from './screens/Side.svelte'
   import Sidebar from './screens/Sidebar.svelte'
   import SignIn from './screens/SignIn.svelte'
   import Start from './screens/Start.svelte'
@@ -60,10 +61,10 @@
   })
   void you.begin()
 
-  // Nobody here yet: the way in is the whole window. A new chat beside others leaves the list where it is.
+  // Nobody here yet: the way in is the whole window.
   const isNew = $derived(store.phase === 'ready' && !store.chats.length)
   const modal = $derived(store.hasModal)
-  const away = $derived(!!store.joining || isNew || store.starting || modal)
+  const away = $derived(!!store.joining || isNew || modal)
   $effect(() => { if (!modal && !store.helping) store.looked() })
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
@@ -79,13 +80,18 @@
     $effect(() => { if (talks && tight && inChat) return closes(() => (store.listing = true), 1) })
     $effect(() => { if (talks && inChat && store.thread) return closes(() => store.closeThread(), 2) })
     $effect(() => { void store.selection; void store.listing; untrack(() => (info.of = undefined)) })
-    $effect(() => { if (store.starting) return closes(() => (store.starting = false)) })
     $effect(() => { if (store.arriving && isNew) return closes(() => { you.stopWaiting(); you.problem = ''; store.arriving = store.arriving === 'menu' ? undefined : 'menu' }) })
     $effect(() => { if (store.joining) return closes(() => (store.joining = undefined)) })
   }
 
+  /** Adding to a group goes through the chat everyone in it is in. */
+  const adding = $derived.by(() => {
+    const it = store.adding, whole = store.group(it?.place), chat = store.chat(whole ? whole.general : it?.place)
+    return it && chat && { key: it, to: { chat, group: store.groupOf(chat), whole: !!whole, agents: !!it.agents } }
+  })
+
   // Going up and down in the list is through what it shows.
-  const listed = $derived(search.query && (!store.collapsed || tight) ? search.chats : sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking).filter(l => l.kind !== 'group').map(l => l.chat))
+  const listed = $derived(search.query && (!store.collapsed || tight) ? search.chats : chatsOf(sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking)))
 
   /** WebKitGTK says nothing about the Menu key. So whatever has the keyboard is told here, as if by the pointer. */
   function askForMenu() {
@@ -112,17 +118,18 @@
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (files.viewing || markup.open) return
     if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
-    if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
-    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
+    if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) { if (store.selected && isActive(store.selected) && !store.joining) store.addTo(store.selected, k.toLowerCase() === 'b') }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'n') { if (!isNew) store.beginGroup() }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining) files.choose(placeOf(store.selected.id, store.thread)) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'r') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 't') void store.openNewReplies()
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away) { store.listing = false; info.toggle(true) } }
-    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'b') { const g = store.groupOf(store.selected); if (!away && g && isActive(g)) store.browse(g.id) }
+    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'b') { const g = store.groupOf(store.selected); if (!away && g && isActive(g) && !g.alone) store.browse(g.id) }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
       if (k === 'k' || k === 'f') search.begin(tight)
-      else if (k === 'n') people.begin()
+      else if (k === 'n') { if (!isNew) people.begin() }
       else if (k === 'r') { if (!away && !store.helping) chat?.previous() }
       else if (k === 'o') store.startJoining()
       else if (k === 'l') { if (away) return; store.listing = tight; void tick().then(() => list?.focus()) }
@@ -140,8 +147,6 @@
     else if (k === 'Escape' && store.helping) store.helping = false
     else if (k === 'Escape' && store.joining) store.joining = undefined
     else if (k === 'Escape' && store.arriving && isNew) { you.stopWaiting(); store.arriving = undefined }
-    else if (k === 'Escape' && store.starting) store.starting = false
-    else if (k === 'Escape' && people.adding) people.adding = undefined
     else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.helping) return
     else if (k === 'j' || k === 'ArrowDown') void chat?.step(1)
     else if (k === 'k' || k === 'ArrowUp') void chat?.step(-1)
@@ -173,17 +178,18 @@
       <Sidebar bind:this={list} alone={tight} away={tight && !store.listing} />
       <!-- It stays when you go back to the list, so that it's there at once. -->
       <div class={['screen', { alone: tight, gone: tight && store.listing }]} inert={tight && store.listing}><Chat bind:this={chat} chat={store.selected} narrow /></div>
-      {#if store.starting}<div class="screen starting" transition:slides|global><Start /></div>{/if}
     {:else}
-    {#if !tight || store.listing && !store.starting}<Sidebar bind:this={list} alone={tight} />{/if}
-    {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
+    {#if !tight || store.listing}<Sidebar bind:this={list} alone={tight} />{/if}
+    {#if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
     {/if}
   {/if}
-  {#if info.of}{const c = store.chat(info.of.chat)}{#if c}<Info chat={c} narrow done={() => info.close()} />{/if}{/if}
+  {#if info.of}{const c = $derived(store.chat(info.of))}{#if c}<Side chat={c} narrow done={() => info.close()} />{/if}{/if}
   {#if files.viewing}<Pictures />{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
-  {#if store.startingIn}{#key store.startingIn}<NewChat place={store.startingIn} />{/key}{/if}
-  {#if store.browsingIn}<BrowseChats groupId={store.browsingIn} />{/if}
+  {#if store.grouping}<NewGroup />{/if}
+  {#if store.startingIn}{const g = $derived(store.group(store.startingIn))}{#if g}{#key g.id}<NewChat group={g} />{/key}{/if}{/if}
+  {#if adding}{#key adding.key}<AddPeople {...adding.to} />{/key}{/if}
+  {#if store.browsingIn}{const g = $derived(store.group(store.browsingIn))}{#if g}<BrowseChats group={g} />{/if}{/if}
   {#if store.leavingGroup}<LeaveGroup group={store.leavingGroup} />{/if}
   {#if store.deleting}<DeleteMessage message={store.deleting} />{/if}
   {#if store.helping}<Shortcuts />{/if}
@@ -203,7 +209,6 @@
   .screen { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; background: var(--page); }
   .screen.alone { position: absolute; z-index: 1; inset: 0; transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
   .screen.gone { transform: translateX(100%); visibility: hidden; transition-delay: 0s, 0.28s; }
-  .starting { position: absolute; z-index: 2; inset: 0; }
   /* One sheet at a time. This one is there again when the other closes. */
   .under { display: none; }
   .failed { margin: auto; max-width: 420px; padding: 24px; display: grid; justify-items: center; gap: 16px; text-align: center; }

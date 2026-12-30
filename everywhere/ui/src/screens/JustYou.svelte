@@ -2,21 +2,25 @@
   import { untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import { isActive, isTalk, me, others } from '../lib/chats'
-  import { aloneHeading } from '../lib/groups'
+  import { aloneHeading, invited } from '../lib/groups'
   import { faceOf } from '../lib/icons'
+  import { info } from '../lib/info.svelte'
   import { quick, slide, still } from '../lib/motion'
-  import { isEmpty, people } from '../lib/people.svelte'
+  import { isEmpty } from '../lib/people.svelte'
   import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
-  import Add from './Add.svelte'
   import Bird from './Bird.svelte'
 
   /** A chat nobody else has joined yet. When someone does, their bird comes to yours, and both make way. */
   let { chat }: { chat: Chat } = $props()
   const empty = $derived(isEmpty(chat)), said = $derived(!!store.messages.get(chat.id)?.some(isTalk))
   const mine = $derived(me(chat)), other = $derived(others(chat)[0]), size = 72
-  let meeting = $state(false), buttons = $state<Record<string, HTMLElement | undefined>>({})
+  let meeting = $state(false)
+  /** Whoever was asked and hasn't come. A group's own chat has the invitations of the group. */
+  const group = $derived(store.groupOf(chat)), place = $derived(store.isWhole(chat) ? group!.id : chat.id)
+  const asked = $derived([...new Set((info.links.get(place) ?? []).flatMap(l => invited(l) ?? []))])
+  $effect(() => { void chat.changed; if (empty) void info.refreshLinks(place) })
   $effect(() => {
     if (empty) { meeting = true; return }
     if (!untrack(() => meeting)) return
@@ -36,15 +40,12 @@
       <!-- Every bird is drawn looking to the right, and this one looks at yours. A photo stays as it is. -->
       {#if other}{const f = $derived(faceOf(chat, other))}<div class={['theirs', { turned: f.kind === 'person' && !f.photo }]} in:comes><Bird icon={f.icon} photo={f.photo} kind={f.kind} {size} greets={0.15} /></div>{/if}
     </div>
-    <h2>{aloneHeading(chat, store.groupOf(chat))}</h2>
+    <h2>{aloneHeading(chat, group, asked)}</h2>
     <div class="ways">
-      {#each [['invite', 'Invite Someone'], ['agent', 'Bring an Agent']] as const as [kind, name]}
-        <button class={['act', { first: kind === 'invite' }]} bind:this={buttons[kind]} aria-haspopup="dialog" onclick={() => (people.adding = { chat: chat.id, kind })}>{name}</button>
-      {/each}
+      <button class="act first" aria-haspopup="dialog" onclick={() => store.addTo(chat)}>Add People</button>
+      <button class="act" aria-haspopup="dialog" onclick={() => store.addTo(chat, true)}>Bring an Agent</button>
     </div>
   </div>
-  <!-- Beside it and not in it, so that it is over the title as well. -->
-  {#if empty && people.adding?.chat === chat.id && people.adding.kind !== 'both' && buttons[people.adding.kind]}{#key people.adding}<Add {chat} adding={people.adding} anchor={buttons[people.adding.kind]!} />{/key}{/if}
 {/if}
 
 <style>

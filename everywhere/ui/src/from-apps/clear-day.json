@@ -38,5 +38,15 @@
     "secondary" : "#526173",
     "selection" : "#cfe4fa",
     "sidebar" : "#eff6fd"
-  }
+  },
+  "tiles" : [
+    "#c44a1c",
+    "#7350d8",
+    "#0b7d70",
+    "#2f6fbf",
+    "#b93a78",
+    "#966000",
+    "#2e7d43",
+    "#4c5bc4"
+  ]
 }

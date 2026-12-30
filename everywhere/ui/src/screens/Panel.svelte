@@ -7,9 +7,9 @@
 
   // A sheet over the window. The keyboard stays in it, and goes back to where it was.
   let {
-    title, onclose, outside = false, wide = false, compact = false, center = false, role = 'dialog', onkey, children,
+    title, onclose, back, outside = false, wide = false, compact = false, center = false, role = 'dialog', onkey, children,
   }: {
-    title: string; onclose: () => void
+    title: string; onclose: () => void; /** To what was in it before. */ back?: () => void
     /** A press outside closes it too. Not where something may have been typed. */
     outside?: boolean; wide?: boolean; compact?: boolean; center?: boolean
     role?: 'dialog' | 'alertdialog'; onkey?: (e: KeyboardEvent) => void; children: Snippet
@@ -42,7 +42,7 @@
 <div class={['behind', { veil: phone }]} transition:dims|global onpointerdown={e => { if (!phone && e.target === e.currentTarget) { e.preventDefault(); if (outside) onclose() } }} onclick={e => { if (phone && outside && e.target === e.currentTarget) onclose() }}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class={['panel floats', { wide, compact, center }]} {role} aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key} transition:rises|global {@attach hold} {@attach sheet(onclose)}>
-    <header><h2>{title}</h2><button type="button" class="close" onclick={onclose} aria-label="Close" title="Close"><Glyph name="close" /></button></header>
+    <header>{#if back}<button type="button" class="close back" onclick={back} aria-label="Back" title="Back"><Glyph name="back" size={16} /></button>{/if}<h2>{title}</h2><button type="button" class="close" onclick={onclose} aria-label="Close" title="Close"><Glyph name="close" /></button></header>
     {@render children()}
   </div>
 </div>
@@ -55,6 +55,7 @@
   .compact { width: min(400px, 100%); padding: 20px; gap: 14px; }
   header { display: flex; align-items: center; gap: 12px; } h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: calc(18px * var(--chrome)); line-height: 1.25; font-weight: 600; }
   .close { width: 28px; height: 28px; flex: none; margin-right: -5px; display: grid; place-items: center; color: var(--secondary); } .close:hover { color: var(--ink); }
+  .back { margin: 0 -4px 0 -8px; }
   .center { text-align: center; } .center h2 { text-align: left; }
   /* What every sheet is made of. */
   .panel :global { 
@@ -65,11 +66,17 @@
     .wrong { font-size: var(--t-second); color: var(--alert); overflow-wrap: anywhere; }
     /* What it is at the left, and what it's set to at the right. */
     .row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0; } .row > :first-child { flex: 1 0 auto; } .value { color: var(--secondary); }
+    /* A name to fill in, with what it is before it. */
+    .entry { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 0; border-bottom: 1px solid var(--divider); } .entry > label, .entry > span:first-child { flex: none; color: var(--secondary); }
+    .entry input { flex: 1; min-width: 0; height: 26px; user-select: text; -webkit-user-select: text; }
+    h3 { font-size: var(--t-second); font-weight: 600; color: var(--secondary); }
     .acts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
   }
   :global(.phone) :is(.panel, .wide, .compact) { padding: 0 var(--side) max(16px, var(--foot)); margin: 0 auto; gap: 16px; align-self: end; width: 100%; }
   :global(.phone) header { position: sticky; z-index: 2; top: 0; padding-top: 8px; margin: -12px calc(-1 * var(--side)) -8px; padding-inline: var(--side) 4px; background: linear-gradient(var(--page) 85%, transparent); }
   :global(.phone) .close { width: 48px; height: 48px; margin: 0; }
-  :global(.phone) .panel :global(.row) { min-height: 48px; }
+  :global(.phone) .panel :global(:is(.row, .entry)) { min-height: 56px; } :global(.phone) .panel :global(.entry) { padding: 4px 0; } :global(.phone) .panel :global(.entry input) { height: 48px; } :global(.phone) .panel :global(h3) { font-size: var(--t-control); }
+  /* Over whatever sheet it was opened from. */
+  :global(.phone) .veil.behind { z-index: 22; }
   @media (max-width: 420px) { .panel, .wide, .compact { padding: 16px; } }
 </style>

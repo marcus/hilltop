@@ -78,6 +78,8 @@ export interface Closing { by: Author; choices?: number[]; text?: string; each?:
 export interface AnswerDraft { text?: string; choices?: number[]; closes?: boolean; each?: Record<number, AnswerDraft> }
 /** News on a card: a picture, which is one of the message's files, a headline, words as Markdown, and a button that opens a link. */
 export interface Announcement { title: string; body?: string; picture?: string; button?: { text: string; url: string; /** Where it really goes. */ host: string } }
+/** Someone you share a chat with asks you into a group, or you ask them. `group` is its ID and `chat` its first chat, once you are in it. */
+export interface GroupInvitation { title?: string; group: string; url: string; chat?: string }
 export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
 export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
   /** What you haven't read, in a thread you're part of, and the position before the first of it. */
@@ -112,40 +114,50 @@ export interface Message {
   question?: Question
   /** So is this. */
   announcement?: Announcement
+  /** And this. */
+  invitation?: GroupInvitation
   /** Only here: on screen while the command takes it. */
   local?: boolean
 }
 export interface Chat {
   id: string; title: string; server?: string; state: string; note?: string; members: Member[]; last?: Message
-  unread: number; unread_threads?: number; pending: number; head: number; last_at?: number
+  unread: number; unread_threads?: number; pending: number; head: number; last_at?: number; since?: number
   marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; offline?: boolean; on_other_device?: boolean
   /** The group it belongs to, if any. */
   group?: string
   /** The group's title, when the command includes it. */
   group_title?: string
-  /** Open to anyone in its group. */
+  /** Anyone in its group can find it and join. */
   listed?: boolean
-  /** An unlisted chat of two people without a chosen title. */
+  /** Two people in a group, without a chosen title. */
   direct?: boolean
   /** Nobody has named it, so it is called after who is in it. */
   automatic_title?: boolean
   /** The newest question that waits for your answer, and how many do. */
   asks?: { message: string; pos?: number; /** Only where the chat doesn't show it. */ thread?: string; title: string; from: Author; count: number }
 }
-/** People and agents who can see each other and start chats together. */
+/** People and agents who can see each other and start chats together. A chat by itself is one too: see `aloneGroup`. */
 export interface ChatGroup {
   id: string; title: string; server?: string; state: string; note?: string; me?: string; agents?: string[]
   members: Member[]; general?: string; chats?: string[]; unread?: number; pinned_at?: number; changed?: number
   offline?: boolean; pending?: number
+  /** How many of its chats you could join, and since when you're in it. */
+  joinable?: number; since?: number
+  /** Nobody has named it. */
+  automatic_title?: boolean
+  /** It's a single chat, and only here called a group. What is done to it is done to that chat. */
+  alone?: boolean
 }
-/** One of a group's open chats, whether you're in it or not. */
+/** One of the chats anyone in a group can join, whether you're in it or not. */
 export interface OpenChat {
   id: string; title: string; members?: Author[]; count?: number; last_at?: number; joined?: boolean
 }
-/** What a new chat in a group is going to be, kept until it is started. */
-export interface NewChatDraft { title: string; people: string[]; chosen?: boolean; group: string }
+/** What a new chat in a group is going to be, kept until it is started. With `picks` it's only for these people. `group` names a group that has no name. */
+export interface NewChatDraft { title: string; people: string[]; picks?: boolean; group: string }
+/** The same for a new group. People are here by their contact, and agents by their ID. */
+export interface NewGroupDraft { title: string; people: string[]; agents: string[]; username: string }
 /** An invitation, as `links` tells it. */
-export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string; for_username?: string }
+export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string; for_username?: string; for_person?: { name: string; contact: string; icon?: string } }
 /** Someone asking you into a group, or a chat by itself, by your username. */
 export interface PersonalInvitation {
   id: string; group_title?: string; from?: string; username?: string; server?: string
@@ -163,8 +175,8 @@ export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; answers?: Record<string, AnswerDraft>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; newTitle?: string; icon?: string; step: number
-  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; lastGroup?: string; names?: Record<string, string>; openPlaces?: Record<string, string>
+  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; answers?: Record<string, AnswerDraft>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; icon?: string; step: number
+  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; newGroup?: NewGroupDraft; lastGroup?: string; names?: Record<string, string>; openPlaces?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
   emoji?: string[]; tone?: number; threadWidth?: number

@@ -16,6 +16,7 @@
   import EditBox from './EditBox.svelte'
   import Files from './Files.svelte'
   import Glyph from './Glyph.svelte'
+  import InvitationCard from './InvitationCard.svelte'
   import Landed from './Landed.svelte'
   import LinkCard from './LinkCard.svelte'
   import Announcement from './Announcement.svelte'
@@ -72,6 +73,7 @@
     {#if message.deleted}<p class="deleted">Message deleted</p>
     {:else if editing}<EditBox {message} {thread} {turn} />
     {:else if message.question}<Question {chat} {message} question={message.question} {thread} {names} {opening} {turn} />
+    {:else if message.invitation}<InvitationCard {chat} {message} invitation={message.invitation} />
     {:else if message.announcement}<Announcement {message} news={message.announcement} {thread} {names} {opening} />
     {:else}
       <Blocks id={message.id} text={message.text} {names} {opening} />
@@ -94,7 +96,7 @@
   /* The one the keyboard is on. Wider than the words, so they don't move. */
   article:focus::before { content: ''; position: absolute; inset: -4px -10px; background: var(--code); border-radius: var(--row); z-index: -1; }
   article:focus { outline: 0; }
-  article:focus :global(:is(.block, .question, .news, .reactions button:not(.mine))) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
+  article:focus :global(:is(.block, .question, .news, .invitation, .reactions button:not(.mine))) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
   .face { width: var(--icon); height: var(--icon); flex: none; margin-top: 2px; }
   .body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: stretch; align-content: start; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }

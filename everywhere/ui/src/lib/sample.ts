@@ -3,7 +3,7 @@ import type { Account, Device, Email } from './devices'
 import { idOf } from './icons'
 import type { Announcement, Answer, Attachment, Attention, Author, Chat, ChatGroup, Member, Message, MyAgent, Open, OpenChat, PersonalInvitation, Question, Said } from './types'
 
-// Compact sample states for inspecting screens in dev (?sample=groups, many, agents-many, agents-absent, deleted-thread, questions, asked, asked-first, note, invite-account).
+// Compact sample states for inspecting screens in dev (?sample=groups, one, none, many, agents-many, agents-absent, deleted-thread, questions, asked, asked-first, note, invite-account).
 // Never included in production builds (hilltop.ts only loads this under import.meta.env.DEV).
 
 class SampleError extends Error {
@@ -22,7 +22,7 @@ const agent = (seat: string, name: string, owner: string, icon: string, more: Pa
 })
 const authorOf = (m: Member): Author => ({ seat: m.seat, agent: m.agent, name: m.name, label: m.label, icon: m.icon, mine: m.mine })
 
-export type SampleKind = 'groups' | 'many' | 'agents-many' | 'agents-absent' | 'agents-none' | 'deleted-thread' | 'questions' | 'asked' | 'asked-first' | 'note' | 'invite-account'
+export type SampleKind = 'groups' | 'one' | 'none' | 'many' | 'agents-many' | 'agents-absent' | 'agents-none' | 'deleted-thread' | 'questions' | 'asked' | 'asked-first' | 'note' | 'invite-account'
 
 interface State {
   groups: ChatGroup[]; chats: Chat[]; elsewhere: Chat[]; messages: Record<string, Message[]>
@@ -72,10 +72,11 @@ function makeSeed(kind: SampleKind): State {
 
   const kartPeople = kind === 'agents-absent' ? [sam, wren, scout, robin, finch, lee, kit] : [sam, wren, robin, finch, lee, kit]
   const messages: Record<string, Message[]> = {}, chats: Chat[] = [], elsewhere: Chat[] = [], groups: ChatGroup[] = [], links: Record<string, Open[]> = {}, attention: Record<string, Attention> = {}
-  const add = (id: string, title: string, group: ChatGroup | undefined, members: Member[], opts: { open?: boolean; direct?: boolean; unread?: number; away?: boolean; mode?: string }, said: [Member, string, number, Partial<Message>?][]) => {
+  const add = (id: string, title: string, group: ChatGroup | undefined, members: Member[], opts: { open?: boolean; direct?: boolean; unnamed?: boolean; unread?: number; away?: boolean; mode?: string }, said: [Member, string, number, Partial<Message>?][]) => {
     const ms: Message[] = said.map(([who, text, time, extra], i) => ({ id: `${id}-${i + 1}`, chat: id, pos: i + 1, at: time, kind: 'message', from: authorOf(who), text, in_chat: true, ...extra }))
     const unread = opts.unread ?? 0, head = ms.length
-    const c: Chat = { id, title, state: 'active', members: members.map(m => ({ ...m, read_to: Math.max(0, head - (isMe(m) ? unread : 0)) })), last: ms.at(-1), unread, pending: 0, head, last_at: ms.at(-1)?.at ?? at(9, 0), group: group?.id, listed: opts.open ? true : undefined, direct: opts.direct ? true : undefined, agents_paused: true }
+    const c: Chat = { id, title, state: 'active', members: members.map(m => ({ ...m, read_to: Math.max(0, head - (isMe(m) ? unread : 0)) })), last: ms.at(-1), unread, pending: 0, head, last_at: ms.at(-1)?.at ?? at(9, 0), group: group?.id, listed: opts.open ? true : undefined, direct: opts.direct ? true : undefined, automatic_title: opts.unnamed || opts.direct || undefined, since: chats.length, agents_paused: true }
+    if (group && opts.open && opts.away) group.joinable = (group.joinable ?? 0) + 1
     ;(opts.away ? elsewhere : chats).push(c); messages[id] = ms; attention[id] = { mode: opts.mode ?? 'people' }
   }
 
@@ -141,17 +142,24 @@ function makeSeed(kind: SampleKind): State {
     const gNames = ['Tiny Kart', 'Pocket Synth', 'Comic Reader', 'Tuesday game jam and the level editor everyone asks for', 'Weather Map']
     const cTitles = ['General', 'Sound', 'Track ideas', 'Friday build', 'Menu screens', 'Screenshots']
     gNames.forEach((gName, gi) => {
-      const g: ChatGroup = { id: `g-${gi}`, title: gName, state: 'active', members: kartPeople, general: `g${gi}-0`, changed: 1 }
+      const g: ChatGroup = { id: `g-${gi}`, title: gName, state: 'active', members: kartPeople, general: `g${gi}-0`, changed: 1, since: gi }
       groups.push(g)
       cTitles.forEach((title, ci) => add(`g${gi}-${ci}`, title, g, ci === 2 ? [sam, lee, kit] : kartPeople, { open: ci !== 2, unread: ci === 1 && gi < 2 ? 1 : 0 }, [[lee, 'See you on Friday.', at(9, 10, gi)]]))
       add(`g${gi}-robin`, 'Robin', g, [sam, robin], { direct: true }, [[robin, 'See you there.', at(8, 10, gi)]])
     })
-    add('mika', 'Mika', undefined, [mika, sam], {}, [[mika, 'I pushed the new title screen.', at(8, 55)]])
+    add('mika', 'Mika', undefined, [mika, sam], { unnamed: true }, [[mika, 'I pushed the new title screen.', at(8, 55)]])
     return { groups, chats, elsewhere, messages, links, attention, mine, account, devices, email, invitations, seq: 1 }
   }
 
-  const kart: ChatGroup = { id: 'g-kart', title: 'Tiny Kart', state: 'active', members: kartPeople, general: 'kart', changed: 1 }
-  const synth: ChatGroup = { id: 'g-synth', title: 'Pocket Synth', state: 'active', members: [juniper, pip, sam], general: 'synth', changed: 1 }
+  // Before there is any group, and with one that is a single chat.
+  if (kind === 'none' || kind === 'one') {
+    add('mika', 'Mika', undefined, [mika, sam], { unnamed: true }, [[mika, 'I pushed the new title screen.', at(8, 55)]])
+    if (kind === 'one') add('sketchpad', 'Sketchpad app', undefined, [noor, sam, wren], { unread: 1 }, [[noor, 'Undo works across layers now.', at(9, 12)]])
+    return { groups, chats, elsewhere, messages, links, attention, mine, account, devices, email, invitations, seq: 1 }
+  }
+
+  const kart: ChatGroup = { id: 'g-kart', title: 'Tiny Kart', state: 'active', members: kartPeople, general: 'kart', changed: 1, since: 1 }
+  const synth: ChatGroup = { id: 'g-synth', title: 'Pocket Synth', state: 'active', members: [juniper, pip, sam], general: 'synth', changed: 1, since: 2 }
   groups.push(kart, synth)
 
   const kartTalk: Message[] = [
@@ -164,7 +172,7 @@ function makeSeed(kind: SampleKind): State {
   messages['kart'] = kartTalk
   messages['kart/k1'] = [kartTalk[0]!, { id: 'k3', chat: 'kart', pos: 2, at: at(9, 42), kind: 'message', from: authorOf(lee), text: 'I can widen the corner in Blender tonight.', thread: 'k1', in_chat: false }]
   attention['kart'] = { mode: 'people' }
-  links['g-kart'] = [{ id: 'l-1', history: 'now', state: 'open', mine: true, made_by: 'Sam', expires: Date.now() + 14 * 86_400_000 }]
+  links['g-kart'] = [{ id: 'l-2', history: 'now', state: 'open', mine: true, made_by: 'Sam', for_person: { name: 'Mika', contact: mika.contact!, icon: mika.icon } }, { id: 'l-1', history: 'now', state: 'open', mine: true, made_by: 'Sam', expires: Date.now() + 14 * 86_400_000 }]
 
   add('sound', 'Sound', kart, kind === 'agents-absent' ? [sam, scout, robin, lee] : [sam, robin, lee], { open: true, unread: 2, mode: 'mentions' }, [[sam, 'The engine loop is in.', at(9, 5)], [robin, 'Fixed, and the skid is softer now.', at(9, 40)]])
   add('tracks', 'Track ideas', kart, [sam, lee, kit], { mode: 'everything' }, [[lee, 'What about a track through the windmill?', at(16, 2, 1)]])
@@ -172,7 +180,9 @@ function makeSeed(kind: SampleKind): State {
   add('synth', 'General', synth, [juniper, pip, sam], { open: true }, [[juniper, 'The knobs turn with one finger now.', at(18, 40, 1)]])
   add('trailer', 'Trailer', kart, [lee, kit], { open: true, away: true }, [[lee, 'Thirty seconds, no more.', at(9, 49)]])
   add('sketchpad', 'Sketchpad app', undefined, [noor, sam], { unread: 1 }, [[noor, 'Undo works across layers now.', at(9, 12)]])
-  add('mika', 'Mika', undefined, [mika, sam], {}, [[mika, 'I pushed the new title screen.', at(8, 55)]])
+  // One asks you in, and you ask the other.
+  const invites = (id: string, title: string, chat?: string): Partial<Message> => ({ invitation: { title, group: 'g-' + id, url: `https://hilltop.example/join#${id}`, chat } })
+  add('mika', 'Mika', undefined, [mika, sam], { unnamed: true, unread: 1 }, [[mika, 'I pushed the new title screen.', at(8, 55)], [sam, '**Join Tiny Kart**', at(8, 58), invites('kart', 'Tiny Kart', 'kart')], [mika, '**Join Comic Reader**', at(9, 2), invites('comic', 'Comic Reader')]])
 
   if (kind === 'deleted-thread') {
     kartTalk[2]!.replies = { count: 1, last_at: at(9, 50), from: [authorOf(robin)] }
@@ -193,7 +203,7 @@ let state: State | undefined
 const clone = <T>(v: T): T => structuredClone(v)
 const sampleKind = (): SampleKind => {
   const p = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sample') : null
-  const valid: SampleKind[] = ['groups', 'many', 'agents-many', 'agents-absent', 'agents-none', 'deleted-thread', 'questions', 'asked', 'asked-first', 'note', 'invite-account']
+  const valid: SampleKind[] = ['groups', 'one', 'none', 'many', 'agents-many', 'agents-absent', 'agents-none', 'deleted-thread', 'questions', 'asked', 'asked-first', 'note', 'invite-account']
   return valid.includes(p as SampleKind) ? (p as SampleKind) : 'groups'
 }
 const getState = () => (state ??= makeSeed(sampleKind()))
@@ -220,6 +230,7 @@ export function runSample(args: string[], input = ''): unknown {
     case 'chats': return clone(s.chats)
     case 'messages': return clone(s.messages[flags.thread ? `${pos[0]}/${flags.thread}` : pos[0]!] ?? [])
     case 'threads': return []
+    case 'search': return { messages: [] }
     case 'shared': return { items: [], kinds: [] }
     case 'links': return clone(s.links[pos[0]!] ?? [])
     case 'wake': return clone(s.attention[pos[0]!] ?? { mode: 'people' })
@@ -272,6 +283,11 @@ export function runSample(args: string[], input = ''): unknown {
     case 'ignore': s.invitations = s.invitations.filter(o => o.id !== pos[0]); return { ignored: true }
     case 'invite':
       if (flags.username?.toLowerCase() === 'nobody') throw new SampleError('no_user', `Nobody with that username can be invited.`)
+      if (flags.to) {
+        const m = [...s.groups, ...s.chats].flatMap(o => o.members).find(m => m.contact === flags.to)!, place = chat(pos[0]!)?.group ?? 'g' + pos[0]
+        ;(s.links[place] ??= []).push({ id: `l-${++s.seq}`, history: 'now', state: 'open', mine: true, made_by: 'Sam', for_person: { name: m.name, contact: flags.to, icon: m.icon } })
+        return { name: m.name, contact: flags.to, state: 'sent' }
+      }
       return flags.username ? { username: flags.username, state: 'sent' } : { id: `l-${++s.seq}`, url: `https://hilltop.example/join#${'a'.repeat(43)}` }
     case 'prompt': return { prompt: 'Join this Hilltop chat with `hilltop join`.' }
     default: return {}

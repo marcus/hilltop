@@ -3,23 +3,22 @@
   import { canReact, isActive, isTalk, placeOf, threadOf } from '../lib/chats'
   import { showChoices, type Asked } from '../lib/choices'
   import { files } from '../lib/files.svelte'
-  import { canWrite, isOpenChat } from '../lib/groups'
+  import { canWrite, countLine, isOpenChat } from '../lib/groups'
   import { info } from '../lib/info.svelte'
-  import { isEmpty, people } from '../lib/people.svelte'
+  import { isEmpty } from '../lib/people.svelte'
   import { phone } from '../lib/phone'
-  import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import { slides } from '../lib/sheet'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
-  import Add from './Add.svelte'
   import Composer from './Composer.svelte'
   import Ended from './Ended.svelte'
   import Glyph from './Glyph.svelte'
   import HeaderFaces from './HeaderFaces.svelte'
-  import Info from './Info.svelte'
   import JustYou from './JustYou.svelte'
+  import Side from './Side.svelte'
   import ThreadEdge from './ThreadEdge.svelte'
+  import Tile from './Tile.svelte'
   import Transcript from './Transcript.svelte'
 
   let { chat, narrow }: { chat: Chat; narrow: boolean } = $props()
@@ -29,21 +28,20 @@
   const informed = $derived(info.showing), covered = $derived((!!thread || informed) && narrow)
   // On a phone the thread slides over the chat, which stays there to come back to.
   const under = $derived(phone && !!thread), hidden = $derived(covered && !phone)
-  let about = $state<Info>()
+  let about = $state<Side>()
   $effect(() => store.cover(covered))
   // A thread takes its place, also when it comes with the chat you go to.
   $effect(() => { if (thread) info.close() })
   // So does a message someone goes to, where Chat Info covers the chat. The message box is there to write in a moment later.
   $effect(() => { if (store.heading && informed && narrow) { info.close(); if (!phone) void tick().then(write) } })
-  // The ways to add someone open under the header.
-  $effect(() => { if (people.adding && narrow) info.close() })
-  /** Closes Chat Info. The keyboard goes back to the message box if it was in there. */
+  /** Closes Chat Info or the group's page. The keyboard goes back to the message box if it was in there. */
   function dismiss() { const inside = document.activeElement?.closest('aside'); info.close(); if (inside && !phone) void tick().then(write) }
   const alone = $derived(isEmpty(chat))
-  let invite = $state<HTMLElement>()
 
   // The chats someone was in and the ones next to this one stay built, so that going there is only a matter of painting.
   const id = $derived(chat.id), group = $derived(store.groupOf(chat))
+  /** The group, where the title leads to it. The only chat of one has its name. */
+  const home = $derived(chat.direct ? undefined : group), only = $derived(!!home && store.only(home)?.id === id)
   const built = $derived((store.built.includes(id) ? store.built : [...store.built, id]).flatMap(id => store.chat(id) ?? []))
   $effect(() => {
     void id; void store.built; void store.messages.size
@@ -106,17 +104,20 @@
   {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header inert={under}>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
-    <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) && !chat.direct ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="title-text"><span class="line">{chat.title}</span>{#if group}<span class="gtitle line">{group.title}</span>{/if}</span>{#if isActive(chat) && chat.automatic_title && !chat.direct}<Glyph name="pencil" size={14} />{/if}</button></h1>
+    <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => home ? info.toggleGroup(home.id, !e.detail) : info.toggle(!e.detail)} aria-expanded={informed && info.showsGroup === !!home} title={home ? `People and chats in ${home.title}` : isActive(chat) && !chat.direct ? 'Name this chat in Chat Info' : 'Chat Info'}>
+      {#if home}<Tile group={home} size={phone ? 32 : 26} />{/if}
+      <span class="title-text"><span class="line">{only ? home!.title : chat.title}</span>{#if group && !only}<span class="gtitle line">{group.title}</span>{:else if home && phone}<span class="gtitle line">{countLine(home.members)}</span>{/if}</span>
+      {#if isActive(chat) && chat.automatic_title && !chat.direct}<Glyph name="pencil" size={14} />{/if}
+    </button></h1>
     {#if !phone}<HeaderFaces {chat} />{/if}
-    {#if isActive(chat)}<button class="round" bind:this={invite} onmousedown={stays} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>
+    {#if isActive(chat)}<button class="round" onmousedown={e => e.preventDefault()} onclick={() => store.addTo(chat)} aria-haspopup="dialog" aria-label="Add People" title="Add People"><Glyph name="invite" /></button>
     {:else if isOpenChat(chat)}<button class="act first join-open" onclick={() => void store.joinOpen()}>Join</button>{/if}
-    <button class={['round', { on: informed }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
+    <button class={['round', { on: informed && !info.showsGroup }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed && !info.showsGroup} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>
   <div class="talk" inert={under}>
     {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !hidden} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
     {#key id}<JustYou {chat} />{/key}
   </div>
-  {#if invite && people.adding?.chat === id && (!alone || people.adding.kind === 'both')}{#key people.adding}<Add {chat} adding={people.adding} anchor={invite} />{/key}{/if}
   {#if canWrite(chat)}<div class="holds" inert={under}><Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} /></div>
   {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if phone ? thread : built.some(c => store.threads[c.id])}
@@ -136,7 +137,7 @@
       </div>
     </aside>
   {/if}
-  {#if informed}<Info bind:this={about} {chat} {narrow} done={dismiss} />{/if}
+  {#if informed}<Side bind:this={about} {chat} {narrow} done={dismiss} />{/if}
 </section>
 
 <style>
@@ -147,6 +148,7 @@
   .beside > header { right: calc(var(--thread) + 14px); }
   .informed { --thread: 300px; }
   .beside > :global(footer), .beside > .holds > :global(footer), .informed > :global(footer), .informed > .holds > :global(footer) { margin-right: var(--thread); }
+  :is(.beside, .informed) > .talk > :global(.just) { right: var(--thread); }
   /* It has the color of the list on the other side, so code in it takes the color of the chat. */
   aside { --icon: 28px; --gutter: 10px; --side: 16px; position: absolute; z-index: 6; inset: 0 0 0 auto; width: var(--thread); }
   aside:not(.narrow) { --code: var(--page); } aside:not(.narrow) .panel { --page: var(--sidebar); }
@@ -157,7 +159,7 @@
   header > * { pointer-events: auto; }
   h1 { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
   h1:has(button) { display: flex; min-width: min(128px, 40%); pointer-events: none; }
-  .title { min-width: 0; height: 36px; display: flex; align-items: center; gap: 6px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); flex: none; }
+  .title { min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); flex: none; }
   .title-text { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
   .gtitle { font-size: var(--t-second); font-weight: 400; color: var(--secondary); }
   .join-open { min-height: 36px; height: 36px; padding: 0 16px; }

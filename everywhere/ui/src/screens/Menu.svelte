@@ -52,14 +52,14 @@
 {#snippet row(item: Item, chosen: boolean, checks: boolean, over: () => void, out: () => void)}
   {#if item.line}<hr />{/if}
   <button class={{ chosen, alert: item.alert }} role={item.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.on} aria-haspopup={item.items ? 'menu' : undefined} disabled={item.off} tabindex="-1" onpointermove={over} onpointerleave={out} onclick={() => go(item)}>
-    {#if checks}<i>{#if item.on}<Glyph name="check" size={14} />{/if}</i>{/if}{item.name}{#if item.key}<kbd>{item.key}</kbd>{/if}{#if item.items}<kbd class="more"><Glyph name="back" size={12} /></kbd>{/if}
+    {#if checks}<i>{#if item.on}<Glyph name="check" size={14} />{/if}</i>{/if}<span class="says line">{item.name}{#if item.about}<small class="line">{item.about}</small>{/if}</span>{#if item.key}<kbd>{item.key}</kbd>{/if}{#if item.items}<kbd class="more"><Glyph name="back" size={12} /></kbd>{/if}
   </button>
 {/snippet}
 
 <svelte:window onblur={() => (store.menu = undefined)} onresize={() => (store.menu = undefined)} />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="behind" onmousedown={e => { if (e.target === e.currentTarget) { e.preventDefault(); store.menu = undefined } }} oncontextmenu={e => e.preventDefault()}>
-  <div class="floats" role="menu" tabindex="-1" bind:this={panel} style:left="{left}px" style:top="{top}px" onkeydown={key}>
+  <div class="floats outer" role="menu" tabindex="-1" bind:this={panel} style:left="{left}px" style:top="{top}px" onkeydown={key}>
     {#each menu.items as item, i}{@render row(item, i === choice || i === open, check, () => over(i), () => { if (open !== i) choice = -1 })}{/each}
   </div>
   {#if inner}
@@ -73,6 +73,7 @@
   .behind { position: fixed; z-index: 30; inset: 0; }
   .floats { position: absolute; min-width: 168px; max-height: calc(100% - 16px); overflow-y: auto; padding: 4px; outline: 0; }
   button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 10px; border-radius: var(--item); white-space: nowrap; }
+  .outer { max-width: min(340px, 100% - 16px); } .says { min-width: 0; } small { display: block; font-size: var(--t-second); color: var(--secondary); } .chosen small { color: inherit; } button:has(small) { min-height: 46px; }
   button:disabled { color: var(--secondary); } .alert { color: var(--alert); } .alert.chosen { color: var(--selection-ink); }
   i { width: 14px; } kbd { margin-left: auto; padding-left: 20px; } .more { transform: scaleX(-1); padding: 0 20px 0 0; }
   hr { height: 1px; margin: 4px 10px; border: 0; background: var(--divider); }

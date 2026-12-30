@@ -3,7 +3,6 @@ import * as hilltop from './hilltop'
 import { linkIn } from './chats'
 import { info } from './info.svelte'
 import { Revision } from './live'
-import { people } from './people.svelte'
 import { store } from './store.svelte'
 
 export type Sheet = { kind: 'signIn'; pair?: boolean; username?: string } | { kind: 'addDevice' | 'changePassword' | 'email' | 'signOut' | 'deleteAccount' } | { kind: 'removeDevice'; device: Device }
@@ -69,7 +68,7 @@ class You {
       else if (e.type === 'pairing' && e.pairing_id === this.pairing?.id) void this.poll()
     })
     // You asked for a chat, so nothing stays over it.
-    store.notified = () => { while (this.open) this.close(); people.adding = undefined; info.close() }
+    store.notified = () => { while (this.open) this.close(); info.close() }
     this.here = await hilltop.device()
     await this.refresh()
   }
@@ -143,7 +142,7 @@ class You {
   }
   /** This computer is no longer one of your devices, and the command has deleted its chats. */
   async #gone(why: string) {
-    this.stopWaiting(); this.#forget(); this.problem = ''; this.removed = why; this.sheet = undefined; this.settings = false; people.adding = undefined
+    this.stopWaiting(); this.#forget(); this.problem = ''; this.removed = why; this.sheet = undefined; this.settings = false
     await store.clear()
   }
 

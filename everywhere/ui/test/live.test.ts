@@ -120,7 +120,7 @@ test('stale list answers never overwrite newer events, and gone always drops an 
 })
 
 test('messages behind New Chat or other modal dialogs are not marked read', () => {
-  const base = { watching: true, selection: 'gen', id: 'gen', joining: false, starting: false, listing: false, hasModal: false, helping: false }
+  const base = { watching: true, selection: 'gen', id: 'gen', joining: false, listing: false, hasModal: false, helping: false }
   assert.equal(isLookingAtChat(base), true)
   assert.equal(isLookingAtChat({ ...base, hasModal: true }), false)
   assert.equal(isLookingAtChat({ ...base, helping: true }), false)

@@ -15,14 +15,14 @@ export function nextPanelFocus(count: number, current: number, shiftKey: boolean
   if (count <= 0) return -1
   return current < 0 ? (shiftKey ? count - 1 : 0) : (current + (shiftKey ? -1 : 1) + count) % count
 }
-export function hasActiveModal(s: { startingIn?: string; browsingIn?: string; leavingGroup?: ChatGroup; deleting?: unknown }): boolean {
-  return !!s.startingIn || !!s.browsingIn || !!s.leavingGroup || !!s.deleting
+export function hasActiveModal(s: { startingIn?: string; grouping?: boolean; adding?: object; browsingIn?: string; leavingGroup?: ChatGroup; deleting?: unknown }): boolean {
+  return !!s.startingIn || !!s.grouping || !!s.adding || !!s.browsingIn || !!s.leavingGroup || !!s.deleting
 }
 export function allowsKeyBehindModal(key: string, ctrlOnly: boolean): boolean {
   return ctrlOnly && 'qw+=-0'.includes(key)
 }
 
-// Which chat IDs keep waiting attachments on startup (includes unjoined open chats of active groups).
+// Which chat IDs keep waiting attachments on startup (also those you look inside, in groups you're in).
 export function keptFileChats(
   chats: Chat[],
   groups: ChatGroup[],
@@ -108,10 +108,9 @@ export function isLookingAtChat(s: {
   selection?: string
   id: string
   joining: boolean
-  starting: boolean
   listing: boolean
   hasModal: boolean
   helping: boolean
 }): boolean {
-  return s.watching && s.selection === s.id && !s.joining && !s.starting && !s.listing && !s.hasModal && !s.helping
+  return s.watching && s.selection === s.id && !s.joining && !s.listing && !s.hasModal && !s.helping
 }

@@ -44,7 +44,7 @@
       <div class="list" role="listbox" aria-label="Chats" tabindex="0" aria-activedescendant={sharing.chat ? 'to-' + sharing.chat : undefined} bind:this={list} onkeydown={inList}>
         {#each sharing.shown as c (c.id)}
           {const chosen = $derived(c.id === sharing.chat)}
-          {const group = $derived(c.group_title ?? store.groupOf(c)?.title)}
+          {const group = $derived(store.groupTitle(c))}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div class={['to', { chosen }]} id="to-{c.id}" role="option" tabindex="-1" aria-selected={chosen} onclick={() => sharing.pick(c.id)}><Faces chat={c} size={32} /><span class="label"><b>{c.title}</b>{#if group}<small>{group}</small>{/if}</span>{#if chosen}<Glyph name="check" size={16} />{/if}</div>
         {/each}

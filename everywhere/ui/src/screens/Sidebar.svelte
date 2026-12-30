@@ -11,11 +11,10 @@
   import { said } from '../lib/markdown'
   import { matching } from '../lib/found'
   import { search } from '../lib/found.svelte'
-  import { chatsInGroup, groupLetters, isGeneral, isListed, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
+  import { countLine, groupLetters, isGeneral, isListed, isOpenChat, roomsIn, sidebarLines, type ChatLine } from '../lib/groups'
   import { picture } from '../lib/icons'
   import { info } from '../lib/info.svelte'
   import { invitationLine, invitationTitle } from '../lib/invitations'
-  import { people } from '../lib/people.svelte'
   import { phone } from '../lib/phone'
   import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
@@ -27,8 +26,9 @@
   import Glyph from './Glyph.svelte'
   import GroupTileChats from './GroupTileChats.svelte'
   import Popover from './Popover.svelte'
+  import Tile from './Tile.svelte'
 
-  /** Every chat and group. Beside a chat it can be only their icons. In a narrow window it is all there is, and shows everything. */
+  /** Every group with its chats, and the people you write to. Beside a chat it can be only their icons. In a narrow window it is all there is, and shows everything. */
   let { alone = false, away = false }: { alone?: boolean; away?: boolean } = $props()
   const small = $derived(store.collapsed && !alone && !phone)
   let rows = $state<HTMLElement>()
@@ -38,10 +38,10 @@
   const lines = $derived.by((): ChatLine[] => {
     if (finds) return searchChats.map(chat => ({ kind: 'chat', id: chat.id, chat, group: store.groupOf(chat) }))
     const all = sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking)
-    return small ? all.filter(l => l.kind !== 'inGroup') : all
+    return small ? all.filter(l => ['group', 'person', 'chat'].includes(l.kind)) : all
   })
   // Nothing is chosen in a list that you leave to read.
-  const marked = $derived(phone && (alone || finds) ? undefined : finds ? search.pick : store.starting ? undefined : store.selection)
+  const marked = $derived(phone && (alone || finds) ? undefined : finds ? search.pick : store.selection)
   $effect(() => { if (finds ? search.pick : store.selection) rows?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) })
   const note = $derived(search.problem || (!search.messages ? '' : !search.messages.length ? searchChats.length ? '' : `Nothing found for “${search.query}”.` : search.more ? 'These are the newest. Add a word to find older ones.' : ''))
   let field = $state<HTMLInputElement>()
@@ -59,18 +59,18 @@
 
   // With no pin symbol on collapsed icons, a short line sets pinned chats apart.
   const firstUnpinned = $derived(small && lines[0]?.kind === 'chat' && lines[0].chat.pinned_at ? lines.find(l => !(l.kind === 'chat' && l.chat.pinned_at))?.id : undefined)
-  // Those by themselves keep a little away from the last group.
-  const firstLoose = $derived.by(() => {
-    if (small || finds) return undefined
-    for (let i = 1; i < lines.length; i++) if (lines[i]!.kind === 'chat' && lines[i - 1]!.kind !== 'chat') return lines[i]!.id
-  })
+  // So does one for the people below the groups, which have no heading then.
+  const firstPerson = $derived(small && lines[0]?.kind !== 'person' ? lines.find(l => l.kind === 'person')?.id : undefined)
+  const isApart = (id: string) => id === firstUnpinned || id === firstPerson
+  /** A group with one chat stands for that chat. */
+  const isHere = (l: ChatLine) => l.kind === 'group' ? !!l.only && l.only.id === marked : l.id === marked
   // At large sizes the time gets a line of its own.
   const large = $derived(phone ? room.scale > 1.45 : Math.sqrt(1.1 ** store.step) > 1.3)
 
   // Tab goes to one row, and the arrow keys from there to the others.
   let at = $state<string>()
-  const ids = $derived(finds ? search.picks : lines.map(l => l.id))
-  const stop = $derived([at, marked].find(id => id && ids.includes(id)) ?? ids[0])
+  const ids = $derived(finds ? search.picks : lines.flatMap(l => l.kind === 'people' ? [] : l.id))
+  const stop = $derived([at, finds ? marked : lines.find(isHere)?.id].find(id => id && ids.includes(id)) ?? ids[0])
   const row = (id?: string) => rows?.querySelector<HTMLElement>(`[data-row="${id}"]`)
   export const focus = () => row(stop)?.focus()
 
@@ -79,18 +79,35 @@
     const i = ids.indexOf(id), n = ids.length
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key]
     if (to !== undefined) row(ids[Math.min(Math.max(to, 0), n - 1)])?.focus()
-    else if (!small && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && line && (line.kind === 'group' || line.kind === 'inGroup')) {
+    else if (!small && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && line && line.kind !== 'chat' && line.kind !== 'people' && line.kind !== 'person' && !(line.kind === 'group' && line.only)) {
       const g = line.group, folded = store.folded.has(g.id)
       if (folded === (e.key === 'ArrowRight')) store.toggleGroup(g)
     } else if (line && (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey)) {
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-      if (line.kind === 'group') groupMenu(line.group, r.left + 24, r.bottom - 8, true)
-      else menu(line.chat, r.left + 24, r.bottom - 8, true)
+      if ('chat' in line) menu(line.chat, r.left + 24, r.bottom - 8, true)
+      else if (line.kind !== 'people') groupMenu(line.group, r.left + 24, r.bottom - 8, true)
     } else if (e.key === 'Escape' && (finds || alone)) leave()
     else return
     e.preventDefault(); e.stopPropagation()
   }
 
+  /** What the row that has the keyboard remembers. */
+  const comes = (id: string, i: number) => { at = id; on = { id, i } }
+  const goes = () => { on = undefined; at = undefined; unname() }
+  /** Presses on the name of a group. One with a single chat goes there. */
+  function enter(g: ChatGroup, only: Chat | undefined, e: MouseEvent) { if (only) open(only); else info.openGroup(g.id, !e.detail) }
+  const under = (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left, y: r.bottom + 4 } }
+  const add = (g: ChatGroup, e: MouseEvent) => { store.menu = { ...under(e), name: g.title, items: info.additions(g) } }
+  /** Something new: a group, or a chat among people who are together already. */
+  function compose(e: MouseEvent) {
+    unname()
+    const g = store.usualGroup
+    if (!g || phone) { store.beginGroup(); return }
+    store.menu = { ...under(e), items: [
+      { name: 'New Group', about: 'People and the chats they share', go: () => store.beginGroup() },
+      { name: `New Chat in ${g.title}`, about: 'With people who are already there', go: () => store.beginStartingIn(g.id) },
+    ] }
+  }
   /** The keyboard goes to the message box, also when this chat is open already. */
   function open(c: Chat) { if (finds) search.open(c.id); else store.openFromList(c.id) }
   function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: c.title, items: info.choices(c, byKeyboard) } }
@@ -99,8 +116,9 @@
   // On a phone, what people do most with a chat is one pull away: read or unread to the right, and the pin to the left. One you have left can be deleted there.
   $effect(() => { if (phone && search.words && !away) return closes(() => search.clear(), 0) })
   function pull(el: HTMLElement, way: -1 | 1): Pull | undefined {
-    const c = store.chat(el.dataset.row)
+    const c = store.chat(el.dataset.chat ?? el.dataset.row), g = el.dataset.chat ? store.groupOf(c) : undefined
     if (!c || finds || isOpenChat(c)) return
+    if (g && way < 0) return isActive(g) ? { icon: 'pin', go: () => void store.pinGroup(g.id, !g.pinned_at) } : { icon: 'trash', go: () => void store.forgetGroup(g.id) }
     if (way < 0 && isActive(c)) return { icon: 'pin', go: () => info.pin(c) }
     if (way < 0) return isGeneral(c, store.groupOf(c)) ? undefined : { icon: 'trash', go: () => void store.forget(c.id) }
     return isActive(c) ? { icon: isUnread(c) ? 'check' : 'dot', go: () => store.toggle(c) } : undefined
@@ -150,11 +168,11 @@
   <div class="top">
     <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button>
     {#if !alone}<button class="round" onclick={() => { unname(); store.collapsed = !store.collapsed; store.keep() }} aria-expanded={!small} aria-label={small ? 'Expand Sidebar' : 'Collapse Sidebar'} title={small ? 'Expand Sidebar' : 'Collapse Sidebar'}><Glyph name="sidebar" /></button>{/if}
-    <button class="round" onclick={() => people.begin()} aria-label="New Chat" title="New Chat"><Glyph name="compose" /></button>
+    <button class="round" onclick={compose} aria-haspopup={store.usualGroup ? 'menu' : 'dialog'} aria-label={store.usualGroup ? 'New Group or Chat' : 'New Group'} title={store.usualGroup ? 'New Group or Chat' : 'New Group'}><Glyph name="compose" /></button>
   </div>
   {#if !small}{@render find()}{/if}
   {/if}
-  <div class="rows" id="rows" bind:this={rows} onscroll={unname} {@attach phone && pulls('.row', pull)}>
+  <div class="rows" id="rows" bind:this={rows} onscroll={unname} {@attach phone && pulls('.row, .ghead[data-chat]', pull)}>
     {#if !finds}
       {#each store.invitations as inv (inv.id)}
         {const title = $derived(invitationTitle(inv))}{const line = $derived(invitationLine(inv))}
@@ -193,64 +211,65 @@
     {/if}
     {#if finds && searchChats.length}<h2>Chats</h2>{/if}
     {#each lines as line, i (line.id)}
-      {#if line.kind === 'group'}
-        {const g = $derived(line.group)}
+      {#if line.kind === 'people'}<h2 class="heading">People</h2>
+      {:else if line.kind === 'group'}
+        {const g = $derived(line.group)}{const only = $derived(line.only)}{const here = $derived(isHere(line))}
         {#if small}
-          {const gChats = $derived(chatsInGroup(store.chats, g, store.looking))}
-          {const gSelected = $derived(gChats.some(c => c.id === marked))}
-          {const gUnread = $derived(gChats.some(c => isUnread(c) && !c.pinned_at))}
-          <button class={['row', 'tile', { chosen: gSelected, first: line.id === firstUnpinned }]} id="row-{line.id}" data-row={line.id} tabindex={line.id === stop ? 0 : -1}
-            aria-current={gSelected ? 'true' : undefined} aria-haspopup="dialog" aria-expanded={openTile?.group.id === g.id}
-            aria-label="{g.title}{gUnread ? '. Unread' : ''}"
-            onclick={e => { unname(); openTile = openTile?.group.id === g.id ? undefined : { group: g, anchor: e.currentTarget } }}
+          {const rooms = $derived(only ? [only] : roomsIn(store.chats, g, store.looking))}
+          {const chosen = $derived(rooms.some(c => c.id === marked))}{const unread = $derived(rooms.some(c => isUnread(c) && !c.pinned_at))}
+          <button class={['row', 'tile', { chosen, first: isApart(line.id) }]} id="row-{line.id}" data-row={line.id} tabindex={line.id === stop ? 0 : -1}
+            aria-current={chosen ? 'true' : undefined} aria-haspopup={only ? undefined : 'dialog'} aria-expanded={only ? undefined : openTile?.group.id === g.id}
+            aria-label="{g.title}{only?.asks ? `. ${asksIn(only)}` : ''}{unread ? '. Unread' : ''}"
+            onclick={e => { unname(); if (only) open(only); else openTile = openTile?.group.id === g.id ? undefined : { group: g, anchor: e.currentTarget } }}
             onkeydown={e => key(e, line.id, line)} oncontextmenu={e => { e.preventDefault(); groupMenu(g, e.clientX, e.clientY, false) }}
-            onfocus={e => { at = line.id; on = { id: line.id, i }; if (e.currentTarget.matches(':focus-visible')) name(g.title, e.currentTarget, true) }}
-            onblur={() => { on = undefined; at = undefined; unname() }}
-            onpointerenter={e => name(g.title, e.currentTarget, false)} onpointerleave={unname}>
-            <span class={['letters', { over: !isActive(g) }]}>{groupLetters(g.title)}</span>
-            {#if gUnread}<i></i>{/if}
+            onfocus={e => { comes(line.id, i); if (e.currentTarget.matches(':focus-visible')) name(g.title, e.currentTarget, true) }} onblur={goes}
+            onpointerenter={e => name(only?.asks ? `${g.title}: ${asksIn(only)}` : g.title, e.currentTarget, false)} onpointerleave={unname}>
+            <span class={{ over: !isActive(g) }}><Tile group={g} size={40} /></span>
+            {#if unread}<i></i>{/if}
           </button>
         {:else}
+          {const unread = $derived(!!only && isUnread(only))}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class={['group-head', { topgap: i > 0, folded: line.folded, over: !isActive(g) }]} oncontextmenu={e => { e.preventDefault(); groupMenu(g, e.clientX, e.clientY, false) }}>
-            <button class="fold" id="row-{line.id}" data-row={line.id} tabindex={line.id === stop ? 0 : -1}
-              aria-expanded={!line.folded} aria-label="{g.title}, {line.folded ? 'Folded' : 'Open'}"
-              onclick={() => store.toggleGroup(g)} onkeydown={e => key(e, line.id, line)}
-              onfocus={() => { at = line.id; on = { id: line.id, i } }} onblur={() => { on = undefined; at = undefined }}>
-              <span class="gtitle line">{g.title}</span>
-              <span class={['chev', { folded: line.folded }]}><Glyph name="open" size={12} /></span>
-              {#if g.pinned_at}<span class="gpin"><Glyph name="pin" size={11} /></span>{/if}
+          <div class={['ghead', { chosen: here, topgap: i > 0 || store.invitations.length || you.asksAboutInvitations }]} data-chat={only?.id} oncontextmenu={e => { e.preventDefault(); groupMenu(g, e.clientX, e.clientY, false) }}>
+            <button class={['whole', { over: !isActive(g) }]} id="row-{line.id}" data-row={line.id} tabindex={line.id === stop ? 0 : -1} aria-current={here ? 'true' : undefined} title={only ? undefined : `People and chats in ${g.title}`}
+              onclick={e => enter(g, only, e)} onkeydown={e => key(e, line.id, line)} onfocus={() => comes(line.id, i)} onblur={goes}>
+              <Tile group={g} size={phone ? 40 : 30} />
+              <span class="both-lines"><b class="line">{g.title}</b><span class="last line">{#if only?.asks}{@render asks(only)}{:else}{countLine(g.members)}{/if}</span></span>
+              {#if unread}<i><span class="unseen">Unread</span></i>{/if}
+              {#if g.pinned_at}<span class="pin"><Glyph name="pin" size={11} /><span class="unseen">Pinned</span></span>{/if}
             </button>
-            <button class="more" tabindex="-1" onclick={e => { const r = e.currentTarget.getBoundingClientRect(); groupMenu(g, r.left, r.bottom + 4, !e.detail) }} aria-haspopup="menu" aria-label="Options for {g.title}" title="Options for {g.title}"><Glyph name="more" size={16} /></button>
+            {#if isActive(g)}<button class="plus" tabindex="-1" onclick={e => add(g, e)} aria-haspopup="menu" aria-label="Add to {g.title}" title="Add to {g.title}"><Glyph name="plus" size={phone ? 20 : 16} /></button>{/if}
           </div>
         {/if}
-      {:else if line.kind === 'inGroup'}
-        {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}
-        <button class={['row', 'grouped', { asks: chat.asks, chosen: chat.id === marked, over: !isActive(chat) && !isOpenChat(chat) }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
+      {:else if line.kind === 'folded' || line.kind === 'joinable'}
+        {const g = $derived(line.group)}{const folded = $derived(line.kind === 'folded')}
+        <button class="row grouped rest" id="row-{line.id}" data-row={line.id} tabindex={line.id === stop ? 0 : -1} aria-label={folded ? `Show ${line.count} more ${line.count === 1 ? 'chat' : 'chats'} in ${g.title}` : `${line.count} more to join in ${g.title}`} aria-haspopup={folded ? undefined : 'dialog'}
+          onclick={() => folded ? store.toggleGroup(g) : store.browse(g.id)} onkeydown={e => key(e, line.id, line)} oncontextmenu={e => { e.preventDefault(); groupMenu(g, e.clientX, e.clientY, false) }} onfocus={() => comes(line.id, i)} onblur={goes}>
+          <span class="mark"></span><span class="gname line">{folded ? `${line.count} more ${line.count === 1 ? 'chat' : 'chats'}` : `${line.count} more to join`}</span>
+        </button>
+      {:else if line.kind === 'inGroup' || line.kind === 'person' && !small}
+        {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}{const person = $derived(line.kind === 'person')}{const g = $derived(line.group)}{const listed = $derived(isListed(chat, g))}
+        <button class={['row', 'grouped', { person, asks: chat.asks, chosen: chat.id === marked, over: !isActive(chat) && !isOpenChat(chat) }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
           aria-current={chat.id === marked ? 'true' : undefined}
-          aria-label="{chat.title}, {line.group.title}{isUnlisted(chat, line.group) ? ', Unlisted' : ''}{unread ? ', Unread' : ''}{chat.asks ? `, ${asksIn(chat)}` : ''}"
-          onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
-          onfocus={() => { at = chat.id; on = { id: chat.id, i } }} onblur={() => { on = undefined; at = undefined }}>
-          <span class={['mark', { unread }]}>
-            {#if chat.direct}<Faces {chat} size={20} />
-            {:else}<Glyph name={isListed(chat, line.group) ? 'hash' : 'lock'} size={isListed(chat, line.group) ? 15 : 14} />{/if}
-          </span>
-          {#if chat.asks}<span class="both-lines"><span class={['gname line', { unread }]}>{chat.title}</span><span class="last line">{@render asks(chat)}</span></span>{:else}<span class={['gname line', { unread }]}>{chat.title}</span>{/if}
+          aria-label="{chat.title}{g ? `, ${g.title}` : ''}{person || listed ? '' : ', Only its members see it'}{unread ? ', Unread' : ''}{chat.asks ? `, ${asksIn(chat)}` : ''}"
+          onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }} onfocus={() => comes(chat.id, i)} onblur={goes}>
+          <span class={['mark', { unread }]}>{#if person}<Faces {chat} size={phone ? 34 : 22} />{:else}<Glyph name={listed ? 'hash' : 'lock'} size={listed ? 15 : 14} />{/if}</span>
+          <span class="both-lines"><span class="title-wrap"><span class={['gname line', { unread }]}>{chat.title}</span>{#if person && g}<span class="of line">{g.title}</span>{/if}</span>{#if chat.asks}<span class="last line">{@render asks(chat)}</span>{/if}</span>
           {#if unread}<i><span class="unseen">Unread</span></i>{/if}
         </button>
-      {:else}
-        {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}
-        {const who = $derived(finds ? matching(chat, search.query, chat.group_title ?? line.group?.title)?.join(', ') || undefined : undefined)}
-        <button class={['row', { chosen: chat.id === marked, first: line.id === firstUnpinned, loose: line.id === firstLoose }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
+      {:else if 'chat' in line}
+        {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}{const alone = $derived(line.group?.alone ? line.group : undefined)}
+        {const who = $derived(finds ? matching(chat, search.query, store.groupTitle(chat))?.join(', ') || undefined : undefined)}
+        <button class={['row', { chosen: chat.id === marked, first: isApart(line.id) }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
           aria-current={chat.id === marked ? 'true' : undefined} aria-label={small ? `${chat.title}. ${chat.asks ? asksIn(chat) : preview(chat)}${unread ? '. Unread' : ''}${chat.pinned_at ? '. Pinned' : ''}` : undefined}
           onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
-          onfocus={e => { at = chat.id; on = { id: chat.id, i }; if (finds) search.choose(chat.id); if (e.currentTarget.matches(':focus-visible')) name(chat.title, e.currentTarget, true) }} onblur={() => { on = undefined; at = undefined; unname() }}
+          onfocus={e => { comes(chat.id, i); if (finds) search.choose(chat.id); if (e.currentTarget.matches(':focus-visible')) name(chat.title, e.currentTarget, true) }} onblur={goes}
           onpointerenter={e => name(chat.asks ? `${chat.title}: ${asksIn(chat)}` : chat.title, e.currentTarget, false)} onpointerleave={unname}>
-          <span class={{ over: !isActive(chat) }}><Faces {chat} size={phone ? 52 : 42} /></span>
+          <span class={{ over: !isActive(chat) }}>{#if alone}<Tile group={alone} size={phone ? 50 : 40} />{:else}<Faces {chat} size={phone ? 52 : 42} />{/if}</span>
           {#if small}{#if unread}<i></i>{/if}{:else}
             <span class="words">
               <span class="both">
-                <span class="title-wrap"><b class="line">{chat.title}</b>{#if line.group}<span class="of line">{line.group.title}</span>{/if}</span>
+                <span class="title-wrap"><b class="line">{chat.title}</b>{#if line.group && !alone}<span class="of line">{line.group.title}</span>{/if}</span>
                 {#if chat.pinned_at}<Glyph name="pin" size={11} />{/if}{#if !large}{@render time(chat)}{/if}
               </span>
               <span class="both">{#if chat.asks && !finds}<span class="last line">{@render asks(chat)}</span>{:else}<span class={['last line', { unread }]}>{who ?? preview(chat)}</span>{/if}{#if unread}<i><span class="unseen">Unread</span></i>{/if}</span>
@@ -267,7 +286,7 @@
         {#if c}
           <button class={['row', 'found', { chosen: found.id === marked }]} id="row-{found.id}" data-row={found.id} tabindex={found.id === stop ? 0 : -1} aria-current={found.id === marked ? 'true' : undefined}
             onclick={() => search.open(found.id)} onkeydown={e => key(e, found.id)} onfocus={() => { at = found.id; search.choose(found.id) }} onblur={() => (at = undefined)}>
-            <FoundRow {found} chat={c} group={store.groupOf(c)?.title ?? found.group_title} stacks={large} />
+            <FoundRow {found} chat={c} group={store.groupTitle(c)} stacks={large} />
           </button>
         {/if}
       {/each}
@@ -279,7 +298,7 @@
     {#if small}<button class="round again" onclick={() => void store.restartToUpdate()} aria-label="Restart to Update Hilltop" title="Restart to Update Hilltop"><Glyph name="again" /></button>
     {:else}<p class="update"><span>Update ready</span><button class="act" onclick={() => void store.restartToUpdate()} aria-label="Restart to update Hilltop">Restart</button></p>{/if}
   {/if}
-  {#if phone}<div class="dock">{@render find()}<button class="round" onclick={() => people.begin()} aria-label="New Chat"><Glyph name="compose" size={22} /></button></div>{/if}
+  {#if phone}<div class="dock">{@render find()}<button class="round" onclick={compose} aria-label="New Group"><Glyph name="compose" size={22} /></button></div>{/if}
 </nav>
 {#if tip && small && !openTile && !openInvite}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" aria-hidden="true">{tip.title}</div>{/if}
 {#if openTile && small}<GroupTileChats group={openTile.group} anchor={openTile.anchor} close={() => (openTile = undefined)} />{/if}
@@ -316,34 +335,30 @@
   .ask-wrap { padding: 8px 12px; }
   .ask-pop { padding: 16px; }
 
-  /* Group heading: folds on press, shows chevron and options on hover (or always when narrow/folded). */
-  .group-head { display: flex; align-items: center; min-height: 32px; margin-bottom: 2px; }
-  .group-head.topgap { margin-top: 12px; }
-  .fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px 0 12px; border-radius: var(--item); }
-  .fold:focus-visible { outline-offset: -2px; }
-  .gtitle { font-size: var(--t-control); font-weight: 600; color: var(--ink); }
-  .chev { flex: none; display: grid; place-items: center; color: var(--secondary); opacity: 0; transition: transform var(--quick) ease-out, opacity var(--quick) ease-out; }
-  .chev.folded { transform: rotate(-90deg); opacity: 1; }
-  .gpin { flex: none; margin-left: auto; color: var(--secondary); }
-  .more { width: 28px; height: 32px; flex: none; display: grid; place-items: center; color: var(--secondary); opacity: 0; border-radius: var(--item); transition: opacity var(--quick) ease-out; }
-  .more:hover { background: var(--hover); color: var(--ink); }
-  .group-head:hover :is(.chev, .more), .group-head:focus-within :is(.chev, .more), .alone .group-head :is(.chev, .more) { opacity: 1; }
+  .heading { padding: 16px 12px 4px; font-weight: 600; }
+
+  /* A group: its letters, its name and who is in it, and a plus to add to it. */
+  .ghead { position: relative; display: flex; align-items: center; min-height: 42px; margin-bottom: 2px; border-radius: var(--row); } .ghead.topgap { margin-top: 12px; }
+  .ghead:not(.chosen):hover { background: var(--hover); }
+  .whole { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 8px; border-radius: var(--row); } .whole:focus-visible { outline-offset: -2px; }
+  .whole b { font-size: var(--t-control); font-weight: 600; color: var(--ink); } .whole .last { color: var(--secondary); } .pin { flex: none; color: var(--secondary); }
+  .plus { width: 28px; height: 28px; flex: none; margin-right: 6px; display: grid; place-items: center; color: var(--secondary); border-radius: 50%; } .plus:hover { background: var(--hover); color: var(--ink); }
 
   .row { position: relative; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; margin-bottom: 2px; border-radius: var(--row); }
   .row.grouped { min-height: 28px; padding: 0 12px; gap: 8px; }
-  .alone .group-head { min-height: 40px; } .alone .fold { min-height: 40px; }
+  .row.person { min-height: 32px; } .rest .gname { color: var(--secondary); }
   .alone .row.grouped { min-height: 38px; }
   .found { align-items: flex-start; min-height: 0; }
   .row:not(.chosen):hover { background: var(--hover); }
   .row:focus-visible { outline-offset: -2px; }
-  .loose { margin-top: 12px; }
   .over { opacity: 0.55; }
   .mark { width: 20px; flex: none; display: grid; place-items: center; color: var(--secondary); }
   .mark.unread { color: var(--ink); }
-  .gname { flex: 1; font-size: var(--t-control); color: var(--ink); }
+  .gname { font-size: var(--t-control); color: var(--ink); }
   .gname.unread { font-weight: 600; }
   /* A question waits here, so it has a line of its own. */
-  .row.asks { min-height: 44px; padding: 5px 12px; } .both-lines { flex: 1; min-width: 0; display: grid; gap: 1px; } .both-lines .last { color: var(--secondary); } .asked { font-weight: 600; color: var(--ink); }
+  .row.asks { min-height: 44px; padding: 5px 12px; }
+  .both-lines { flex: 1; min-width: 0; display: grid; gap: 1px; } .both-lines .last { color: var(--secondary); } .asked { font-weight: 600; color: var(--ink); }
 
   .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .both { display: flex; align-items: baseline; gap: 6px; color: var(--secondary); }
@@ -368,8 +383,8 @@
     .row { min-height: 76px; gap: 14px; padding: 10px 8px; } .row:active { background: var(--hover); }
     .both { align-items: flex-start; } .title-wrap b { font-size: var(--t-large); } .both > :global(svg) { margin-top: 5px; } time { margin-top: 3px; }
     .last { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } i { width: 10px; height: 10px; margin-top: 6px; }
-    .group-head, .fold { min-height: 48px; } .fold { padding-left: 8px; } .more { width: 48px; height: 48px; } .group-head :is(.chev, .more) { opacity: 1; }
-    .row.grouped.asks { padding-block: 8px; } .row.grouped { min-height: 48px; gap: 12px; padding: 0 8px 0 10px; } .grouped i { margin-top: 0; } .found { min-height: 0; }
+    .ghead { min-height: 56px; } .ghead.topgap { margin-top: 14px; } .whole { gap: 12px; padding: 6px 4px 6px 8px; } .whole b { font-size: var(--t-large); } .plus { width: 48px; height: 48px; margin: 0; } .ghead i { margin: 0; }
+    .row.grouped.asks { padding-block: 8px; } .row.grouped { min-height: 48px; gap: 12px; padding: 0 19px 0 8px; } .grouped i { margin-top: 0; } .grouped .mark { width: 40px; } .grouped .title-wrap { align-items: baseline; } .grouped .last { display: block; white-space: nowrap; } .found { min-height: 0; }
     .ask-wrap { padding: 8px; } h2 { padding: 12px 8px 4px; font-size: var(--t-second); }
   }
 
@@ -378,9 +393,8 @@
   .small .top { height: auto; flex-direction: column; padding: 10px 0 8px; } .small .you { margin-right: 0; }
   .small .rows { scrollbar-width: none; }
   .small .row { width: 56px; height: 56px; min-height: 0; justify-content: center; padding: 0; margin-bottom: 4px; }
-  .letters { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--row); background: var(--control); font-size: var(--t-title); font-weight: 600; color: var(--ink); letter-spacing: -0.02em; }
-  .small .chosen .letters { background: var(--page); }
-  /* With no pin beside the icons, a line sets the pinned ones apart. */
+  .letters { width: 40px; height: 40px; display: grid; place-items: center; border-radius: calc(11px * var(--round)); background: var(--control); font-size: var(--t-title); font-weight: 600; color: var(--ink); letter-spacing: -0.02em; }
+  /* A line sets pinned chats and people apart. */
   .small .first { margin-top: 17px; } .small .first::before { content: ''; position: absolute; left: 14px; top: -11px; width: 28px; height: 1px; background: var(--divider); }
   /* The gap keeps it apart from an icon of the same color. */
   .small i { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; border: 2px solid var(--sidebar); } .small .chosen i { border-color: var(--selection); }

@@ -21,7 +21,7 @@ class Search {
 
   query = $derived(this.#words.trim())
   /** Every chat, or those whose name or people match. */
-  chats = $derived(this.query ? store.chats.filter(c => matching(c, this.query, c.group_title ?? store.groupOf(c)?.title)) : store.chats)
+  chats = $derived(this.query ? store.chats.filter(c => matching(c, this.query, store.groupTitle(c))) : store.chats)
   /** Nothing before the first answer. A chat that has gone takes what was found in it along. */
   messages = $derived(this.query ? this.#found?.messages.filter(m => store.chats.some(c => c.id === m.chat)) : undefined)
   /** There are older ones. */
@@ -53,7 +53,7 @@ class Search {
   begin(alone: boolean) {
     if (store.phase !== 'ready' || !store.chats.length || store.joining) return
     store.helping = false; store.menu = undefined
-    if (alone) { store.starting = false; store.listing = true } else if (store.collapsed) { store.collapsed = false; this.#unfolded = true }
+    if (alone) store.listing = true; else if (store.collapsed) { store.collapsed = false; this.#unfolded = true }
     // Whatever closes for this gives the keyboard back first.
     void tick().then(() => this.asked++)
   }

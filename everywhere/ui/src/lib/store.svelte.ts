@@ -5,7 +5,7 @@ import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
-import { chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, myAgentsOutside, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
+import { aloneID, chatsInGroup, chatsOf, directWith, emptyNewChat, emptyNewGroup, everyGroup, isAlone, isGeneral, isNewChatEmpty, isNewChatReady, isNewGroupEmpty, knownPeople, memberAddress, myAgentsOutside, onlyChat, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
 import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
@@ -17,14 +17,14 @@ import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import { info } from './info.svelte'
-import type { AnswerDraft, Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, OpenChat, PersonalInvitation, Sound } from './types'
+import type { AnswerDraft, Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, NewGroupDraft, OpenChat, PersonalInvitation, Sound } from './types'
 
 const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
 
 export interface Joining { link: string; invitation?: Invitation; icon?: string; busy?: boolean; problem?: string; used?: boolean }
-/** `on` marks what is chosen, `line` sets it apart from the one above, and `items` are a menu of their own. What `alert` marks can't be undone. */
-export interface Item { name: string; go?: () => void; on?: boolean; key?: string; off?: boolean; line?: boolean; items?: Item[]; alert?: boolean }
+/** `about` says more in a second line, `on` marks what is chosen, `line` sets it apart from the one above, and `items` are a menu of their own. What `alert` marks can't be undone. */
+export interface Item { name: string; about?: string; go?: () => void; on?: boolean; key?: string; off?: boolean; line?: boolean; items?: Item[]; alert?: boolean }
 export interface Menu { x: number; y: number; items: Item[]; name?: string }
 /** A message that has just come, and from where: out of the box of a place, in place of the three dots, or from someone. */
 export interface Arrival { id: string; at: number; from: 'someone' | 'dots' | { place: string; x: number; y: number } }
@@ -55,17 +55,25 @@ class Store {
   update = $state.raw<hilltop.Update>({ state: 'off' })
   groups = $state.raw<ChatGroup[]>([])
   chats = $state.raw<Chat[]>([])
-  /** An open chat of a group you are looking inside without having joined it. */
+  /** Those, and the chats by themselves that people see as groups. */
+  allGroups = $derived(everyGroup(this.groups, this.chats))
+  known = $derived(knownPeople(this.groups, this.chats))
+  /** A chat of a group you are looking inside without having joined it. */
   looking = $state.raw<Chat>()
-  /** The open chats of each group, as last browsed. */
+  /** The chats anyone in a group can join, as last browsed. */
   openChats = new SvelteMap<string, OpenChat[]>()
   /** Folded groups in the list. */
   folded = new SvelteSet<string>()
-  /** Drafts of new chats being started in a group or lone chat. */
+  /** Drafts of new chats, by group, and of a new group. */
   newChats = $state<Record<string, NewChatDraft>>({})
+  newGroup = $state.raw<NewGroupDraft>(emptyNewGroup())
   lastGroup = $state<string>()
-  /** The group or lone chat the New Chat / Add a Chat sheet is open for. */
+  /** The group New Chat is open for. */
   startingIn = $state<string>()
+  /** New Group is open. */
+  grouping = $state(false)
+  /** The group or chat Add People is open for, or only its agents. */
+  adding = $state.raw<{ place: string; agents?: boolean }>()
   /** The group Browse Chats is open for. */
   browsingIn = $state<string>()
   /** A group awaiting confirmation before leaving. */
@@ -97,8 +105,6 @@ class Store {
   offline = new SvelteSet<string>()
   selection = $state<string>()
   joining = $state.raw<Joining>()
-  /** Naming a new chat. */
-  starting = $state(false)
   /** Where someone is who has used Hilltop before, on the way in. */
   arriving = $state<'menu' | 'pair' | 'signIn' | 'forgot'>()
   problem = $state('')
@@ -132,8 +138,6 @@ class Store {
   /** What you are answering to questions and haven't sent, by chat and message ID. */
   answers = $state<Record<string, AnswerDraft>>({})
   name = $state('')
-  /** The name of a chat that isn't there yet. */
-  newTitle = $state('')
   step = $state(0)
   /** Only the icons of the chats, in the list. */
   collapsed = $state(false)
@@ -168,11 +172,17 @@ class Store {
   unread = $derived(this.chats.filter(isUnread).length)
   /** The group you're in, or were in last. */
   usualGroup = $derived.by(() => {
-    for (const id of [this.selected?.group, this.lastGroup]) { const g = this.group(id); if (g && isActive(g)) return g }
-    return orderedGroups(this.groups).find(isActive)
+    for (const id of [this.groupOf(this.selected)?.id, this.lastGroup]) { const g = this.group(id); if (g && isActive(g)) return g }
+    return orderedGroups(this.allGroups).find(isActive)
   })
-  group(id?: string) { return id ? this.groups.find(g => g.id === id) : undefined }
-  groupOf(c?: Chat) { return c?.group ? this.group(c.group) : undefined }
+  group(id?: string) { return id ? this.allGroups.find(g => g.id === id) : undefined }
+  groupOf(c?: Chat) { return c && this.group(c.group ?? (isAlone(c) ? aloneID(c) : undefined)) }
+  /** The name of its group, for where a chat stands away from it. One that is a group by itself has the same name. */
+  groupTitle(c?: Chat) { const g = this.groupOf(c); return g?.alone ? undefined : c?.group_title ?? g?.title }
+  /** The one chat of a group that has no other. */
+  only(g?: ChatGroup) { return g && onlyChat(this.chats, g, this.looking) }
+  /** Whether a chat stands for its whole group: General, or the only one. */
+  isWhole(c: Chat, g = this.groupOf(c)) { return !!g && (isGeneral(c, g) || this.only(g)?.id === c.id) }
   chat(id?: string) { return resolveChat(this.chats, this.looking, id) }
 
   #icon = ''
@@ -219,11 +229,10 @@ class Store {
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
-    this.newTitle = kept?.newTitle ?? ''
     this.step = kept?.step ?? 0
     this.collapsed = kept?.collapsed ?? false
     for (const id of kept?.folded ?? []) this.folded.add(id)
-    this.newChats = kept?.newChats ?? {}
+    this.newChats = kept?.newChats ?? {}; this.newGroup = kept?.newGroup ?? emptyNewGroup()
     this.lastGroup = kept?.lastGroup
     this.names = kept?.names ?? {}
     this.#openPlaces = { ...(kept?.openPlaces ?? {}) }
@@ -284,8 +293,7 @@ class Store {
         for (const id of [...this.#posted.keys()]) if (!id.startsWith('invite/') && !this.chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
         if (this.phase === 'loading') for (const c of this.chats) if (!isUnread(c)) void hilltop.withdraw(c.id)
         if (!this.chat(this.selection)) {
-          const first = sidebarLines(this.groups, this.chats, this.folded, undefined, this.looking).find(l => l.kind !== 'group')
-          this.selection = first ? first.chat.id : this.chats[0]?.id
+          this.selection = chatsOf(sidebarLines(this.groups, this.chats, this.folded, undefined, this.looking))[0]?.id
           this.keep()
         }
         if (this.selection) await this.#read(this.selection)
@@ -320,7 +328,7 @@ class Store {
   async #fetchProfile() {
     const { name, icon = '', picture } = await hilltop.run<{ name: string; icon?: string; picture?: string }>(['name'])
     // A name being typed to join or start with stays as it is.
-    if (name && (!this.name || name !== this.#profile.name && !this.joining && !this.starting)) this.name = name
+    if (name && (!this.name || name !== this.#profile.name && !this.joining)) this.name = name
     this.#profile = { name, icon, picture }
   }
   async refreshProfile() { try { await this.#fetchProfile() } catch { /* It stays as it was. */ } }
@@ -508,6 +516,7 @@ class Store {
       this.openChats.delete(g.id)
       if (this.startingIn === g.id) this.startingIn = undefined
       if (this.browsingIn === g.id) this.browsingIn = undefined
+      if (this.adding?.place === g.id) this.adding = undefined
       if (this.leavingGroup?.id === g.id) this.leavingGroup = undefined
       return
     }
@@ -609,7 +618,7 @@ class Store {
     return !this.replying(this.chats.find(o => o.id === c.id), onlyIn(m)).length
   }
   #arrive(m: Message, place: string, said: boolean) {
-    if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining || this.starting) return
+    if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining) return
     const at = performance.now(), last = this.#lastDelivery
     this.#lastDelivery = at
     // A burst of messages while catching up isn't played one by one.
@@ -631,7 +640,7 @@ class Store {
   // MARK: Going somewhere
 
   #dismissModals() {
-    this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
+    this.startingIn = undefined; this.grouping = false; this.adding = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
     this.helping = false; this.menu = undefined; this.selecting = undefined
   }
   /** Opens a chat from the list. If it asks you something and nothing else in it is new, that is where it opens. */
@@ -641,13 +650,14 @@ class Store {
   }
   show(id: string) {
     this.#pendingNotice = undefined
-    this.joining = undefined; this.starting = false; this.listing = false; this.wrong('')
+    this.joining = undefined; this.listing = false; this.wrong('')
     if (this.looking && this.looking.id !== id) this.looking = undefined
     if (id !== this.selection) this.#go(id)
     // Clear modal dialogs only after selection moved, so the chat behind them is never marked read.
     this.#dismissModals()
     const c = this.selected
-    if (c?.group) { this.lastGroup = c.group; this.keep() }
+    const g = this.groupOf(c)
+    if (g) { this.lastGroup = g.id; this.keep() }
     if (c?.marked_unread) void this.#change(['read', id])
     this.#looked()
   }
@@ -715,7 +725,7 @@ class Store {
   async openNewReplies() {
     const start = this.selection
     const here = (this.unreadThreads.get(start ?? '') ?? []).find(m => threadOf(m) !== this.thread)
-    if (here) { this.joining = undefined; this.starting = false; this.listing = false; this.openThread(threadOf(here)); return }
+    if (here) { this.joining = undefined; this.listing = false; this.openThread(threadOf(here)); return }
     for (const c of this.chats) {
       if (c.id === start || !isActive(c) || !c.unread_threads) continue
       const next = await hilltop.run<Message[]>(['threads', c.id, '--local']).then(all => all.find(m => m.replies?.unread), () => undefined)
@@ -819,7 +829,7 @@ class Store {
   #isLooking(id: string) {
     return isLookingAtChat({
       watching: this.watching, selection: this.selection, id,
-      joining: !!this.joining, starting: this.starting, listing: this.listing,
+      joining: !!this.joining, listing: this.listing,
       hasModal: this.hasModal, helping: this.helping,
     })
   }
@@ -829,7 +839,7 @@ class Store {
     if (this.deleting) this.deleting = undefined
     else if (this.leavingGroup) this.leavingGroup = undefined
     else if (this.browsingIn) { this.browsingIn = undefined; this.wrong('') }
-    else if (this.startingIn) { this.startingIn = undefined; this.wrong('') }
+    else if (this.startingIn || this.grouping || this.adding) { this.startingIn = undefined; this.grouping = false; this.adding = undefined; this.wrong('') }
     this.#looked()
   }
   #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
@@ -868,11 +878,12 @@ class Store {
     try {
       await this.#reads
       const c = await hilltop.run<Chat>(args)
-      this.#update(c)
-      if (this.messages.has(c.id)) void this.#read(c.id)
+      this.take(c)
       return true
     } catch (e) { this.wrong(hilltop.problemOf(e).message); return false }
   }
+  /** A chat as the command gave it after a change. */
+  take(c: Chat) { this.#update(c); if (this.messages.has(c.id)) void this.#read(c.id) }
   /** Has agents wait for their name, for everyone in the chat, or lets them answer without it. */
   pause(id: string, on: boolean) { return this.act([on ? 'pause' : 'resume', id, '--local']) }
   toggle(c: Chat) { void this.act([isUnread(c) ? 'read' : 'unread', c.id]) }
@@ -902,42 +913,50 @@ class Store {
     }
   }
   toggleGroup(g: ChatGroup) { if (this.folded.has(g.id)) this.folded.delete(g.id); else this.folded.add(g.id); this.keep() }
-  /** Opens New Chat in a group, or Add a Chat in a lone chat. */
-  beginStartingIn(place: string) {
-    this.joining = undefined; this.starting = false; this.browsingIn = undefined; this.wrong('')
-    this.startingIn = place
-  }
-  /** Starts a chat outside any group. */
-  startApart() { this.startingIn = undefined; this.browsingIn = undefined; this.beginStarting() }
-  everyoneIn(place: string): Member[] { return this.group(place)?.members ?? this.chat(place)?.members ?? [] }
-  needsGroupName(place: string): boolean { const c = this.chat(place); return !!c && !c.group && c.automatic_title === true }
-  newChat(place: string): NewChatDraft { return this.newChats[place] ?? emptyNewChat() }
-  setNewChat(place: string, next: NewChatDraft) {
-    const settled = settleNewChat(next, this.newChat(place), this.everyoneIn(place))
-    if (isNewChatEmpty(settled)) delete this.newChats[place]; else this.newChats[place] = settled
+  /** One sheet at a time. This one takes the place of any other. */
+  #sheet() { this.joining = undefined; this.startingIn = undefined; this.grouping = false; this.adding = undefined; this.browsingIn = undefined; this.wrong('') }
+  beginStartingIn(group: string) { this.#sheet(); this.startingIn = group }
+  beginGroup() { this.#sheet(); this.grouping = true; void this.refreshAgents() }
+  /** Adding people to a group, or to one of its chats. */
+  add(place: string, agents = false) { this.#sheet(); this.adding = { place, agents }; void this.refreshAgents() }
+  addTo(c: Chat, agents = false) { const g = this.groupOf(c); this.add(g && this.isWhole(c, g) ? g.id : c.id, agents) }
+  needsGroupName(group: string): boolean { return this.group(group)?.automatic_title === true }
+  newChat(group: string): NewChatDraft { return this.newChats[group] ?? emptyNewChat() }
+  setNewChat(group: string, next: NewChatDraft) {
+    const settled = settleNewChat(next, this.group(group)?.members ?? [])
+    if (isNewChatEmpty(settled)) delete this.newChats[group]; else this.newChats[group] = settled
     this.keep()
   }
-  async startChatIn(place: string) {
-    const draft = this.newChat(place), all = this.everyoneIn(place)
-    if (!isNewChatReady(draft, all, this.needsGroupName(place)) || this.isStarting) return
-    if (!this.group(place) && !this.chat(place)) return
+  setNewGroup(next: NewGroupDraft) { this.newGroup = next; this.keep() }
+  async startChatIn(group: string) {
+    const draft = this.newChat(group), all = this.group(group)?.members
+    if (!all || !isNewChatReady(draft, this.needsGroupName(group)) || this.isStarting) return
     this.isStarting = true; this.wrong('')
     try {
-      const title = draft.title.trim(), groupTitle = draft.group.trim(), open = isNewChatOpen(draft, all)
-      const people = draft.people.map(id => all.find(m => idOf(m) === id)).filter((m): m is Member => !!m)
-      const args = [
-        'start', '--in', place,
-        ...(groupTitle ? ['--group-title=' + groupTitle] : []),
-        ...(open ? [] : ['--unlisted']),
+      const name = draft.group.trim(), people = draft.picks ? all.filter(m => draft.people.includes(idOf(m))) : []
+      const c = await hilltop.run<Chat>([
+        'start', '--in', group,
+        ...(name ? ['--group-title=' + name] : []),
+        ...(draft.picks ? ['--unlisted'] : []),
         ...people.flatMap(m => ['--with', memberAddress(m, all)]),
-        ...(title ? ['--', title] : []),
-      ]
-      const c = await hilltop.run<Chat>(args)
-      delete this.newChats[place]
+        '--', draft.title.trim(),
+      ])
+      delete this.newChats[group]
       await this.refreshGroups()
       await this.enter(c)
     } catch (e) { this.wrong(hilltop.problemOf(e).message) }
     this.isStarting = false
+  }
+  /** The chat between you and someone in a group. It starts with the first press. */
+  async writeTo(m: Member, group: ChatGroup) {
+    const there = m.contact && directWith(this.chats, m.contact)
+    if (there) { this.openFromList(there.id); return }
+    this.wrong('')
+    try {
+      const c = await hilltop.run<Chat>(['start', '--in', group.id, '--with', m.seat])
+      await this.refreshGroups()
+      await this.enter(c)
+    } catch (e) { this.wrong(hilltop.problemOf(e).message) }
   }
   async refreshAgents() {
     const at = this.#agentsRev.start()
@@ -1028,26 +1047,7 @@ class Store {
       this.invitationProblem = { id, why: hilltop.problemOf(e).message }
     }
   }
-  /** Asks someone by username. Gives back what went wrong, or undefined once sent. */
-  async inviteByUsername(username: string, chatId: string, everything: boolean): Promise<string | undefined> {
-    try {
-      await hilltop.run(['invite', chatId, '--username', username, '--history', everything ? 'all' : 'now'])
-      const g = this.groupOf(this.chat(chatId))
-      void info.refreshLinks(g?.id ?? chatId)
-      return undefined
-    } catch (e) { return hilltop.problemOf(e).message }
-  }
   agentsOutside(c: Chat): MyAgent[] { return myAgentsOutside(this.agents, c) }
-  async bringAgent(agent: MyAgent, chatId: string): Promise<boolean> {
-    if (this.selection === chatId) this.wrong('')
-    try {
-      const now = await hilltop.run<Chat>(['bring', chatId, agent.id || agent.name])
-      this.#update(now)
-      await Promise.all([this.refreshGroups(), this.refreshAgents()])
-      if (this.messages.has(now.id)) void this.#read(now.id)
-      return true
-    } catch (e) { if (this.selection === chatId) this.wrong(hilltop.problemOf(e).message); return false }
-  }
   /** Puts an agent you named after @ into the chat. What you send waits for it, so it is there to be woken. */
   addNamed(m: Member, thread?: string) {
     const id = this.selection
@@ -1072,13 +1072,12 @@ class Store {
     const all = this.groupOf(c)?.members ?? c.members
     try {
       const now = await hilltop.run<Chat>(['add', chatId, ...people.map(m => memberAddress(m, all)), '--history', everything ? 'all' : 'now'])
-      this.#update(now)
-      if (this.messages.has(now.id)) void this.#read(now.id)
+      this.take(now)
       return true
     } catch (e) { if (this.selection === chatId) this.wrong(hilltop.problemOf(e).message); return false }
   }
   browse(groupId: string) {
-    this.wrong(''); this.startingIn = undefined; this.browsingIn = groupId
+    this.#sheet(); this.browsingIn = groupId
     void this.refreshOpenChats(groupId)
   }
   async refreshOpenChats(groupId: string) {
@@ -1112,7 +1111,12 @@ class Store {
       if (now && this.looking?.id === opened.chat) this.looking = openChatAsChat(now, g)
     })
   }
-  async joinOpen(chat = this.looking): Promise<Chat | undefined> {
+  /** Joins a chat from the list of those in its group, and opens it. */
+  async joinFrom(open: OpenChat, group: ChatGroup) {
+    const mine = await this.joinOpen(openChatAsChat(open, group), why => this.wrong(why))
+    if (mine) { await this.refreshGroups(); this.show(mine.id) }
+  }
+  async joinOpen(chat = this.looking, refused = (why: string) => files.refused(chat!.id, why)): Promise<Chat | undefined> {
     const c = chat
     if (!c) return undefined
     if (this.selection === c.id) this.wrong('')
@@ -1124,14 +1128,17 @@ class Store {
       await this.#read(mine.id)
       return mine
     } catch (e) {
-      files.refused(c.id, hilltop.problemOf(e).message)
+      refused(hilltop.problemOf(e).message)
       return undefined
     }
   }
-  async #changeGroup(id: string, args: string[]): Promise<boolean> {
+  /** Does something to a group and shows how it is afterwards. One that is a single chat changes with that. */
+  async #changeGroup(id: string, what: string, ...more: string[]): Promise<boolean> {
+    const g = this.group(id)
+    if (g?.alone) return this.act([what, g.general!, ...more])
     this.wrong('')
     try {
-      this.#updateGroup(await hilltop.run<ChatGroup>(args))
+      this.#updateGroup(await hilltop.run<ChatGroup>([what, id, ...more]))
       await this.refreshGroups()
       return true
     } catch (e) { this.wrong(hilltop.problemOf(e).message); return false }
@@ -1139,23 +1146,23 @@ class Store {
   async renameGroup(id: string, title: string) {
     const g = this.group(id)
     if (!g || !title.trim() || title === g.title) { delete this.names[id]; this.keep(); return }
-    if (await this.#changeGroup(id, ['rename', id, '--', title]) && this.names[id] === title) { delete this.names[id]; this.keep() }
+    if (await this.#changeGroup(id, 'rename', '--', title) && this.names[id] === title) { delete this.names[id]; this.keep() }
   }
-  pinGroup(id: string, on: boolean) { return this.#changeGroup(id, [on ? 'pin' : 'unpin', id]) }
-  wearGroupIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.#changeGroup(id, ['icon', id, icon]) }
-  wearGroupPicture(id: string, path: string) { return this.#changeGroup(id, ['icon', id, '--picture=' + path]) }
+  pinGroup(id: string, on: boolean) { return this.#changeGroup(id, on ? 'pin' : 'unpin') }
+  wearGroupIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.#changeGroup(id, 'icon', icon) }
+  wearGroupPicture(id: string, path: string) { return this.#changeGroup(id, 'icon', '--picture=' + path) }
   async removeFromGroup(id: string, m: Member): Promise<boolean> {
     if (m.mine && m.agent) {
-      if (!await this.act(['dismiss', id, '--agent=' + m.agent])) return false
+      if (!await this.act(['dismiss', this.group(id)?.general ?? id, '--agent=' + m.agent])) return false
       await Promise.all([this.refreshGroups(), this.refreshAgents()])
       return true
     }
-    return this.#changeGroup(id, ['remove', id, m.seat])
+    return this.#changeGroup(id, 'remove', m.seat)
   }
   async leaveGroup(id: string) {
     this.leavingGroup = undefined
     info.close()
-    await this.#changeGroup(id, ['leave', id])
+    await this.#changeGroup(id, 'leave')
   }
   #purgeChat(id: string) {
     files.forgetChat(id); this.#untold.delete(id); this.#withdraw(id); delete this.#openPlaces[id]
@@ -1167,6 +1174,7 @@ class Store {
   async forgetGroup(id: string) {
     const g = this.group(id)
     if (!g || isActive(g)) return
+    if (g.alone) { await this.forget(g.general!); return }
     this.wrong('')
     try { await hilltop.run(['forget', id]) } catch (e) { this.wrong(hilltop.problemOf(e).message); return }
     this.#groupsRev.touch(); this.#chatsRev.touch(); this.#openChatsRev.touch()
@@ -1178,8 +1186,8 @@ class Store {
     this.chats = this.chats.filter(c => c.group !== id)
     if (!this.chat(this.selection)) {
       this.selection = undefined; if (phone) this.listing = true
-      const next = sidebarLines(this.groups, this.chats, this.folded).find(l => l.kind !== 'group')
-      if (next) this.#go(next.chat.id)
+      const next = chatsOf(sidebarLines(this.groups, this.chats, this.folded))[0]
+      if (next) this.#go(next.id)
     }
     this.keep()
   }
@@ -1190,6 +1198,7 @@ class Store {
     try { await hilltop.run(['forget', id]) } catch (e) { this.wrong(hilltop.problemOf(e).message); return }
     this.#chatsRev.touch()
     this.#purgeChat(id)
+    for (const kept of [this.newChats, this.names]) delete kept['g' + id]
     this.chats = this.chats.filter(c => c.id !== id)
     // You may have gone to another chat meanwhile.
     if (this.selection === id) { this.selection = undefined; if (phone) this.listing = true; if (this.chats[0]) this.#go(this.chats[0].id) }
@@ -1363,8 +1372,7 @@ class Store {
 
   // MARK: Starting and joining
 
-  beginStarting() { this.joining = undefined; this.starting = this.chats.length > 0 }
-  startJoining() { this.joining = { link: '' } }
+  startJoining() { this.#sheet(); this.joining = { link: '' } }
   /** The first name you give is yours everywhere. After that, another one is only for the chat you give it to. */
   async introduce(name: string) {
     if (this.#profile.name && this.chats.some(isActive)) return
@@ -1389,7 +1397,6 @@ class Store {
     this.#dismissModals()
     const link = linkIn(typed)
     if (!link) { this.joining = { link: '', problem: badLink }; return }
-    this.starting = false
     this.joining = { link, busy: true }
     try {
       const invitation = await hilltop.run<Invitation>(['look', '-'], link)
@@ -1437,17 +1444,26 @@ class Store {
     this.joining = { ...j, busy: true, problem: undefined }
     try {
       if (!own) await this.introduce(name)
-      let c = await hilltop.run<Chat>(own ? ['join', '-'] : ['join', '-', '--name=' + name, '--icon', j.icon!], j.link)
-      // The invitation may be days old. Go by who is here now.
-      const taken = others(c).flatMap(m => m.icon ?? []), mine = me(c)
-      if (!own && mine?.picture === undefined && taken.includes(j.icon!)) c = await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c)
-      if (c.group) await this.refreshGroups()
-      await this.enter(c)
+      if (own) await this.#come(await hilltop.run<Chat>(['join', '-'], j.link)); else await this.#joinAs(j.link, name, j.icon!)
     } catch (e) {
       if (this.joining?.link !== j.link) return
       const p = hilltop.problemOf(e)
       this.joining = p.code === 'link_used' ? { link: j.link, problem: p.message, used: true } : { ...j, busy: false, problem: p.message }
     }
+  }
+  async #joinAs(link: string, name: string, icon: string) {
+    const c = await hilltop.run<Chat>(['join', '-', '--name=' + name, '--icon', icon], link)
+    // The invitation may be days old. Go by who is here now.
+    const taken = others(c).flatMap(m => m.icon ?? []), mine = me(c)
+    await this.#come(mine?.picture === undefined && taken.includes(icon) ? await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c) : c)
+  }
+  async #come(c: Chat) { if (c.group) await this.refreshGroups(); await this.enter(c) }
+  /** Joins the group that a message asks you into, with your usual name and icon. Gives back what went wrong. */
+  async joinAsked(m: Message): Promise<string | undefined> {
+    try {
+      await this.#joinAs(m.invitation!.url, this.#profile.name || this.name, this.usualIcon())
+      void this.#read(m.chat)
+    } catch (e) { return hilltop.problemOf(e).message }
   }
   pasted(text: string) { if (isWhole(text)) void this.open(text) }
 
@@ -1457,9 +1473,9 @@ class Store {
   async clear() {
     this.#chatsRev.touch(); this.#groupsRev.touch(); this.#agentsRev.touch(); this.#openChatsRev.touch()
     for (const id of [...this.#posted.keys()]) this.#withdraw(id)
-    this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.answers = {}; this.newChats = {}; this.lastGroup = undefined; this.names = {}; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
+    this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.answers = {}; this.newChats = {}; this.newGroup = emptyNewGroup(); this.lastGroup = undefined; this.names = {}; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.folded, this.openChats, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
-    this.joining = undefined; this.arriving = undefined; this.starting = false; this.#dismissModals(); this.#pendingNotice = undefined; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.listing = false; this.covering = false
+    this.joining = undefined; this.arriving = undefined; this.#dismissModals(); this.#pendingNotice = undefined; this.myName = undefined; this.#icon = ''; this.listing = false; this.covering = false
     this.forgetInvitations(); this.#ignoring.clear(); this.accepting = undefined
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
@@ -1478,7 +1494,7 @@ class Store {
     this.#noteOpenFiles()
     this.#openPlaces = pruneOpenPlaces(this.#openPlaces, this.chats, this.groups, Object.keys(files.waiting))
     const answers = $state.snapshot(this.answers), named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, answers: Object.keys(answers).length ? answers : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, answers: Object.keys(answers).length ? answers : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, newGroup: isNewGroupEmpty(this.newGroup) ? undefined : this.newGroup, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
     return hilltop.keep(kept).catch(() => {})
   }
 }
