@@ -190,7 +190,7 @@ struct Sidebar: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([chat.title, store.groupTitle(beside: chat)].compactMap { $0 }.joined(separator: ", ") + ". \(store.who(in: chat) ?? chat.line)")
-        .accessibilityValue([chat.spokenLock, chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([chat.spokenLock, chat.spokenUnread, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

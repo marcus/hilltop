@@ -64,6 +64,14 @@ import Testing
         #expect(store.chat("kart") == nil)
     }
 
+    @Test func theGroupsPageStaysWhileYouGoBetweenChats() async throws {
+        let store = await loaded(Sample.groups()), found = store.chats.first { $0.isDirect }, direct = try #require(found)
+        store.showInfo(ofGroup: "g-kart")
+        store.show("menu"); #expect(store.showsInfo && store.showsGroup)
+        store.show("presets"); #expect(store.showsInfo && store.showsGroup)
+        store.show(direct.id); #expect(store.showsInfo && !store.showsGroup)
+    }
+
     @Test func aFoldedGroupShowsWhatIsNewAndWhatIsOpen() async {
         let store = await loaded(Sample.groups())
         store.show("menu"); store.toggle(Sample.kartGroup)

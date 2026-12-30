@@ -3,6 +3,7 @@ import SwiftUI
 /// Adding people and agents, the same for a group and for one of its chats. Whoever isn't in the group yet comes into the group.
 struct AddPeopleSheet: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
     let store: ChatStore, adding: ChatStore.Adding
     /// The chat they come to. For a whole group that is its first one.
     let chat: Chat, group: ChatGroup?
@@ -49,7 +50,7 @@ struct AddPeopleSheet: View {
                 if sees(names), !(rows.isEmpty && isPicked) { history }
                 if waiting { note("This link will work once you’re back online.") }
             } beside: {
-                if isPicked, let group { Button("\(adding.agents ? "Bring an Agent" : "Add People") to \(group.title)") { store.add(to: group.id, agents: adding.agents) }.buttonStyle(ActionButton(primary: false, height: Self.button)) } else if !adding.agents { link(nothing) }
+                if isPicked, let group { Button { store.add(to: group.id, agents: adding.agents) } label: { Text("\(adding.agents ? "Bring an Agent" : "Add People") to \(group.title)").frame(maxWidth: Self.widest) }.buttonStyle(ActionButton(primary: false, height: Self.button)) } else if !adding.agents { link(nothing) }
             }
             .onChange(of: everything) { copied = false; waiting = false }
             .task { await store.refreshAgents() }
@@ -59,7 +60,7 @@ struct AddPeopleSheet: View {
         }
     }
     #if os(macOS)
-    private static let button: CGFloat = 32
+    private static let button: CGFloat = 32, widest: CGFloat? = nil
     private func action(_ names: [String]) -> String {
         names.isEmpty ? "Add" : names.count > 3 ? "Add \(names[0]), \(names[1]) and \(names.count - 2) More" : "Add \(names.formatted(.list(type: .and)))"
     }
@@ -69,7 +70,7 @@ struct AddPeopleSheet: View {
         return "Add People to \(isWhole ? group.title : chat.title)"
     }
     #else
-    private static let button: CGFloat = 48
+    private static let button: CGFloat = 48, widest: CGFloat? = .infinity
     // Beside the title there is room for one word.
     private func action(_ names: [String]) -> String { "Add" }
     private var title: String { adding.agents ? "Bring an Agent" : "Add People" }
@@ -99,9 +100,11 @@ struct AddPeopleSheet: View {
         }.buttonStyle(.plain)
     }
     private var history: some View {
-        HStack {
+        // Very large text needs the whole line for each.
+        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return row {
             Text("They’ll see").foregroundStyle(Color(theme.secondary))
-            Spacer()
+            if !type.isAccessibilitySize { Spacer() }
             Menu {
                 Picker("They’ll see", selection: $everything) { Text("From now on").tag(false); Text("Everything so far").tag(true) }.pickerStyle(.inline).labelsHidden()
             } label: {

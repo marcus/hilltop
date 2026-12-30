@@ -93,7 +93,7 @@ struct TickRows: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(refused).onHover { pointed = $0 ? one.id : pointed == one.id ? nil : pointed }.id(one.id)
-                .accessibilityElement(children: .ignore).accessibilityLabel([one.name, one.refused ?? one.about].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel([one.name, one.refused ?? one.about].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(.horizontal, -8)

@@ -13,9 +13,10 @@ struct PhoneInfo: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let group { PhoneGroup(store: store, group: group) { dismiss() } } else if let chat { InfoPage(store: store, chat: chat) }
+                if let group { PhoneGroup(store: store, group: group, closes: true) { dismiss() } } else if let chat {
+                    InfoPage(store: store, chat: chat).toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
+                }
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(isPresented: Binding { store.sharedPage != nil } set: { if !$0 { store.sharedPage = nil } }) {
                 if let chat = chat ?? store.selected {
                     SharedInChat(store: store, chat: chat)
@@ -48,6 +49,8 @@ private struct PhoneGroup: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let group: ChatGroup
+    /// It is the first page, and not one you came to from Chat Info.
+    var closes = false
     let gone: () -> Void
     var body: some View {
         ScrollView {
@@ -69,7 +72,10 @@ private struct PhoneGroup: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Options for \(group.title)", systemImage: "ellipsis") { GroupPlacing(store: store, group: group) }.tint(Color(theme.ink))
             }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            if closes {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) { Button("Close Group Info", systemImage: "xmark", role: .close, action: gone).tint(Color(theme.ink)) }
+            }
         }
     }
 }

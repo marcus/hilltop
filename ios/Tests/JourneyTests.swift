@@ -93,8 +93,8 @@ import XCTest
 
         // A friend's link, typed into the app.
         backToList()
-        tap(app.buttons["New Chat"])
-        tap(app.buttons["Have a link? Join a chat"])
+        tap(app.buttons["New Group"])
+        tap(app.buttons["Join with a Link"])
         let field = app.textFields["Paste your link"]
         appears(field, "a place for the link")
         field.tap(); field.typeText(link)
@@ -228,20 +228,18 @@ import XCTest
         hears("Said while you were away")
 
         // Inviting someone ends in the share sheet.
-        app.buttons["Invite or Bring an Agent"].tap()
+        app.buttons["Add People"].firstMatch.tap()
         tap(app.buttons["Share Link"])
         appears(app.otherElements["ActivityListView"], "the share sheet")
         keep("share")
         app.terminate(); app.launch()
 
-        // Leaving ends the chat here.
+        // The title leads to everyone in the group, and to leaving it.
         appears(box, "the chat")
-        app.navigationBars.buttons["Chat Info"].firstMatch.tap()
-        keep("info")
-        tap(app.buttons["Leave Chat"].firstMatch)
-        let sure = app.buttons.matching(identifier: "Leave Chat").allElementsBoundByIndex.last(where: \.isHittable)
-        sure?.tap()
-        appears(app.buttons["Delete Chat"], "the end of the chat")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart, '")).firstMatch)
+        appears(app.buttons["Close Group Info"], "the group"); keep("info")
+        app.swipeUp(); tap(app.buttons["Leave Group"].firstMatch); tap(app.alerts.buttons["Leave Group"])
+        appears(app.buttons["Delete Group"], "the end of the group")
         keep("left")
     }
 
@@ -386,7 +384,7 @@ import XCTest
         hears("Good ears"); appears(app.staticTexts["Sam joined"], "the line that says so")
         XCTAssertFalse(app.buttons["Join"].exists)
         backToList()
-        for one in ["Tiny Kart", "General", "Sound"] { appears(app.buttons[one], one) }
+        appears(app.buttons["Tiny Kart. 2 people"], "the group"); for one in ["General", "Sound"] { appears(app.buttons[one], one) }
         keep("group"); app.buttons["Sound"].tap()
         appears(box, "the chat again"); _ = rest(box)
 
@@ -898,40 +896,40 @@ import XCTest
         XCTAssertTrue(box.waitForExistence(timeout: 5), "the list no longer opens a chat, after starting the first one")
 
         open("list"); tap(app.buttons["Settings"]); write(in: app.textFields["Your Name"]); tap(app.buttons["Close Settings"]); stillOpens("after Settings")
-        open("list"); tap(app.buttons["New Chat"]); tap(app.buttons["Have a link? Join a chat"]); write(in: app.textFields["Paste your link"])
+        open("list"); tap(app.buttons["New Group"]); tap(app.buttons["Join with a Link"]); write(in: app.textFields["Paste your link"])
         tap(app.buttons["Close"]); stillOpens("after the join page")
         open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); back(); stillOpens("after a search")
     }
 
-    /// A long press in the list goes to the chat for Chat Info and Invite. Leaving asks first, and like deleting it stays in the list.
+    /// A long press in the list opens Chat Info over the chat, and Add People over the list. Leaving asks first, and like deleting it stays in the list.
     func testTheMenuOfAChatInTheList() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         func row(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title + ". ")).firstMatch }
         func choose(_ choice: String, for title: String) {
             appears(row(title), title); row(title).press(forDuration: 1)
-            if choice == "Invite" { keep("menu") }
+            if choice == "Add People" { keep("menu") }
             // On an iPad the open chat has buttons of the same name.
             tap(app.collectionViews.buttons[choice].firstMatch)
         }
-        func closeInvite() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap(); XCTAssertTrue(app.buttons["Share Link"].waitForNonExistence(timeout: 5)) }
+        func closeAdding() { app.buttons["Close"].firstMatch.tap(); XCTAssertTrue(app.buttons["Share Link"].waitForNonExistence(timeout: 5)) }
         app.launchEnvironment["HILLTOP_SCENE"] = "list"; app.launch()
         for title in ["Mika", "Robot arm model", "Tiny Kart"] {
             choose("Chat Info", for: title)
             appears(app.buttons["Close Chat Info"], "Chat Info of \(title)")
-            XCTAssertEqual(app.textFields.firstMatch.value as? String, title); keep("menu-info")
+            keep("menu-info")
             app.buttons["Close Chat Info"].tap()
             appears(app.navigationBars[title], title); backToList()
-            choose("Invite", for: title == "Mika" ? "Maps API" : title)
-            appears(app.buttons["Share Link"], "Invite, from \(title)"); keep("menu-invite"); closeInvite()
-            appears(app.navigationBars[title == "Mika" ? "Maps API" : title], title); backToList()
+            choose("Add People", for: title)
+            appears(app.buttons["Share Link"], "Add People, from \(title)"); keep("menu-add"); closeAdding()
+            appears(row(title), "the list, where it was")
         }
         // Beside the list, a thread can cover the chat you choose.
         if isWide {
-            for (choice, shown) in [("Invite", "Share Link"), ("Chat Info", "Close Chat Info")] {
+            for (choice, shown) in [("Add People", "Share Link"), ("Chat Info", "Close Chat Info")] {
                 element("Second one it is").tap(); appears(app.textViews["reply"], "the thread")
                 choose(choice, for: "Tiny Kart"); appears(app.buttons[shown], "\(choice) over a thread"); keep("menu-thread-\(choice)")
-                if choice == "Invite" { closeInvite() } else { app.buttons[shown].tap() }
+                if choice == "Add People" { closeAdding() } else { app.buttons[shown].tap() }
                 if app.navigationBars["Thread"].exists { back() }
             }
         }
@@ -942,15 +940,15 @@ import XCTest
         choose("Leave Chat", for: "Mika"); tap(app.alerts.buttons["Leave Chat"])
         let left = app.buttons["Mika. You left this chat."]
         appears(left, "the chat you left"); XCTAssertFalse(app.navigationBars["Mika"].exists, "without going to it")
-        left.press(forDuration: 1); appears(app.buttons["Delete Chat"], "deleting"); XCTAssertFalse(app.buttons["Invite"].exists); keep("menu-left")
+        left.press(forDuration: 1); appears(app.buttons["Delete Chat"], "deleting"); XCTAssertFalse(app.buttons["Add People"].exists); keep("menu-left")
         app.buttons["Delete Chat"].tap()
         XCTAssertTrue(left.waitForNonExistence(timeout: 5)); appears(row("Tiny Kart"), "the rest of the list"); keep("menu-deleted")
 
         // One you're in can be pinned with a swipe, and one you left can be deleted there.
         let list = app.collectionViews
         row("Maps API").swipeLeft(); appears(list.buttons["Pin"], "pinning"); XCTAssertFalse(list.buttons["Delete"].exists); row("Maps API").swipeRight()
-        choose("Leave Chat", for: "Maps API"); if app.alerts.firstMatch.waitForExistence(timeout: 2) { tap(app.alerts.buttons["Leave Chat"]) }
-        let maps = app.buttons["Maps API. You left this chat."]; appears(maps, "the next one you left")
+        choose("Leave Group", for: "Maps API"); tap(app.alerts.buttons["Leave Group"])
+        let maps = row("Maps API"); appears(maps, "the next one you left")
         maps.swipeLeft(); appears(list.buttons["Delete"], "deleting"); XCTAssertFalse(list.buttons["Pin"].exists); keep("swipe-left")
         list.buttons["Delete"].tap(); XCTAssertTrue(maps.waitForNonExistence(timeout: 5)); appears(row("Tiny Kart"), "the rest"); keep("swipe-deleted")
     }

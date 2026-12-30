@@ -26,6 +26,8 @@
   $effect(() => {
     const now = { chat: chat.id, page: `${!!info.shared} ${info.showsGroup}` }
     if (was.chat === now.chat && was.page !== now.page) untrack(() => { panel!.scrollTop = 0; focus() })
+    // The page of a group stays while you go between its chats. The chat with one person has only its own.
+    else if (was.chat && was.chat !== now.chat && chat.direct && info.showsGroup) untrack(() => info.open())
     was = now
   })
   // Back goes from what is in it to where that was opened.

@@ -52,6 +52,8 @@ struct LetterTile: View {
         // Its size is that of the tile, so it doesn't grow with the text.
         Text(letters).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color(color == nil ? theme.ink : theme.onButton)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 2)
             .frame(width: size, height: size).background(Color(color ?? theme.control), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            // The name is beside it.
+            .accessibilityHidden(true)
     }
     /// “Tiny Kart” is TK.
     static func letters(_ title: String) -> String { title.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined() }

@@ -240,6 +240,7 @@ private struct ChatList: View {
                     default: ChatRow(chat: chat, group: store.groupTitle(beside: chat), selected: selected, behind: behind, now: store.now(), line: store.who(in: chat))
                     }
                 }
+                    .modifier(SpokenLine(line: line, chat: chat, selected: selected))
                     .contextMenu { ChatChoices(store: store, chat: chat) { if store.wayBack(to: chat) == nil { Task { await store.leave(chat.id) } } else { leaving = chat } } }, chat)
                     .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                     .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))
@@ -286,6 +287,22 @@ private struct ChatList: View {
     }
 }
 
+/// What VoiceOver says for a chat on one line. A larger row says it by itself.
+private struct SpokenLine: ViewModifier {
+    let line: ChatLine, chat: Chat, selected: Bool
+    func body(content: Content) -> some View {
+        if case .chat = line { content } else {
+            content.accessibilityElement(children: .ignore)
+                .accessibilityLabel(words).accessibilityValue([chat.spokenLock, chat.spokenUnread].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        }
+    }
+    private var words: String {
+        if case .person(_, let group) = line { return [chat.title, group?.title].compactMap { $0 }.joined(separator: ", ") + ". \(chat.line)" }
+        return chat.asks == nil ? chat.title : "\(chat.title). \(chat.line)"
+    }
+}
+
 /// The chat you see beside the list is marked in it.
 private struct RowBackground: View {
     @Environment(\.theme) private var theme
@@ -327,7 +344,7 @@ private struct ChatRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([chat.title, group].compactMap { $0 }.joined(separator: ", ") + ". \(line ?? chat.line)")
-        .accessibilityValue([chat.spokenLock, chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([chat.spokenLock, chat.spokenUnread, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

@@ -814,7 +814,9 @@ public final class ChatStore {
         arrival = nil; lastDelivery = nil
         if let id = looking?.id, id != selection { looking = nil; drop(id) }
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
-        starting = false; showsGroup = false
+        starting = false
+        // The page of a group stays while you go between chats. The chat with one person has only its own.
+        if selected?.isDirect != false { showsGroup = false }
         keep.selection = id; if let group = selected.flatMap(group(of:)) { keep.lastGroup = group.id }
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
         if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention(); refreshShared() }
@@ -1154,6 +1156,7 @@ public final class ChatStore {
         update(chat)
         if !profile.name.isEmpty { keep.name = profile.name }
         browsing = false; search = ""; removalNotice = nil; arrivalMode = nil
+        if showsGroup { showsInfo = false }
         move { selection = chat.id }
     }
 

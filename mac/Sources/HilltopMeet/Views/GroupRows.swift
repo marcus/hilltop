@@ -34,8 +34,8 @@ struct GroupLine: View {
                 .frame(minHeight: Self.height).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore).accessibilityLabel("\(group.title). \(only?.asks == nil ? group.counted : only?.line ?? "")")
-            .accessibilityValue([unread ? "Unread" : nil, group.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", ")).accessibilityHint(only == nil ? "Shows its people and chats" : "")
+            .accessibilityLabel("\(group.title). \(only?.asks == nil ? group.counted : only?.line ?? "")")
+            .accessibilityValue([only?.spokenUnread, group.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", ")).accessibilityHint(only == nil ? "Shows its people and chats" : "")
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             if group.isActive {
                 Menu { GroupAdditions(store: store, group: group) } label: {
@@ -189,6 +189,8 @@ struct AsksToLeaveGroup: ViewModifier {
 }
 
 extension Chat {
+    /// The dot, said aloud.
+    var spokenUnread: String? { unread > 0 && isUnread ? "\(unread) unread" : isUnread ? "Marked unread" : nil }
     /// The lock, said aloud.
     var spokenLock: String? { isUnlisted ? "Only its members see it" : nil }
     private var isUnlisted: Bool { group != nil && listed != true && direct != true }

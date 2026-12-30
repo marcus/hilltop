@@ -91,7 +91,7 @@ struct NewChatSheet: View {
             .background(pointed == picks || focus == .kinds && on ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { pointed = $0 ? picks : pointed == picks ? nil : pointed }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(title). \(about)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel("\(title). \(about)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
     private func start() { if ready { Task { await store.startChat(in: group.id) } } }
 }

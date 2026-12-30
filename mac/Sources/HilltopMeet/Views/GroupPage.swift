@@ -236,12 +236,16 @@ struct MemberRow: View {
         }
         .lineLimit(type.isAccessibilitySize ? nil : 2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore).accessibilityLabel(member.spoken)
+        #if os(macOS)
+        .accessibilityAddTraits(.isStaticText)
+        #endif
     }
 }
 
 /// The chats of a group and who is in each. Pressing one you aren't in looks inside, and joins nothing.
 struct GroupChats: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
     let store: ChatStore, group: ChatGroup
     var gone: () -> Void = {}
     @State private var pointed: Chat.ID?
@@ -255,10 +259,12 @@ struct GroupChats: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(store.listed(in: group)) { room in
-                HStack(spacing: Self.gap) {
+                // Beside very large words there is no room for a button.
+                let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: Self.gap))
+                row {
                     Button { open(room) } label: {
                         HStack(spacing: Self.gap) {
-                            Image(systemName: room.isListed ? "number" : "lock").foregroundStyle(Color(theme.secondary)).frame(width: Self.column)
+                            Image(systemName: room.isListed ? "number" : "lock").dynamicTypeSize(...DynamicTypeSize.accessibility1).foregroundStyle(Color(theme.secondary)).frame(width: Self.column)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(room.title).font(theme.type.button).foregroundStyle(Color(theme.ink)).lineLimit(2)
                                 Text(room.who).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).lineLimit(2)
@@ -266,7 +272,7 @@ struct GroupChats: View {
                             Spacer(minLength: 0)
                         }.frame(minHeight: Self.row).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel("\(room.title), \(room.who)\(room.isListed ? "" : ", Only its members see it")").accessibilityAddTraits(.isButton)
+                    .buttonStyle(.plain).accessibilityLabel("\(room.title), \(room.who)\(room.isListed ? "" : ", Only its members see it")").accessibilityAddTraits(.isButton)
                     if let open = room.open {
                         Button(joining == room.id ? "Joining…" : "Join") { join(open) }.buttonStyle(ActionButton(height: Self.button)).disabled(joining != nil).accessibilityLabel("Join \(room.title)")
                     } else {
