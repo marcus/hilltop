@@ -162,6 +162,8 @@ struct SmallSheet<Content: View, Beside: View>: View {
     /// To the page this one lies on.
     var back: (() -> Void)?
     var problem: String?
+    /// Under the title on a phone, which has no room for more in it.
+    var under: String?
     @ViewBuilder let content: Content
     /// What else there is to do, beside the button on a Mac.
     @ViewBuilder let beside: Beside
@@ -189,7 +191,7 @@ struct SmallSheet<Content: View, Beside: View>: View {
                 VStack(alignment: .leading, spacing: 20) { content; trouble; beside }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively).background(Color(theme.page))
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(title).navigationSubtitle(under ?? "").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if let back { Button("Back", systemImage: "chevron.backward", action: back).tint(Color(theme.ink)) } else { Button("Close", systemImage: "xmark", role: .close, action: close).tint(Color(theme.ink)) }

@@ -43,7 +43,7 @@ struct AddPeopleSheet: View {
         let rows = rows, names = rows.filter { picked.contains($0.id) }.map(\.name) + (user.isEmpty ? [] : ["@" + user]), nothing = rows.isEmpty && !byName
         // With nobody to bring, the prompt is all there is.
         if prompting || adding.agents && !isPicked && nothing { prompt(canGoBack: prompting) } else {
-            SmallSheet(title: title, action: nothing ? nil : action(names), ready: !names.isEmpty && !working, act: add, close: close, problem: store.problem) {
+            SmallSheet(title: title, action: nothing ? nil : action(names), ready: !names.isEmpty && !working, act: add, close: close, problem: store.problem, under: place) {
                 if !rows.isEmpty { TickRows(rows: rows, label: title, picked: chosen) } else if isPicked, let group { note(adding.agents ? "There is no other agent to bring." : "Everyone in \(group.title) is here.") }
                 if byName { UsernameLine(text: $username, submit: add) }
                 if !isPicked { newAgent }
@@ -65,9 +65,7 @@ struct AddPeopleSheet: View {
         names.isEmpty ? "Add" : names.count > 3 ? "Add \(names[0]), \(names[1]) and \(names.count - 2) More" : "Add \(names.formatted(.list(type: .and)))"
     }
     private var title: String {
-        if adding.agents { return "Bring an Agent" }
-        guard let group, !chat.isDirect, !(isWhole && group.automaticTitle == true) else { return "Add People" }
-        return "Add People to \(isWhole ? group.title : chat.title)"
+        adding.agents ? "Bring an Agent" : place.map { "Add People to \($0)" } ?? "Add People"
     }
     #else
     private static let button: CGFloat = 48, widest: CGFloat? = .infinity
@@ -75,6 +73,11 @@ struct AddPeopleSheet: View {
     private func action(_ names: [String]) -> String { "Add" }
     private var title: String { adding.agents ? "Bring an Agent" : "Add People" }
     #endif
+    /// What they are added to. One that nobody named only has the names of those in it.
+    private var place: String? {
+        guard let group, !chat.isDirect, !(isWhole && group.automaticTitle == true) else { return nil }
+        return isWhole ? group.title : chat.title
+    }
 
     private func note(_ text: String) -> some View { Text(text).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
     /// Whoever comes from the group into a chat for all of it can read everything there anyway.
