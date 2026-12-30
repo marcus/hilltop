@@ -42,7 +42,7 @@ struct NewChatSheet: View {
             if unnamed { PlainField(label: "Group name", text: new.group).focused($focus, equals: .group) }
             if groups.count > 1 {
                 Menu {
-                    Picker("In", selection: Binding(get: { group.id }, set: go)) { ForEach(groups) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden()
+                    Picker("In", selection: Binding(get: { group.id }, set: { go(to: $0) })) { ForEach(groups) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden()
                 } label: {
                     HStack(spacing: 5) {
                         if !unnamed { Text(name).font(theme.type.button).lineLimit(1) }
