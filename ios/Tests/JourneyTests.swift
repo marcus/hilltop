@@ -501,7 +501,8 @@ import XCTest
         appears(bold, "the buttons"); XCTAssertTrue(keyboard.exists)
         box.typeText(" first"); wrote(list + "See https://example.org/plan first", "the link, and words after it"); keep("writing")
         bold.tap(); XCTAssertTrue(bold.isSelected)
-        app.buttons["Send"].tap()
+        // The simulator puts its keyboard away while it types, and the box moves as it comes back.
+        let send = app.buttons["Send"]; _ = rest(send); send.tap()
         hears("Move the gate"); wrote("", "the box empties")
         XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
     }
