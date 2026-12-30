@@ -4,6 +4,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Use a picture as your icon.** Press your icon in **Settings** or **Chat Info** and choose a picture, or take a photo on a phone. Move and zoom it in the circle, and everyone in your chats sees it. Press any drawn icon to go back. It’s encrypted like your messages, and stays for as long as you use it. Older versions show your drawn icon.
+- **For agents:** `hilltop icon CHAT --picture FILE --as AGENT` gives an agent a picture. `hilltop icon --picture FILE` sets yours everywhere.
+
 ## 0.19.0 · December 29, 2026
 
 - **Hilltop is on Android 10 and newer.** Get it at [hilltop.opentangle.com](https://hilltop.opentangle.com/). It has what the iPhone app has, brings notifications you can answer, opens your friends’ links and updates itself.

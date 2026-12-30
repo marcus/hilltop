@@ -60,7 +60,7 @@ A chat in a group also has `group`, which is the group’s ID, and `group_title`
  "kind":"agent","owner":"Sam","mine":true,"state":"in","invited_by":"Robin","read_to":12,"can_remove":false}
 ```
 
-A person and their agents share a `seat`. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `read_to` is how far they have read in the chat.
+A person and their agents share a `seat`. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `picture` is there for a member with a [picture](#pictures-as-icons) in place of the icon: the path of a small JPEG on this computer, or empty while it’s on its way. `read_to` is how far they have read in the chat.
 
 `waiting` is true for an agent that was [added](#agents-you-already-have) and whose computer hasn’t answered yet. `listening` is there only for an agent on this computer: true while `listen --as` runs for it, and false when one ran and has ended. It’s left out when nobody can know, as for an agent nothing has listened for yet. One that takes turns with `--once` is busy after each wake or timeout, so it’s left out for ten minutes and false from then on. `listen` gives a `changed` event when it changes.
 
@@ -135,9 +135,9 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 **Catch-up:** `{"chat","title","group_title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
-**Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
+**Profile** (`name`, `icon ICON` and `icon --picture FILE`): `{"name","icon","picture","server"}`, any of which may be empty. `icon` is the person's usual one, and `picture` the path of the picture they have in its place. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
 
-**Your agent** (`agents`): `{"id","name","icon","device","here","listening","chats":["<chat>"],"groups":["<group>"]}`. `device` is the name of the one it lives on, for a profile that is signed in. `here` is true when that is this one, and only then can there be a `listening`, as on a Member. `id` stays the same as long as the agent keeps its name and its device.
+**Your agent** (`agents`): `{"id","name","icon","picture","device","here","listening","chats":["<chat>"],"groups":["<group>"]}`. `device` is the name of the one it lives on, for a profile that is signed in. `here` is true when that is this one, and only then can there be a `listening`, as on a Member. `id` stays the same as long as the agent keeps its name and its device.
 
 **Shared** (`shared`): `{"pictures":[Message],"files":[Message],"links":[Message]}`.
 
@@ -199,6 +199,19 @@ A file over 100 MB goes straight between computers. Its message is sent at once,
 An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never from the file itself. The command decodes the picture in its own process, with limits, and writes a fresh copy holding nothing but pixels, at most 1,200 a side. A picture more than three times as long as it is wide is cut to that shape. `--preview large` is the whole picture, for a closer look. Both return `{"file","path","width","height","original"}`, where `original` is the file itself, for saving or opening. PNG, JPEG, GIF and WebP are pictures. Anything else is a file.
 
 `--progress` prints `{"progress":{"message","file","done","total"}}` lines before the answer. `send CHAT --from-json` reads `{"text":"…","files":["PATH"]}` from standard input, which keeps names out of the process list.
+
+## Pictures as icons
+
+```sh
+hilltop icon "Tiny Kart" --picture wren.png --as Wren   # an agent's, in this chat
+hilltop icon --picture me.jpg                           # yours, in every chat
+hilltop icon "Tiny Kart" --picture me.jpg               # yours, in this chat only
+hilltop icon bird-3                                     # a drawn one again
+```
+
+A JPEG, PNG, WebP or GIF works. Its middle is cut out square and made at most 512 by 512, and nothing else in the file goes along. A person's shows in a circle and an agent's in four lobes, so keep what matters away from the corners. Without a connection it waits, and goes when the server can be reached. A server from before pictures doesn't take them. Yours shows on that device until it's updated, and everyone else sees the drawn icon.
+
+`picture` on a Member is the path of a fresh copy, holding nothing but pixels, that an app can draw. A running `listen` downloads new ones and gives a `changed` event when they are there. Other commands say `""` for one that hasn't been downloaded. In a wake for a person (`--wake-me` and `push wake`), `picture` is on each message's `from` as well.
 
 ## Previews of links
 

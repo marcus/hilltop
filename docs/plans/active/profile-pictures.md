@@ -18,7 +18,7 @@ It goes up as a file does today: sealed with a key of its own, in the chat’s p
 
 The card names its files to the server when it is saved. From then on the server keeps those for as long as the card has them, shows them to everyone who can read the chat, and never makes room by deleting them. It deletes a picture when the next card leaves it out, when the seat ends and when the chat ends.
 
-Whoever receives a picture keeps one copy for all chats, under its fingerprint, and draws a fresh copy like any other picture someone sent. Copies nobody has any more go within a day.
+A running app, or `hilltop listen`, downloads the pictures it doesn’t have. Whoever receives one keeps one copy for all chats, under its fingerprint, and draws a fresh copy like any other picture someone sent. Copies nobody has any more go within a day.
 
 ## What we had to settle
 
@@ -28,7 +28,7 @@ Whoever receives a picture keeps one copy for all chats, under its fingerprint, 
 - **Several devices.** The devices of an account share the seat, so they read the picture from its card. The vault only says which picture is the usual one. A device that hasn’t got that one yet starts a chat with the drawn icon.
 - **Offline.** You see it at once. It waits with the card in the outbox and goes when the server can be reached.
 - **An older app** ignores the picture and shows the drawn icon. If it is on the same account and rewrites the card, the picture falls off, and the next newer device puts it back.
-- **An older server** doesn’t say that it keeps pictures, so none is sent. You see yours, everyone else sees the drawn icon, and it goes by itself once the server is updated.
+- **An older server** doesn’t say that it keeps pictures, so none is sent. You see yours on that device, everyone else sees the drawn icon, and it goes by itself once the server is updated.
 - **After a restore** the files are gone and the cards aren’t. Each app sends its own pictures again.
 
 ## What we leave out
