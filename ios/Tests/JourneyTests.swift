@@ -44,7 +44,6 @@ import XCTest
         XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "coral songbird", timeout: 10), "it is \(icon.value ?? "")")
     }
 
-    /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
     /// Letters on another color, then a picture described in words. Apple's own sheet has a stand-in here.
     func testAGroupsIcon() throws {
         continueAfterFailure = false
@@ -78,6 +77,7 @@ import XCTest
         tap(yours); appears(app.buttons["Choose Picture"], "the other ways"); XCTAssertFalse(create.exists); keep("your-choices-plain")
     }
 
+    /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
     func testYourNameAndDevicesInSettings() {
         continueAfterFailure = false
         app.launchEnvironment["HILLTOP_SCENE"] = "settings-devices-in"
