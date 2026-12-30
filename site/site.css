@@ -1,18 +1,18 @@
 :root {
   color-scheme: light dark;
-  --base: #f6faf9; --paper: #fff; --ink: #142322; --muted: #4c605e;
-  --brand: #155c55; --on: white; --gold: #c17a1f; --bark: #8f560d;
-  --wash: #e9f1ef; --line: #d4e1df; --mid: #b9d8cd; --mention: #1565cc;
-  --glow: #ffda86a6; --cedar: #6bcebf82; --top: #eaf5ef; --haze: #ffedcf;
+  --base: #f6f9fd; --paper: #fff; --ink: #14202c; --muted: #4b5b6b;
+  --brand: #1559c4; --on: white; --gold: #c17a1f; --bark: #8f560d;
+  --wash: #e8f1fb; --line: #d3dfec; --mid: #b9d8cd; --mention: #1565cc;
+  --glow: #ffda86a6; --cedar: #6bbcf582; --top: #e6f3fe; --haze: #ffedcf;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background: var(--base); color: var(--ink); -webkit-text-size-adjust: 100%;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --base: #101919; --paper: #192525; --ink: #eff6f5; --muted: #aec3bf;
-    --brand: #82d3c5; --on: #0a2421; --gold: #eeb255; --bark: #f5bd6d;
-    --wash: #162222; --line: #344845; --mid: #23524c; --mention: #79b8ff;
-    --glow: #b96c1838; --cedar: #28756c77; --top: #152b29; --haze: #332d20;
+    --base: #10161e; --paper: #18212c; --ink: #eff4f9; --muted: #aebccb;
+    --brand: #86c2ff; --on: #08213d; --gold: #eeb255; --bark: #f5bd6d;
+    --wash: #151e29; --line: #334354; --mid: #23524c; --mention: #79b8ff;
+    --glow: #b96c1838; --cedar: #24609b77; --top: #14263a; --haze: #332d20;
   }
   .valley { filter: brightness(.73) saturate(.89) }
 }
@@ -44,15 +44,15 @@ nav a:hover, footer a:hover { text-decoration: underline }
 footer { padding: 34px 0 calc(env(safe-area-inset-bottom) + 34px); color: var(--muted); font-size: 15px }
 footer span { margin-right: auto }
 
-.cta { display: inline-flex; gap: .45em; align-items: center; justify-content: center; color: var(--on); background: var(--brand); border: 1.5px solid transparent; padding: 15px 26px; font-size: 18px; font-weight: 620; border-radius: 100px; box-shadow: 0 6px 16px #0d413422; text-decoration: none }
+.cta { display: inline-flex; gap: .45em; align-items: center; justify-content: center; color: var(--on); background: var(--brand); border: 1.5px solid transparent; padding: 15px 26px; font-size: 18px; font-weight: 620; border-radius: 100px; box-shadow: 0 6px 16px #0d2c5022; text-decoration: none }
 .cta:hover { filter: brightness(1.1) }
-.cta.alt { color: var(--brand); background: var(--paper); border-color: color-mix(in srgb, var(--brand) 28%, transparent); box-shadow: 0 6px 16px #0d413414 }
+.cta.alt { color: var(--brand); background: var(--paper); border-color: color-mix(in srgb, var(--brand) 28%, transparent); box-shadow: 0 6px 16px #0d2c5014 }
 .cta.alt:hover { filter: none; background: color-mix(in srgb, var(--brand) 7%, var(--paper)); border-color: color-mix(in srgb, var(--brand) 48%, transparent) }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 
 /* One way to get Hilltop for whoever is looking, and the others as icons. */
 .get { --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1); position: relative; padding-top: 6px }
-.get .cta { position: relative; overflow: hidden; padding: 18px 34px 18px 28px; font-size: 20px; box-shadow: 0 1px 0 #fff3 inset, 0 10px 26px -6px #0d413466; transition: transform .6s var(--spring), box-shadow .25s; -webkit-tap-highlight-color: transparent }
+.get .cta { position: relative; overflow: hidden; padding: 18px 34px 18px 28px; font-size: 20px; box-shadow: 0 1px 0 #fff3 inset, 0 10px 26px -6px #0d2c5066; transition: transform .6s var(--spring), box-shadow .25s; -webkit-tap-highlight-color: transparent }
 .get .cta::before { content: ""; position: absolute; inset: 0; background: radial-gradient(130px circle at var(--x, 50%) var(--y, 0%), #fff4, transparent 72%); opacity: 0; transition: opacity .3s }
 .get .cta > * { position: relative }
 .get .cta i, .command i { display: grid; flex: none }
@@ -69,10 +69,10 @@ footer span { margin-right: auto }
 
 .ways { display: flex; justify-content: center; align-items: flex-end; gap: clamp(10px, 2.6vw, 22px); margin-top: 30px }
 .way { --near: 0; display: grid; justify-items: center; gap: 9px; width: 84px; color: var(--muted); font-size: 14px; font-weight: 560; text-decoration: none; -webkit-tap-highlight-color: transparent }
-.way i { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 21px; color: var(--brand); background: color-mix(in srgb, var(--paper) 82%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 9%, transparent), 0 8px 20px -8px #0d413440; transform-origin: 50% 100%; transform: scale(calc(1 + var(--near) * .2)); transition: transform .16s ease-out, background .2s, box-shadow .2s }
+.way i { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 21px; color: var(--brand); background: color-mix(in srgb, var(--paper) 82%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 9%, transparent), 0 8px 20px -8px #0d2c5040; transform-origin: 50% 100%; transform: scale(calc(1 + var(--near) * .2)); transition: transform .16s ease-out, background .2s, box-shadow .2s }
 .way svg { width: 38px; height: 38px; overflow: visible }
 .way:hover, .way:focus-visible, .way[aria-expanded="true"] { color: var(--ink) }
-.way:hover i, .way:focus-visible i, .way[aria-expanded="true"] i { background: var(--paper); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 16%, transparent), 0 16px 28px -10px #0d413466 }
+.way:hover i, .way:focus-visible i, .way[aria-expanded="true"] i { background: var(--paper); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 16%, transparent), 0 16px 28px -10px #0d2c5066 }
 .way:focus-visible { outline: 0 }
 .way:focus-visible i { outline: 3px solid var(--gold); outline-offset: 4px }
 .way:active i { transform: scale(.93); transition-duration: .08s }
@@ -84,7 +84,7 @@ footer span { margin-right: auto }
 .note.says-more span + span { opacity: 1; transform: none }
 
 /* What opens under an icon. */
-.panel { position: absolute; z-index: 2; top: var(--under, calc(100% - 26px)); left: 50%; width: min(480px, 100%); padding: 24px 26px; margin-left: calc(min(480px, 100%) / -2); text-align: left; background: var(--paper); border-radius: 26px; box-shadow: 0 34px 70px -22px #0d413470, 0 6px 20px #0d413418, 0 0 0 1px #325b5014; visibility: hidden; opacity: 0; transform: translateY(-10px) scale(.94); transform-origin: var(--at, 50%) 0; transition: transform .16s ease-in, opacity .14s, visibility 0s .16s }
+.panel { position: absolute; z-index: 2; top: var(--under, calc(100% - 26px)); left: 50%; width: min(480px, 100%); padding: 24px 26px; margin-left: calc(min(480px, 100%) / -2); text-align: left; background: var(--paper); border-radius: 26px; box-shadow: 0 34px 70px -22px #0d2c5070, 0 6px 20px #0d2c5018, 0 0 0 1px #325b5014; visibility: hidden; opacity: 0; transform: translateY(-10px) scale(.94); transform-origin: var(--at, 50%) 0; transition: transform .16s ease-in, opacity .14s, visibility 0s .16s }
 .panel.open, html:not(.js) .panel:target { visibility: visible; opacity: 1; transform: none; transition: transform .55s var(--spring), opacity .16s, visibility 0s }
 .panel:focus { outline: 0 }
 .panel { scroll-margin-top: 600px }
@@ -99,7 +99,7 @@ footer span { margin-right: auto }
 .code { width: 148px; height: 148px; flex: none; margin: -4px 0 -4px -4px }
 
 @media (hover: hover) {
-  .get .cta:hover { filter: none; transform: translateY(-2px); box-shadow: 0 1px 0 #fff3 inset, 0 18px 34px -8px #0d413480 }
+  .get .cta:hover { filter: none; transform: translateY(-2px); box-shadow: 0 1px 0 #fff3 inset, 0 18px 34px -8px #0d2c5080 }
   .get .cta:hover::before { opacity: 1 }
   .get .cta:hover:active { transform: scale(.965) }
 }
