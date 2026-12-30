@@ -45,6 +45,39 @@ import XCTest
     }
 
     /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
+    /// Letters on another color, then a picture described in words. Apple's own sheet has a stand-in here.
+    func testAGroupsIcon() throws {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "groups-page"; app.launchEnvironment["HILLTOP_PLAYGROUND"] = "pretend"
+        app.launch()
+        let icon = app.buttons["Change Group Icon"], create = app.buttons["Create a Picture"], words = app.textFields["What should it show?"], use = app.buttons["Use Picture"], done = app.buttons["Done Making"]
+        let checks: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
+        appears(icon, "the group"); keep("group-letters")
+        tap(icon); appears(app.buttons["Pink"], "the colors"); keep("group-choices"); try app.performAccessibilityAudit(for: checks)
+        app.buttons["Pink"].tap()
+        XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "Pink", timeout: 10), "it is \(icon.value ?? "")"); keep("group-color")
+        tap(icon); tap(create); appears(words, "what to write"); XCTAssertFalse(app.buttons["Create"].isEnabled); keep("maker-start")
+        // Return means Create.
+        words.typeText("a red kite over a hill\n"); appears(app.staticTexts["a red kite over a hill"], "Apple's sheet with the words"); tap(done)
+        XCTAssertTrue(use.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the picture never came"); keep("maker-one")
+        tap(app.buttons["Create Another"]); tap(done)
+        let first = app.buttons["Picture 1 of 2"]
+        tap(first); XCTAssertTrue(first.isSelected); keep("maker-several"); try app.performAccessibilityAudit(for: checks)
+        use.tap()
+        XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "Picture", timeout: 10), "it is \(icon.value ?? "")"); keep("group-picture")
+
+        // And one for yourself.
+        app.launchEnvironment["HILLTOP_SCENE"] = "settings"; app.launch()
+        let yours = app.buttons["Change Your Icon"]
+        tap(yours); appears(create, "the way to make one"); keep("your-choices"); create.tap()
+        appears(words, "what to write"); words.typeText("a paper boat"); tap(app.buttons["Create"]); tap(done)
+        XCTAssertTrue(use.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the picture never came"); use.tap()
+        XCTAssertTrue(yours.wait(for: \.stringValue, toEqual: "Picture", timeout: 10), "it is \(yours.value ?? "")"); keep("your-picture")
+        // Without Apple Intelligence nothing speaks of it.
+        app.launchEnvironment["HILLTOP_PLAYGROUND"] = nil; app.launch()
+        tap(yours); appears(app.buttons["Choose Picture"], "the other ways"); XCTAssertFalse(create.exists); keep("your-choices-plain")
+    }
+
     func testYourNameAndDevicesInSettings() {
         continueAfterFailure = false
         app.launchEnvironment["HILLTOP_SCENE"] = "settings-devices-in"
@@ -385,8 +418,18 @@ import XCTest
         XCTAssertFalse(app.buttons["Join"].exists)
         backToList()
         appears(app.buttons["Tiny Kart. 2 people, 1 agent"], "the group"); for one in ["General", "Sound"] { appears(app.buttons[one], one) }
-        keep("group"); app.buttons["Sound"].tap()
+        keep("group")
+        // Its icon is for everyone in it, so Robin sees what you choose, and you see what Robin does.
+        app.buttons["Tiny Kart. 2 people, 1 agent"].tap()
+        let icon = app.buttons["Change Group Icon"]
+        tap(icon); tap(app.buttons["Pink"])
+        XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "Pink", timeout: 10), "it is \(icon.value ?? "")")
+        tap(app.buttons["Close Group Info"]); tap(app.buttons["Sound"])
         appears(box, "the chat again"); _ = rest(box)
+        say("Is the group pink?", in: box); hears("Pink it is")
+        tap(app.buttons["Sound, Tiny Kart"])
+        XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "Picture", timeout: 20), "it is \(icon.value ?? "")"); keep("group-picture-from-robin")
+        tap(app.buttons["Close Group Info"]); appears(box, "the chat again"); _ = rest(box)
 
         // Out of the group, while its chat is open. It stays that way after a restart, until you delete it.
         say("That was all from me", in: box)

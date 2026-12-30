@@ -11,7 +11,7 @@ enum IconChoices {
     var shape: IconShape { if case .letters = self { .group } else { .person } }
 }
 
-extension ChatGroup {
+@MainActor extension ChatGroup {
     /// As VoiceOver says it.
     var iconName: String { icon?.picture == nil ? colorName.capitalized : "Picture" }
     var colorName: String { icon?.color ?? Theme.tileNames[Theme.tiles.firstIndex(of: LetterTile.color(of: self)) ?? 0] }

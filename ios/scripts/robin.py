@@ -69,7 +69,13 @@ def three():
     words = "# Three things before Friday\n\n## Which look?\n- [ ] Painterly\n- [ ] Pixel\n\n## May I move the save files?\n- [ ] Move them\n- [ ] Leave them\n\n## What is the last corner called?\n"
     subprocess.run([*base, "ask", chat, "-", "--as", "Finch"], input=words, check=True, capture_output=True, text=True)
 
-does = {"Finch may ask three things": three, "Sound needs its own chat": sound, "Finch may ask me": asks, "I can hear it too": lambda: run("send", "Sound", "Good ears"),
+def icon():
+    group = run("groups")[0]
+    run("send", "Sound", "Pink it is" if group.get("icon") == {"color": "pink"} else f"It is {group.get('icon')}")
+    run("icon", group["id"], "--group", "--picture=" + picture("kart.png"))
+
+
+does = {"Finch may ask three things": three, "Sound needs its own chat": sound, "Finch may ask me": asks, "I can hear it too": lambda: run("send", "Sound", "Good ears"), "Is the group pink?": icon,
         "That was all from me": lambda: run("remove", run("groups")[0]["id"], "Sam")}
 heard = set()
 listener = subprocess.Popen([*base, "listen", "--json"], stdout=subprocess.PIPE, text=True)
