@@ -177,7 +177,7 @@ struct Sidebar: View {
 
     private func row(_ line: ChatLine, _ chat: Chat, _ today: Date) -> some View {
         // While you search, the one Return goes to is marked, and not the one that is open.
-        let selected = finds || store.picked != nil ? store.pick == .chat(chat.id) : chat.id == store.selection, unread = chat.isUnread
+        let selected = finds || store.picked != nil ? store.pick == .chat(chat.id) : chat.id == store.selection
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Group {
             let behind = Color(selected ? theme.selection : theme.sidebar)

@@ -123,7 +123,7 @@ struct TickMark: View {
         ZStack {
             if on {
                 Circle().fill(Color(theme.button))
-                Image(systemName: "checkmark").font(.system(size: Self.size * 0.5, weight: .bold)).foregroundStyle(Color(theme.onButton))
+                Image(systemName: "checkmark").font(Theme.check(in: Self.size)).foregroundStyle(Color(theme.onButton))
             } else { Circle().strokeBorder(Color(theme.outline), lineWidth: 1.5) }
         }.frame(width: Self.size, height: Self.size).accessibilityHidden(true)
     }

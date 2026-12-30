@@ -25,6 +25,9 @@ public struct Theme: Sendable {
     var type: Font.Type { Font.self }
     #endif
 
+    /// Letters on a tile and the check in a circle. They follow the size of those, not that of the text.
+    static func letters(on tile: CGFloat) -> Font { .system(size: tile * 0.4, weight: .semibold) }
+    static func check(in circle: CGFloat) -> Font { .system(size: circle * 0.5, weight: .bold) }
     /// Behind the letters of a group, which are white in light and dark.
     static let tiles: [UInt32] = [0xC44A1C, 0x7350D8, 0x0B7D70, 0x2F6FBF, 0xB93A78, 0x966000, 0x2E7D43, 0x4C5BC4]
 

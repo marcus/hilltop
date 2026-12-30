@@ -50,7 +50,7 @@ struct LetterTile: View {
     init(_ group: ChatGroup, size: CGFloat = 40) { self.init(group.title, size: size, color: Self.color(of: group.id)) }
     var body: some View {
         // Its size is that of the tile, so it doesn't grow with the text.
-        Text(letters).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color(color == nil ? theme.ink : theme.onButton)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 2)
+        Text(letters).font(Theme.letters(on: size)).foregroundStyle(Color(color == nil ? theme.ink : theme.onButton)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 2)
             .frame(width: size, height: size).background(Color(color ?? theme.control), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             // The name is beside it.
             .accessibilityHidden(true)

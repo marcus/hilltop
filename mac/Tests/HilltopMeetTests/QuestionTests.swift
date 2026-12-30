@@ -291,7 +291,7 @@ private actor Recorder: CommandRunner {
         // It is further back than what is loaded, and comes with what was said around it.
         store.openFromList("kart"); await wait("it opens there") { store.selection == "kart" && store.landing?.reading.message == "ask" }
         XCTAssertEqual(store.readingAt["kart"]?.message, "ask"); XCTAssertTrue(store.messages["kart"]!.contains { $0.id == "ask" }); XCTAssertEqual(store.landing?.asked, true)
-        store.show(store.visibleChats[1].id); store.step(-1, browsing: true)
+        let at = try XCTUnwrap(store.visibleChats.firstIndex { $0.id == "kart" }); store.show(store.visibleChats[at + 1].id); store.step(-1, browsing: true)
         await wait("and again, with the arrow keys") { store.selection == "kart" && store.landing?.count == 2 }; XCTAssertTrue(store.browsing, "the keyboard stays in the list")
         // It can be seen at the end, so the chat is at its end.
         store.scrolled(toBottom: true, in: "kart"); XCTAssertNil(store.landing); XCTAssertNil(store.readingAt["kart"])
