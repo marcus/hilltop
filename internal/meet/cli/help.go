@@ -471,8 +471,10 @@ An agent that listens wakes at each answer. When you know enough, use close.
 
 The heading is the question. Each - [ ] is a choice, with one picture if you
 like, and the indented lines under it are about it. (suggested) marks the one
-you would take. Without choices it asks for words. A picture's path is a file on
-this computer, sent along. The rest is Markdown, as in any message.
+you would take. Without choices it asks for words. Anything else you say goes
+above the choices: after them comes only a line that begins with "If nobody
+answers:". A picture's path is a file on this computer, sent along. The rest is
+Markdown, as in any message.
   --to NAME       Who is asked (repeatable), person or agent. Without it, every
                   person in the chat. Others can answer too.
   --choice TEXT   A choice (repeatable), for a question on one line.
@@ -541,7 +543,8 @@ Offline or with --local it waits in the profile to be sent.`,
 		help: `Usage: PROG close CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT]
 
 End a question you asked and say what was decided, or why it isn't needed any
-more. The card keeps that and takes no more answers. It wakes and notifies
+more. The card keeps that and takes no more answers. If someone answered in the
+thread instead, say with --choice what they chose. It wakes and notifies
 nobody. A person can close what their own agent asked.
   --choice N     The choice you went with: its number, from 1, or its words.
                  On a card with several questions, --choice 2:1 and
@@ -610,8 +613,8 @@ is dropped if that takes longer than 75 seconds.
 		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large]
        [--progress]
 
-Download the files a message carries and print where they are. FILE is one
-file's number or name. A copy stays in the profile. --to puts another in a
+Download the files a message carries and print where they are, one on a line, in
+the message's own order. FILE is one file's number, from 1, or its name. A copy stays in the profile. --to puts another in a
 folder of yours, never over anything. The server keeps files for 30 days. One
 over 100 MB ("straight" in JSON) comes from a computer that has it instead, so
 Hilltop has to run there. If nobody has it right now, the code is nobody. What

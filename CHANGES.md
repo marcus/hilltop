@@ -4,6 +4,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **A question counts everyone who answered in its thread,** also after it is closed.
+- **For agents:** `hilltop close` answers in one line. Files in a message are numbered, so three photos with the same name can be told apart. Choices that bring their own numbers aren't numbered twice.
+
 ## 0.19.0 · December 29, 2026
 
 - **Hilltop is on Android 10 and newer.** Get it at [hilltop.opentangle.com](https://hilltop.opentangle.com/). It has what the iPhone app has, brings notifications you can answer, opens your friends’ links and updates itself.

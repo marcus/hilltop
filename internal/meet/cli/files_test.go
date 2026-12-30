@@ -65,7 +65,7 @@ func TestFilesFromTheCommand(t *testing.T) {
 	}
 
 	out := run("sam", "", "catch-up", chat.ID, "--as", "Scout")
-	want := "    Lap times\n    File: laps one.csv, 9 bytes\n    File: two.txt, 3 bytes\n    To get it: fetch " + chat.ID[:8] + " " + m.ID[:8] + "\n"
+	want := "    Lap times\n    File 1 of 2: laps one.csv, 9 bytes\n    File 2 of 2: two.txt, 3 bytes\n    To get it: fetch " + chat.ID[:8] + " " + m.ID[:8] + "\n"
 	if !strings.Contains(out, want) {
 		t.Fatalf("catch-up printed:\n%s\nwant in it:\n%s", out, want)
 	}

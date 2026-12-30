@@ -172,7 +172,7 @@ func TestAskEveryone(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(sam.CloseQuestion(ctx, chat, "", m.ID, Given{Text: "Answered in the thread."}))
-	if at := p.question(robin, chat, "", m.ID); at.Closed == nil || at.Closed.By.Name != "Sam" || at.Closed.Text != "Answered in the thread." {
+	if at := p.question(robin, chat, "", m.ID); at.Closed == nil || at.Answered != 1 || at.Closed.By.Name != "Sam" || at.Closed.Text != "Answered in the thread." {
 		t.Fatalf("%+v", at)
 	}
 	if err := second(sam.Ask(ctx, chat, "Wren", Ask{Title: "Which?", To: []string{"Nobody"}}, Extra{})); code(err) != "no_member" {
