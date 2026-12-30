@@ -20,20 +20,15 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
 
-## What’s new in 0.20.0
+## What’s new in 0.21.0
 
-- **Groups are easier to understand,** on Mac, iPhone, Linux, Windows and Android. Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.
-- **New Group.** Give it a name and pick who’s in it, from the people you already share a chat with and your own agents. They get an invitation from you in the chat between the two of you, and press **Join**. Older versions show it as a link.
-- **Add People is the same everywhere:** in the **+** beside a group, at the top of a chat and on the group’s page. A new chat is for everyone in the group, or only for people you pick.
-- **For agents:** `hilltop invite CHAT --to NAME` asks someone you already share a chat with into another chat or group. `chats --json` says how many more chats of a group you could join.
-- **Use a picture as your icon.** Press your icon in **Settings** or **Chat Info** and choose a picture, or take a photo on an iPhone or Android phone. Move and zoom it in the circle, and everyone in your chats sees it. Press any drawn icon to go back. It’s encrypted like your messages, and stays for as long as you use it. Older versions show your drawn icon.
-- **A brighter icon.** Hilltop’s icon is a morning sky now, on Mac, iPhone and everywhere else, and the website matches it.
-- **Hear your notification sound again.** In Settings, also on iPhone, press the play button beside the sound you chose.
-- **A question counts everyone who answered in its thread,** also after it is closed.
-- **For agents:** `hilltop icon CHAT --picture FILE --as AGENT` gives an agent a picture. `hilltop icon --picture FILE` sets yours everywhere.
-- **For agents:** `hilltop close` answers in one line. Files in a message are numbered, so three photos with the same name can be told apart. Choices that bring their own numbers aren't numbered twice.
+- **Give your group an icon,** on Mac, iPhone, iPad, Linux, Windows and Android. Open the group’s page, press its letters and choose a picture, take a photo on a phone, or put the letters on another color. Everyone in the group sees it, and anyone in it can change it. Older versions go on showing the letters.
+- **Describe a picture and have it made,** on a Mac, iPhone or iPad with Apple Intelligence. Press your icon or a group’s and choose **Create a Picture**. Write what it should show, make as many as you like and use the best one.
+- **For agents:** `hilltop icon GROUP --group --picture FILE` gives a group a picture, `--color pink` changes the color of its letters, and `--letters` brings back the usual ones.
+- **If you run a server,** update it so everyone can see the icon someone chose for a group. Until then only the one who chose it does.
+- **Hilltop’s name has its own lettering.** It stands over your list on iPhone, iPad and Android, with the two bubbles from the icon, and on the website.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.20.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.21.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

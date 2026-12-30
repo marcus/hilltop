@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.21.0 · December 30, 2026
+
 - **Give your group an icon,** on Mac, iPhone, iPad, Linux, Windows and Android. Open the group’s page, press its letters and choose a picture, take a photo on a phone, or put the letters on another color. Everyone in the group sees it, and anyone in it can change it. Older versions go on showing the letters.
 - **Describe a picture and have it made,** on a Mac, iPhone or iPad with Apple Intelligence. Press your icon or a group’s and choose **Create a Picture**. Write what it should show, make as many as you like and use the best one.
 - **For agents:** `hilltop icon GROUP --group --picture FILE` gives a group a picture, `--color pink` changes the color of its letters, and `--letters` brings back the usual ones.
