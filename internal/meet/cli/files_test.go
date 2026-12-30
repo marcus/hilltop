@@ -77,7 +77,7 @@ func TestFilesFromTheCommand(t *testing.T) {
 	if b, _ := os.ReadFile(paths[0]); string(b) != "lap,time\n" {
 		t.Fatalf("the first file reads %q", b)
 	}
-	if out := run("sam", "", "messages", chat.ID); !strings.Contains(out, "File: two.txt, 3 bytes, at "+paths[1]+"\n") || strings.Contains(out, "To get it") {
+	if out := run("sam", "", "messages", chat.ID); !strings.Contains(out, "File 2 of 2: two.txt, 3 bytes, at "+paths[1]+"\n") || strings.Contains(out, "To get it") {
 		t.Errorf("after fetching:\n%s", out)
 	}
 
