@@ -1151,6 +1151,9 @@ class Store {
   pinGroup(id: string, on: boolean) { return this.#changeGroup(id, on ? 'pin' : 'unpin') }
   wearGroupIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.#changeGroup(id, 'icon', icon) }
   wearGroupPicture(id: string, path: string) { return this.#changeGroup(id, 'icon', '--picture=' + path) }
+  /** The group's own icon, for everyone in it: a color for its letters, or a picture. */
+  setGroupColor(id: string, color: string) { return this.#changeGroup(id, 'icon', '--group', '--color=' + color) }
+  setGroupPicture(id: string, path: string) { return this.#changeGroup(id, 'icon', '--group', '--picture=' + path) }
   async removeFromGroup(id: string, m: Member): Promise<boolean> {
     if (m.mine && m.agent) {
       if (!await this.act(['dismiss', this.group(id)?.general ?? id, '--agent=' + m.agent])) return false

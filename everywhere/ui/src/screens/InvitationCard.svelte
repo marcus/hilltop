@@ -18,7 +18,8 @@
 </script>
 
 <section class="invitation" aria-label="{line} to {title}">
-  <Tile group={{ id: invitation.group, title: invitation.title || '?' }} size={44} />
+  <!-- Its icon is for those in it. -->
+  <Tile group={store.group(invitation.group) ?? { id: invitation.group, title: invitation.title || '?' }} size={44} />
   <div class="says"><h3>{title}</h3><p>{line}</p></div>
   {#if there}<button class="act" onclick={() => store.show(there.id)} aria-label="Open {title}">Open</button>
   {:else if !mine}<button class="act first" disabled={joining} onclick={() => void join()} aria-label="Join {title}">{joining ? 'Joining…' : 'Join'}</button>{/if}

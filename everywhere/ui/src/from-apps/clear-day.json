@@ -39,6 +39,16 @@
     "selection" : "#cfe4fa",
     "sidebar" : "#eff6fd"
   },
+  "tileNames" : [
+    "orange",
+    "purple",
+    "teal",
+    "blue",
+    "pink",
+    "brown",
+    "green",
+    "indigo"
+  ],
   "tiles" : [
     "#c44a1c",
     "#7350d8",

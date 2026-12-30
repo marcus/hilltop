@@ -1,7 +1,7 @@
 import clearDay from '../from-apps/clear-day.json' with { type: 'json' }
 import { isActive, isMe, isUnread, list, notListening, others, whose } from './chats.ts'
 import { idOf } from './icons.ts'
-import type { Author, Chat, ChatGroup, Member, MyAgent, NewChatDraft, NewGroupDraft, OpenChat, Open } from './types'
+import type { Author, Chat, ChatGroup, GroupIcon, Member, MyAgent, NewChatDraft, NewGroupDraft, Open, OpenChat } from './types'
 
 // How groups and their chats read, matching Groups.swift and ChatStore+Groups.swift.
 
@@ -16,7 +16,7 @@ export const isAlone = (c: Chat) => !c.group && !isOpenChat(c) && (c.automatic_t
 export const aloneID = (c: Chat) => 'g' + c.id
 export const aloneGroup = (c: Chat): ChatGroup => ({
   id: aloneID(c), title: c.title, automatic_title: c.automatic_title, server: c.server, state: c.state, note: c.note, members: c.members,
-  general: c.id, chats: [c.id], pinned_at: c.pinned_at, since: c.since, changed: c.changed, alone: true,
+  general: c.id, chats: [c.id], pinned_at: c.pinned_at, since: c.since, changed: c.changed, icon: c.icon, alone: true,
 })
 /** Every group there is: those with chats of their own, and the chats by themselves. */
 export const everyGroup = (groups: ChatGroup[], chats: Chat[]) => [...groups, ...chats.filter(isAlone).map(aloneGroup)]
@@ -152,8 +152,11 @@ export function countLine(members: Member[]): string {
   return [`${people} ${people === 1 ? 'person' : 'people'}`, agents ? `${agents} ${agents === 1 ? 'agent' : 'agents'}` : ''].filter(Boolean).join(', ')
 }
 
-/** The color behind a group's letters. It comes from its ID, so everyone sees the same one. */
-export const tileColor = (id: string) => clearDay.tiles[[...Array(id.length).keys()].reduce((n, i) => n + id.charCodeAt(i), 0) % clearDay.tiles.length]!
+/** The colors there are for a group's letters, by the names the command knows. */
+export const tileColors = clearDay.tileNames.map((name, i) => ({ name, color: clearDay.tiles[i]! }))
+/** The one someone chose, or its usual one. That comes from its ID, so everyone sees the same. */
+export const tileColor = (g: { id: string; icon?: GroupIcon }) =>
+  tileColors.find(c => c.name === g.icon?.color) ?? tileColors[[...Array(g.id.length).keys()].reduce((n, i) => n + g.id.charCodeAt(i), 0) % tileColors.length]!
 
 /** “Tiny Kart” is TK. */
 export const groupLetters = (title: string) => title.trim().split(/\s+/).slice(0, 2).map(w => [...w][0]?.toUpperCase() ?? '').join('')

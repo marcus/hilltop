@@ -135,7 +135,11 @@ export interface Chat {
   automatic_title?: boolean
   /** The newest question that waits for your answer, and how many do. */
   asks?: { message: string; pos?: number; /** Only where the chat doesn't show it. */ thread?: string; title: string; from: Author; count: number }
+  /** What was chosen for it, while it is all of its group. */
+  icon?: GroupIcon
 }
+/** In place of a group's usual letters on its usual color. The picture is an address, empty while it is on its way. */
+export interface GroupIcon { color?: string; picture?: string }
 /** People and agents who can see each other and start chats together. A chat by itself is one too: see `aloneGroup`. */
 export interface ChatGroup {
   id: string; title: string; server?: string; state: string; note?: string; me?: string; agents?: string[]
@@ -147,6 +151,7 @@ export interface ChatGroup {
   automatic_title?: boolean
   /** It's a single chat, and only here called a group. What is done to it is done to that chat. */
   alone?: boolean
+  icon?: GroupIcon
 }
 /** One of the chats anyone in a group can join, whether you're in it or not. */
 export interface OpenChat {

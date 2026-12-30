@@ -9,12 +9,16 @@
   import Panel from './Panel.svelte'
   import Wait from './Wait.svelte'
 
-  /** Move and zoom a picture in the circle others will see it in. */
-  let { path, use, close }: { path: string; use: (path: string) => Promise<unknown>; close: () => void } = $props()
+  /** Move and zoom a picture in the shape others will see it in: a circle for a person, and a `square` like its letters for a group. */
+  let { path, square = false, use, close }: { path: string; square?: boolean; use: (path: string) => Promise<unknown>; close: () => void } = $props()
   const id = newID(), pair = new Pair()
   let file: WaitingFile | undefined, gone = false
   let url = $state(''), crop = $state.raw<Crop>(whole(1, 1)), problem = $state(''), busy = $state(false), wide = $state(0)
-  const circle = $derived(Math.max(wide - 32, 1)), scale = $derived(circle / sideOf(crop))
+  const shown = $derived(Math.max(wide - 32, 1)), scale = $derived(shown / sideOf(crop))
+  const clip = $derived.by(() => {
+    const x = crop.x * scale, y = crop.y * scale, r = shown / 2
+    return square ? `inset(${y - r}px ${crop.w * scale - x - r}px ${crop.h * scale - y - r}px ${x - r}px round calc(${shown * 0.28}px * var(--round)))` : `circle(${r}px at ${x}px ${y}px)`
+  })
 
   async function load() {
     try {
@@ -49,8 +53,8 @@
   }
   function drag(e: PointerEvent) {
     const two = pair.move(e)
-    if (two) crop = moved(zoomed(crop, crop.zoom * two.by), two.x / circle, two.y / circle)
-    else if (from && !pair.two) crop = moved(crop, (e.clientX - from.x) / circle, (e.clientY - from.y) / circle)
+    if (two) crop = moved(zoomed(crop, crop.zoom * two.by), two.x / shown, two.y / shown)
+    else if (from && !pair.two) crop = moved(crop, (e.clientX - from.x) / shown, (e.clientY - from.y) / shown)
     if (from) from = { x: e.clientX, y: e.clientY }
   }
   // The finger that stays goes on from where it is.
@@ -76,9 +80,9 @@
       <!-- What stays outside is still there to move in. -->
       <div class="all" style:width="{crop.w * scale}px" style:height="{crop.h * scale}px" style:transform="translate({wide / 2 - crop.x * scale}px, {wide / 2 - crop.y * scale}px)">
         <img src={url} alt="" draggable="false" /><i></i>
-        <img src={url} alt="" draggable="false" style:clip-path="circle({circle / 2}px at {crop.x * scale}px {crop.y * scale}px)" />
+        <img src={url} alt="" draggable="false" style:clip-path={clip} />
       </div>
-      <b class="ring"></b>
+      <b class="ring" style:border-radius={square ? `calc(${shown * 0.28}px * var(--round))` : '50%'}></b>
     {:else if problem}<p role="alert">{problem}</p>
     {:else}<Wait />{/if}
   </div>
@@ -91,7 +95,7 @@
   .stage:active { cursor: grabbing; }
   .all { position: absolute; left: 0; top: 0; } .all > * { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
   img { background: #fff; } i { background: rgb(0 0 0 / 0.6); }
-  .ring { position: absolute; inset: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1px #fff; pointer-events: none; }
+  .ring { position: absolute; inset: 15px; box-shadow: inset 0 0 0 1px #fff; pointer-events: none; }
   .stage:focus-visible .ring { box-shadow: inset 0 0 0 3px #fff; }
   p { padding: 24px; text-align: center; color: var(--secondary); }
   .zoom { display: flex; align-items: center; gap: 12px; color: var(--secondary); padding: 0 16px; }

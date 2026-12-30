@@ -33,12 +33,18 @@ async function bring(address: string) {
   } catch { asked.delete(address) /* The drawn icon stays, and the next one to ask tries again. */ }
 }
 
+/** A photo by itself, once it is here. */
+export function photoHere(path: string | undefined): string | undefined {
+  const address = photoAt(path), here = address && photos.get(address)
+  if (address && !here) void bring(address)
+  return here
+}
+
 /** An icon as an address for a picture. The outline says person or agent, whatever is inside. A photo takes the drawn one's place once it is here. */
 export function picture(name: string, kind: Kind, photo?: string, dark = false): string {
-  const address = photoAt(photo), here = address && photos.get(address)
-  if (address && !here) void bring(address)
+  const here = photoHere(photo)
   if (here) {
-    const key = kind + dark + address
+    const key = kind + dark + photoAt(photo)
     let url = pictures.get(key)
     if (!url) {
       // A thin line, half of it cut off, so that a bright photo ends on a bright page and a dark one on a dark page.

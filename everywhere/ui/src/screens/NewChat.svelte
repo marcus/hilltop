@@ -40,7 +40,7 @@
   <form onsubmit={e => { e.preventDefault(); void store.startChatIn(group.id) }}>
     <div class="fields">
       <div class="entry">
-        <span aria-hidden="true">In</span><Tile group={unnamed && draft.group.trim() ? { id: group.id, title: draft.group } : group} size={22} />
+        <span aria-hidden="true">In</span><Tile group={unnamed && draft.group.trim() ? { ...group, title: draft.group } : group} size={22} />
         {#if unnamed}<input value={draft.group} oninput={e => update({ group: e.currentTarget.value })} placeholder="Group name" aria-label="Group name" spellcheck="false" autocomplete="off" />
         {:else if groups.length > 1}<button type="button" class="where" onclick={choose} aria-haspopup="menu" aria-label="In: {name}"><span class="line">{name}</span><Glyph name="either" size={13} /></button>
         {:else}<b class="line">{name}</b>{/if}

@@ -1,4 +1,4 @@
-/** The square of a picture that shows in the circle. As `Crop` in the apps, in the picture's own pixels. */
+/** The square of a picture that an icon shows. As `Crop` in the apps, in the picture's own pixels. */
 export interface Crop { w: number; h: number; zoom: number; /** Its middle. */ x: number; y: number }
 export const closest = 4
 

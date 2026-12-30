@@ -75,11 +75,15 @@ func palette(_ name: String) -> [String: String] {
 }
 /// The colors behind the letters of groups, in their order.
 func tiles() -> [String] {
-    let start = theme.range(of: "static let tiles")!.upperBound, open = theme[start...].range(of: "= [")!.upperBound, end = theme[open...].firstIndex(of: "]")!
+    let start = theme.range(of: "static let tiles:")!.upperBound, open = theme[start...].range(of: "= [")!.upperBound, end = theme[open...].firstIndex(of: "]")!
     return theme[open..<end].matches(of: #/0x([0-9A-Fa-f]{6})/#).map { "#" + $0.1.lowercased() }
 }
-struct Colors: Encodable { let light, dark: [String: String], tiles: [String] }
-try encoder.encode(Colors(light: palette("light"), dark: palette("dark"), tiles: tiles())).write(to: URL(fileURLWithPath: out + "/clear-day.json"))
+func tileNames() -> [String] {
+    let start = theme.range(of: "static let tileNames = [")!.upperBound, end = theme[start...].firstIndex(of: "]")!
+    return theme[start..<end].matches(of: #/"(\w+)"/#).map { String($0.1) }
+}
+struct Colors: Encodable { let light, dark: [String: String], tiles, tileNames: [String] }
+try encoder.encode(Colors(light: palette("light"), dark: palette("dark"), tiles: tiles(), tileNames: tileNames())).write(to: URL(fileURLWithPath: out + "/clear-day.json"))
 
 let all = IconCatalog.all.map { e in Drawn(name: e.name, kind: e.kind.rawValue, subject: e.subject, hue: e.hue.rawValue, svg: draw(e.paint)) }
 // Some choices the app makes, to test that the screens make the same ones.

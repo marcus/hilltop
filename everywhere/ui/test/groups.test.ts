@@ -72,7 +72,10 @@ test('how many are in a group, and the color of its letters', () => {
   assert.equal(countLine([sam]), '1 person')
   assert.equal(countLine([sam, wren, robin, { ...lee, state: 'left' }]), '2 people, 1 agent')
   // The same as in the apps: the sum of the letters of the ID, in eight colors.
-  assert.deepEqual(['g', 'ga', 'gab', 'g0f3c'].map(tileColor), ['#4c5bc4', '#c44a1c', '#0b7d70', '#2f6fbf'])
+  assert.deepEqual(['g', 'ga', 'gab', 'g0f3c'].map(id => tileColor({ id }).color), ['#4c5bc4', '#c44a1c', '#0b7d70', '#2f6fbf'])
+  // Someone chose another. One from a newer Hilltop isn't known here.
+  assert.deepEqual(['pink', 'plaid'].map(color => tileColor({ id: 'g', icon: { color, picture: '' } }).name), ['pink', 'indigo'])
+  assert.equal(aloneGroup(chat('c1', 'Climbing', { icon: { color: 'teal' } })).icon?.color, 'teal')
 })
 
 test('a new chat needs a name, and people when it is only for some', () => {
