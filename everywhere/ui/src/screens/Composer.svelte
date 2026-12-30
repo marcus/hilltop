@@ -135,7 +135,7 @@
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as item, i (item.id)}
         <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} aria-label={item.spoken} onmousedown={stays} onclick={() => finish(item)}>
-          {#if item.member}{const f = $derived(faceOf(item.adds && group ? groupRoom(group) : chat, item.member))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />
+          {#if item.member}{const f = $derived(faceOf(item.adds && group ? groupRoom(group) : chat, item.member))}<img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" decoding="sync" />
           {:else}<span class="ev"><Glyph name="everyone" size={16} /></span>{/if}
           <b>{item.label}</b><span>{item.subtitle}</span>
         </button>

@@ -316,7 +316,7 @@
         {/if}
       {/each}
       {#if seen.length}
-        <p class="seen" title={list(seen.map(m => m.name))} aria-label="Seen by {list(seen.map(m => m.name))}">Seen by {#each seen.slice(0, 8) as m (idOf(m))}{const f = $derived(faceOf(chat, m))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />{/each}{#if seen.length > 8}+{seen.length - 8}{/if}</p>
+        <p class="seen" title={list(seen.map(m => m.name))} aria-label="Seen by {list(seen.map(m => m.name))}">Seen by {#each seen.slice(0, 8) as m (idOf(m))}{const f = $derived(faceOf(chat, m))}<img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" decoding="sync" />{/each}{#if seen.length > 8}+{seen.length - 8}{/if}</p>
       {/if}
       {#if news.length}<div class="news">{#each news as first (first.id)}<NewReplies {chat} {first} />{/each}</div>{/if}
       {#if replying.length}

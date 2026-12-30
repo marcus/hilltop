@@ -17,7 +17,7 @@
   <form onsubmit={go}>
     {#if joining.busy && !invitation}<p role="status">Opening…</p>
     {:else if invitation}
-      {#if !own}<Entry label="Your name" bind:value={store.name} oninput={() => store.keep()} icon={joining.icon ?? ''} first maxlength={80} />{/if}
+      {#if !own}<Entry label="Your name" bind:value={store.name} oninput={() => store.keep()} icon={joining.icon ?? ''} photo={store.myPicture} first maxlength={80} />{/if}
       <button class="main" disabled={joining.busy || (!own && !store.name.trim())}>{own ? joining.busy ? 'Opening…' : 'Open Chat' : joining.busy ? 'Joining…' : 'Join'}</button>
     {:else}
       <Entry label="Paste your link" bind:value={pasted} oninput={() => store.pasted(pasted)} first />

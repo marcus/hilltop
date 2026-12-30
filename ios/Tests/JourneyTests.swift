@@ -23,6 +23,27 @@ import XCTest
         XCTAssertEqual(below.frame, place, "the row stays as tall as it was")
     }
 
+    /// Chosen in the system's picker, moved into the circle, and one touch away from a drawn icon again.
+    func testAPictureInPlaceOfYourIcon() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "settings"
+        app.launch()
+        let icon = app.buttons["Change Your Icon"], choose = app.buttons["Choose Picture"]
+        tap(icon); appears(choose, "the way to a picture"); keep("icon-choices")
+        choose.tap()
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '")).firstMatch
+        appears(photo, "the photos"); photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let use = app.buttons["Use Picture"], zoom = app.sliders["Zoom"]
+        appears(use, "the crop"); XCTAssertTrue(use.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the picture never came")
+        zoom.adjust(toNormalizedSliderPosition: 0.3)
+        let picture = app.images["Picture"], middle = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 40, dy: 60))); keep("icon-crop")
+        use.tap()
+        XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "Picture", timeout: 10), "it is \(icon.value ?? "")"); keep("icon-picture")
+        tap(icon); tap(app.buttons["coral songbird"])
+        XCTAssertTrue(icon.wait(for: \.stringValue, toEqual: "coral songbird", timeout: 10), "it is \(icon.value ?? "")")
+    }
+
     /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
     func testYourNameAndDevicesInSettings() {
         continueAfterFailure = false
@@ -1110,4 +1131,5 @@ import XCTest
     }
 }
 
+private extension XCUIElement { var stringValue: String { value as? String ?? "" } }
 private extension CGRect { var isLandscape: Bool { width > height } }

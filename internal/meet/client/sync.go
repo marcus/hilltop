@@ -382,6 +382,14 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 			return err
 		}
 	}
+	// A picture that a server had no room or no way for may go now.
+	if any, err := c.sendPictures(ctx, ch); err != nil {
+		return err
+	} else if any {
+		if err := c.Store.Update(func(tx *sql.Tx) error { return enqueueCardSeat(tx, id) }); err != nil {
+			return err
+		}
+	}
 	// What arrived can call for an answer, such as passing on a pause or
 	// moving a replying sign past a message that just landed.
 	return c.flush(ctx, id)
@@ -929,11 +937,27 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 			sendCard, cardVer = ch.CardDirty > 0, ch.CardDirty // the server's card may need putting right
 		}
 
+		if sendCard {
+			if _, err := c.sendPictures(ctx, ch); err != nil {
+				return err
+			}
+		}
 		var card, marker []byte
+		var files []string
+		var pictures []worn
 		var sealed map[string]marks
 		if err := c.Store.View(func(tx *sql.Tx) error {
 			if sendCard {
-				card, _ = json.Marshal(ownCard(tx, ch))
+				own := ownCard(tx, ch)
+				card, _ = json.Marshal(own)
+				files = []string{}
+				for _, p := range own.Pictures {
+					files = append(files, p.ID)
+				}
+				var err error
+				if pictures, err = wornTx(tx, ch.ID); err != nil {
+					return err
+				}
 			}
 			sealed = ownMarks(tx, ch.ID)
 			err := c.addReplying(tx, ch, sealed)
@@ -948,7 +972,7 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 			if err != nil {
 				return err
 			}
-			req.Card = &sc
+			req.Card, req.Files = &sc, &files
 			if ch.Group == "" {
 				agent := ch.Person == ""
 				req.Agent = &agent
@@ -974,12 +998,23 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 					return err
 				}
 				if sendCard {
+					for _, w := range pictures {
+						if _, err := tx.Exec(`UPDATE pictures SET dirty=0 WHERE chat=? AND member=? AND file=? AND coming=''`, ch.ID, w.member, w.raw); err != nil {
+							return err
+						}
+					}
 					_, e := tx.Exec(`UPDATE chats SET seat_ver=?, card_dirty=CASE WHEN card_dirty=? THEN 0 ELSE card_dirty END WHERE id=?`, res.Ver, cardVer, ch.ID)
 					return e
 				}
 				_, e := tx.Exec(`UPDATE chats SET seat_ver=? WHERE id=?`, res.Ver, ch.ID)
 				return e
 			})
+		}
+		if refusal(err) == proto.ErrFileGone {
+			if err := c.Store.Update(func(tx *sql.Tx) error { return c.pictureAgain(tx, ch.ID, true) }); err != nil {
+				return err
+			}
+			continue
 		}
 		if refusal(err) != proto.ErrStale {
 			return err
@@ -1014,6 +1049,9 @@ func (c *Client) settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) err
 			return err
 		}
 		ch.CardDirty++
+	}
+	if err := settlePicturesTx(tx, ch, rc); err != nil {
+		return err
 	}
 	switch {
 	case ch.Person == "" && rc.Person != "":
@@ -1325,6 +1363,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 			if _, err := tx.Exec(q, ch.ID, base); err != nil {
 				return err
 			}
+		}
+		if err := c.pictureAgain(tx, ch.ID, false); err != nil {
+			return err
 		}
 		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, seat_ver=-1, group_rev=CASE WHEN group_rev<>0 THEN -1 ELSE 0 END, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)
 		return err

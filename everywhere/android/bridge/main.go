@@ -240,6 +240,11 @@ func (r request) call(ctx context.Context) any {
 		if r.args(&f) {
 			return client.RemoveMarks(f)
 		}
+	case "CutPicture":
+		var x, y, side float64
+		if r.args(&id, &x, &y, &side) {
+			return client.CutPicture(id, x, y, side)
+		}
 	case "CloseMarkUp":
 		if r.args(&id) {
 			client.CloseMarkUp(id)

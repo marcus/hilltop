@@ -415,6 +415,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	defer func() { halt(); going.Wait() }()
 	sending := map[[2]string]bool{}
 	resend := map[[2]string]again{}
+	coming, later := map[string]bool{}, map[string]again{} // pictures, by hash
 	wipeRemoved := func(server string) error {
 		halt()
 		going.Wait()
@@ -431,6 +432,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 	drained:
 		clear(sending)
+		clear(coming)
 		clear(resend)
 		clear(retry)
 		clear(unheard)
@@ -466,7 +468,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 		dropped = time.Now()
 		going.Add(1)
-		go func() { defer going.Done(); c.dropGiven() }()
+		go func() { defer going.Done(); c.dropGiven(); c.dropPictures() }()
 	}
 	dropOld()
 	startUploads := func() {
@@ -488,6 +490,47 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				err := c.upload(curCtx, u[0], u[1], func(p Progress) { pass(upload{chat: u[0], entry: u[1], progress: &p}) })
 				pass(upload{chat: u[0], entry: u[1], err: err})
+			}()
+		}
+	}
+
+	// Pictures of the members come beside everything else too. Only an app shows
+	// them. One that can't be had is asked for less and less often.
+	type fetched struct {
+		hash string
+		err  error
+	}
+	pictures := make(chan fetched, 4)
+	lookedAt, lacking := int64(-1), false
+	startPictures := func() {
+		if opt.WakesOnly || opt.As != "" || len(coming) >= 4 {
+			return
+		}
+		var now int64
+		c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT COALESCE(SUM(changed), 0) FROM chats`).Scan(&now)
+		})
+		if now == lookedAt && !lacking {
+			return
+		}
+		lookedAt = now
+		all := c.wantedPictures("")
+		lacking = len(all) > 0
+		for _, w := range all {
+			hash := w.p.hash()
+			if len(coming) >= 4 || coming[hash] || !online[w.chat.Server] || time.Now().Before(later[hash].at) {
+				continue
+			}
+			coming[hash] = true
+			curCtx := uctx
+			going.Add(1)
+			go func() {
+				defer going.Done()
+				err := c.fetchPicture(curCtx, w)
+				select {
+				case pictures <- fetched{hash, err}:
+				case <-curCtx.Done():
+				}
 			}()
 		}
 	}
@@ -695,8 +738,18 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					continue
 				}
 			}
+		case p := <-pictures:
+			delete(coming, p.hash)
+			if p.err != nil {
+				pause := min(max(later[p.hash].pause*2, time.Second), time.Hour)
+				later[p.hash] = again{time.Now().Add(pause), pause}
+			} else {
+				delete(later, p.hash)
+			}
+			startPictures()
 		case <-tick.C:
 			startUploads()
+			startPictures()
 			dropOld()
 			worked := false
 			for id, r := range retry {
@@ -1122,6 +1175,11 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			w := &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Group: r.groupTitle(tx), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
 			if where.thread != where.id {
 				w.Thread = where.thread
+			}
+			for _, m := range hits {
+				if name == "" && m.From != nil {
+					m.From.Picture = r.pictureOf(m.From.Seat, m.From.Agent)
+				}
 			}
 			if w.Thread != "" {
 				to := where.id

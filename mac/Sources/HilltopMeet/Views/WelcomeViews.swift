@@ -49,14 +49,14 @@ private struct EntryField: View {
     @Environment(\.theme) private var theme
     let label: String
     @Binding var text: String
-    var icon: String?
+    var icon: String?, picture: String?
     #if os(macOS)
     var contentType: NSTextContentType? = nil
     #endif
     @FocusState private var focused: Bool
     var body: some View {
         HStack(spacing: 10) {
-            if let icon { MemberIcon(name: icon, kind: .person, size: 32) }
+            if let icon { MemberIcon(name: icon, kind: .person, size: 32, picture: picture) }
             #if os(macOS)
             PlainField(label: label, text: $text).font(theme.type.screenControl).textContentType(contentType).focused($focused)
             #else
@@ -94,7 +94,7 @@ struct JoinView: View {
                 let ownDevice = invitation.ownDevice == true
                 Welcome(title: invitation.text ?? (ownDevice ? "Open this chat on this device" : "\(invitation.inviter) invited you to a chat"), face: invitation.face, problem: joining.problem) {
                     if !ownDevice {
-                        EntryField(label: "Your name", text: $store.keep.name, icon: joining.icon)
+                        EntryField(label: "Your name", text: $store.keep.name, icon: joining.icon, picture: store.profile.picture)
                             .focused($focused).onSubmit(join)
                     }
                     Proceed(
@@ -168,7 +168,7 @@ struct StartView: View {
             }
             if store.isNew { ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) } }
             if asksName {
-                EntryField(label: "Your name", text: $store.keep.name, icon: store.usualIcon())
+                EntryField(label: "Your name", text: $store.keep.name, icon: store.usualIcon(), picture: store.profile.picture)
                     .focused($focus, equals: .name).onSubmit(start)
             }
             if asksTitle {

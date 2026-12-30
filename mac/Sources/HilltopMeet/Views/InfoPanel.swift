@@ -58,6 +58,7 @@ private struct InfoPage: View {
         }
     }
     @State private var choosingIcon = false
+    @State private var choosingPicture = false
     @State private var inviting = false
     @State private var leaving: ChatGroup?
     @FocusState private var editing: Bool
@@ -192,8 +193,11 @@ private struct InfoPage: View {
                 Button { choosingIcon = true } label: { MemberIcon(m, in: chat, size: iconSize) }
                     .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
                     .popover(isPresented: $choosingIcon, arrowEdge: .leading) {
-                        IconPicker(taken: Set(chat.others.compactMap(\.icon)), current: m.icon) { icon in choosingIcon = false; Task { if let ofGroup { await store.setIcon(icon, inGroup: ofGroup.id) } else { await store.setIcon(icon) } } }.modifier(Themed())
+                        IconPicker(taken: Set(chat.others.compactMap(\.icon)), current: m.picture == nil ? m.icon : nil) { choosingIcon = false; choosingPicture = true } choose: { icon in
+                            choosingIcon = false; Task { if let ofGroup { await store.setIcon(icon, inGroup: ofGroup.id) } else { await store.setIcon(icon) } }
+                        }.modifier(Themed())
                     }
+                    .modifier(ChoosesPicture(isPresented: $choosingPicture) { file in Task { if let ofGroup { await store.setPicture(file, inGroup: ofGroup.id) } else { await store.setPicture(file) } } })
             } else { MemberIcon(m, in: chat, size: iconSize) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
@@ -275,10 +279,14 @@ private struct InfoPage: View {
 struct IconPicker: View {
     @Environment(\.theme) private var theme
     var taken: Set<String> = []
+    /// None while there is a picture in its place.
     let current: String?
+    let choosePicture: () -> Void
     let choose: (String) -> Void
     var body: some View {
         ScrollView {
+            Button(action: choosePicture) { Label("Choose Picture…", systemImage: "photo").frame(maxWidth: .infinity) }
+                .buttonStyle(ActionButton(primary: false)).padding([.horizontal, .top], 14)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 6), spacing: 8) {
                 ForEach(IconCatalog.all.filter { $0.kind == .person && !taken.contains($0.name) }) { e in
                     Button { choose(e.name) } label: {

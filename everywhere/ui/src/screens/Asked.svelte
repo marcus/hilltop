@@ -3,6 +3,7 @@
   import { isPicture } from '../lib/files'
   import { partKey } from '../lib/found'
   import { faceOf, idOf, picture as iconOf } from '../lib/icons'
+  import { store } from '../lib/store.svelte'
   import { said } from '../lib/markdown'
   import { stays } from '../lib/press'
   import { type Placed } from '../lib/questions'
@@ -58,7 +59,7 @@
           {#if file}<div class="file"><FileRow {file} {message} /></div>{/if}
         </div>
         <span class="by" style:--room={room} title={chose(o, 'You') || undefined} aria-hidden="true">
-          {#each (o.by ?? []).slice(0, (o.by?.length ?? 0) > 3 ? 2 : 3) as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={iconOf(f.icon, f.kind)} alt="" decoding="sync" />{/each}{#if (o.by?.length ?? 0) > 3}<small>+{o.by!.length - 2}</small>{/if}
+          {#each (o.by ?? []).slice(0, (o.by?.length ?? 0) > 3 ? 2 : 3) as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={iconOf(f.icon, f.kind, f.photo, store.dark)} alt="" decoding="sync" />{/each}{#if (o.by?.length ?? 0) > 3}<small>+{o.by!.length - 2}</small>{/if}
         </span>
       </div>
     {/each}

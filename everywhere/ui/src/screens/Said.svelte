@@ -19,7 +19,7 @@
 </script>
 
 <div class="said">
-  <img src={picture(face.icon, face.kind)} title={who} alt="{who}:" decoding="sync" />
+  <img src={picture(face.icon, face.kind, face.photo, store.dark)} title={who} alt="{who}:" decoding="sync" />
   <div class="all">
     <div class={['words', { folded: !open, more: more && !open }]} bind:this={words}><Blocks {id} text={answer.text!} {names} {opening} /></div>
     {#if more && !open}<button class="link" onclick={() => { opening(); store.opened.add(id) }}>Show All</button>{/if}

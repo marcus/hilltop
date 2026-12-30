@@ -506,7 +506,7 @@ public final class ChatStore {
         if isOlder(chat) || !chat.isActive && forgotten.contains(chat.id) && !chats.contains(where: { $0.id == chat.id }) { return }
         if !chat.isUnread { notifier?.clear(chat.id) }
         // Your own name or icon changed, perhaps from a command line.
-        if let me = chat.me, let was = chats.first(where: { $0.id == chat.id })?.me, (me.name, me.icon) != (was.name, was.icon) { Task { await refreshProfile() } }
+        if let me = chat.me, let was = chats.first(where: { $0.id == chat.id })?.me, (me.name, me.icon, me.picture) != (was.name, was.icon, was.picture) { Task { await refreshProfile() } }
         if looking?.id == chat.id { looking = nil }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
         // The first chat can come from a command line while the window is still greeting you.
@@ -1131,6 +1131,8 @@ public final class ChatStore {
     }
     /// An invitation may be days old. Go by who is here now.
     func withOwnIcon(_ chat: Chat, _ icon: String? = nil) async -> Chat {
+        // A drawn icon would take the place of your picture.
+        guard chat.me?.picture == nil else { return chat }
         let taken = chat.others.compactMap(\.icon)
         guard let icon = icon ?? chat.me?.icon, taken.contains(icon) else { return chat }
         let free = IconCatalog.pick(for: .person, id: chat.me?.id ?? chat.id, taken: taken)
@@ -1164,7 +1166,7 @@ public final class ChatStore {
     /// Agents join from a command line, which has no pictures to choose from. Yours get one here.
     private func giveIcons() {
         for chat in chats where chat.isActive {
-            for m in chat.members where m.mine == true && (m.icon ?? "").isEmpty && iconsAsked.insert(chat.id + m.id).inserted {
+            for m in chat.members where m.mine == true && (m.icon ?? "").isEmpty && m.picture == nil && iconsAsked.insert(chat.id + m.id).inserted {
                 let icon = chat.icons[m.id]!
                 Task { if let after = try? await source.setIcon(icon, in: chat.id, agent: m.agent) { merge(after) } }
             }
@@ -1214,7 +1216,14 @@ public final class ChatStore {
     func finishMyName() async { if namedNow { await useMyName() } }
     func setUsualIcon(_ icon: String) async -> String? {
         do { try await source.setUsualIcon(icon) } catch { return ChatProblem.of(error).message }
-        profile.icon = icon
+        profile.icon = icon; profile.picture = nil
+        await load()
+        return nil
+    }
+    /// A picture in place of your icon, in every chat. The file is a square one that was made for this, and goes afterwards.
+    func setUsualPicture(_ file: URL) async -> String? {
+        defer { try? FileManager.default.removeItem(at: file) }
+        do { profile = try await source.setUsualPicture(file) } catch { return ChatProblem.of(error).message }
         await load()
         return nil
     }
@@ -1225,6 +1234,11 @@ public final class ChatStore {
         guard let chat = selected else { return }
         keep.icon = icon
         await change { try await self.source.setIcon(icon, in: chat.id, agent: nil) }
+    }
+    func setPicture(_ file: URL) async {
+        guard let chat = selected else { return }
+        await change { try await self.source.setPicture(file, in: chat.id, agent: nil) }
+        try? FileManager.default.removeItem(at: file)
     }
     /// The names on their way. Leaving the field and closing Chat Info can both ask for the same one.
     @ObservationIgnored private var renaming: [Chat.ID: String] = [:]

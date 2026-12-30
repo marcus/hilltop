@@ -1,17 +1,31 @@
+import ImageIO
 import SwiftUI
 
-/// A member's icon. A circle is a person and a four-lobed tile is an agent, whatever is drawn inside.
+/// A member's icon, or the picture they have in its place. A circle is a person and a four-lobed tile is an agent, whatever is inside.
 struct MemberIcon: View {
+    @Environment(\.theme) private var theme
     let name: String
     let kind: Member.Kind
     let size: CGFloat
+    /// Where the picture is. The icon is drawn until there is one.
+    let picture: String?
 
     init(_ member: Member, in chat: Chat, size: CGFloat) {
-        self.init(name: member.icon ?? chat.icons[member.id] ?? "", kind: member.kind, size: size)
+        self.init(name: member.icon ?? chat.icons[member.id] ?? "", kind: member.kind, size: size, picture: member.picture)
     }
-    init(name: String, kind: Member.Kind, size: CGFloat) { self.name = name; self.kind = kind; self.size = size }
+    init(name: String, kind: Member.Kind, size: CGFloat, picture: String? = nil) { self.name = name; self.kind = kind; self.size = size; self.picture = picture }
 
     var body: some View {
+        if let picture, let image = Portraits.at(picture, size: size) {
+            Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
+                .frame(width: size, height: size)
+                // A dark photo has an edge on a dark page, and a bright one on a bright page. Half of the line is cut off.
+                .overlay { MemberOutline(kind: kind).stroke(Color(theme.ink).opacity(0.22), lineWidth: size < 28 ? 1.5 : 2) }
+                .clipShape(MemberOutline(kind: kind)).accessibilityHidden(true)
+        } else { drawn }
+    }
+
+    private var drawn: some View {
         Canvas { ctx, s in
             ctx.scaleBy(x: s.width / 100, y: s.height / 100)
             ctx.clip(to: MemberOutline(kind: kind).path(in: CGRect(x: 0, y: 0, width: 100, height: 100)))
@@ -22,20 +36,37 @@ struct MemberIcon: View {
     }
 }
 
+/// The pictures people and agents have, ready to draw. A file never changes, so neither does what it's kept under.
+@MainActor enum Portraits {
+    private static let kept: NSCache<NSString, CGImage> = { let all = NSCache<NSString, CGImage>(); all.totalCostLimit = 32_000_000; return all }()
+
+    /// Small ones come from a smaller copy, which looks better and takes less room.
+    static func at(_ path: String, size: CGFloat) -> CGImage? {
+        guard !path.isEmpty else { return nil }
+        let side = size <= 42 ? 128 : 512, key = "\(side) \(path)" as NSString
+        if let image = kept.object(forKey: key) { return image }
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                                                                          kCGImageSourceThumbnailMaxPixelSize: side] as [CFString: Any] as CFDictionary) else { return nil }
+        kept.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
+    }
+}
+
 struct MemberOutline: Shape {
     let kind: Member.Kind
 
     func path(in rect: CGRect) -> Path {
-        var p = Path()
-        switch kind {
-        case .person: p.addEllipse(in: CGRect(x: 1, y: 1, width: 98, height: 98))
-        case .agent:
-            for x in [28.5, 71.5] { for y in [28.5, 71.5] { p.addEllipse(in: CGRect(x: x - 27.5, y: y - 27.5, width: 55, height: 55)) } }
-            p.addRect(CGRect(x: 28.5, y: 14, width: 43, height: 72))
-            p.addRect(CGRect(x: 14, y: 28.5, width: 72, height: 43))
-        }
-        return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: rect.width / 100, y: rect.height / 100))
+        (kind == .person ? Self.circle : Self.lobes).applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: rect.width / 100, y: rect.height / 100))
     }
+
+    private static let circle = Path(ellipseIn: CGRect(x: 1, y: 1, width: 98, height: 98))
+    /// One line around all four, for a picture's edge.
+    private static let lobes: Path = {
+        var p = Path(CGRect(x: 28.5, y: 14, width: 43, height: 72)).union(Path(CGRect(x: 14, y: 28.5, width: 72, height: 43)))
+        for x in [28.5, 71.5] { for y in [28.5, 71.5] { p = p.union(Path(ellipseIn: CGRect(x: x - 27.5, y: y - 27.5, width: 55, height: 55))) } }
+        return p
+    }()
 }
 
 /// One icon for a chat with one other member, two overlapping for more.

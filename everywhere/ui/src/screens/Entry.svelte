@@ -2,14 +2,15 @@
   import type { Snippet } from 'svelte'
   import type { HTMLInputAttributes } from 'svelte/elements'
   import { picture } from '../lib/icons'
+  import { store } from '../lib/store.svelte'
 
   /** A field on a full screen. Its label is inside it, an icon before it, and whatever is given after it. */
-  let { label, value = $bindable(), icon, first = false, children, ...more }: { label: string; value: string; icon?: string; first?: boolean; children?: Snippet } & Omit<HTMLInputAttributes, 'value'> = $props()
+  let { label, value = $bindable(), icon, photo, first = false, children, ...more }: { label: string; value: string; icon?: string; photo?: string; first?: boolean; children?: Snippet } & Omit<HTMLInputAttributes, 'value'> = $props()
   const put = (el: HTMLElement) => { if (first) el.focus() }
 </script>
 
 <label class={{ plain: icon === undefined }}>
-  {#if icon !== undefined}<img src={picture(icon, 'person')} alt="" />{/if}
+  {#if icon !== undefined}<img src={picture(icon, 'person', photo, store.dark)} alt="" />{/if}
   <input bind:value {@attach put} placeholder={label} aria-label={label} spellcheck="false" autocomplete="off" {...more} />
   {@render children?.()}
 </label>

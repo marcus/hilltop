@@ -23,11 +23,13 @@ import (
 // MyAgent is one of this person's agents, on whichever of their devices.
 type MyAgent struct {
 	// ID tells two agents apart that have one name on two devices.
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Icon   string `json:"icon,omitempty"`
-	Device string `json:"device,omitempty"` // what it is called, when signed in
-	Here   bool   `json:"here,omitempty"`   // on this computer
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Icon string `json:"icon,omitempty"`
+	// Picture is where the one it has in place of that is on this computer.
+	Picture string `json:"picture,omitempty"`
+	Device  string `json:"device,omitempty"` // what it is called, when signed in
+	Here    bool   `json:"here,omitempty"`   // on this computer
 	// Listening is left out when nobody here can know.
 	Listening *bool    `json:"listening,omitempty"`
 	Chats     []string `json:"chats"`
@@ -54,6 +56,20 @@ func (c *Client) myAgents(tx *sql.Tx) ([]MyAgent, error) {
 	if acc == nil {
 		acc = &AccountState{}
 	}
+	pictures := map[[2]string]string{}
+	chats, err := idsOf(tx, `SELECT DISTINCT chat FROM pictures WHERE member<>''`)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range chats {
+		all, err := wornTx(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range all {
+			pictures[[2]string{id, strings.ToLower(w.member)}] = c.shownPicture(w.now())
+		}
+	}
 	rows, err := tx.Query(`SELECT a.name, a.icon, a.device_id, a.device_name, chats.id, chats.grp, ` + firstSQL + ` FROM agents a JOIN chats ON chats.id=a.chat WHERE a.name<>'' AND chats.state='active' ORDER BY a.rowid`)
 	if err != nil {
 		return nil, err
@@ -77,6 +93,7 @@ func (c *Client) myAgents(tx *sql.Tx) ([]MyAgent, error) {
 		}
 		a := &out[i]
 		a.Icon, a.Chats = cmp.Or(a.Icon, icon), append(a.Chats, chat)
+		a.Picture = cmp.Or(a.Picture, pictures[[2]string{chat, strings.ToLower(name)}])
 		if first {
 			group = chat
 		}
@@ -197,6 +214,9 @@ func (c *Client) seatAgent(tx *sql.Tx, ch *chatRow, name, icon string, from int6
 		delete(a.AgentTombstones, key)
 		a.AgentMeta[key] = ts
 	})
+	if err := c.wearAsElsewhere(tx, ch.ID, name, icon, devID); err != nil {
+		return false, err
+	}
 	if err := saveOwnCard(tx, ch); err != nil {
 		return false, err
 	}

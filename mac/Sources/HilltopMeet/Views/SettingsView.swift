@@ -246,6 +246,7 @@ private struct You: View {
     @Environment(\.motion) private var motion
     let store: ChatStore
     @State private var choosing = false
+    @State private var choosingPicture = false
     @State private var iconProblem: String?
     /// Shown while it's being saved.
     @State private var chosen: String?
@@ -258,13 +259,14 @@ private struct You: View {
         Binding { store.keep.myName ?? store.profile.name } set: { store.draftMyName($0.replacingOccurrences(of: "\n", with: " ")) }
     }
     private var icon: String { chosen ?? store.knownIcon ?? "" }
+    private var picture: String? { chosen == nil ? store.profile.picture : nil }
 
     var body: some View {
         VStack(spacing: 0) {
             StartsAtRest(resting: store.keep.myName == nil).frame(width: 0, height: 0)
             Button { choosing = true } label: {
-                MemberIcon(name: icon, kind: .person, size: 96)
-                    .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
+                MemberIcon(name: icon, kind: .person, size: 96, picture: picture)
+                    .id(picture ?? icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
                     .overlay(alignment: .bottom) {
                         // As on your picture in System Settings.
                         Text("Edit").font(theme.type.detail.weight(.medium)).foregroundStyle(Color(theme.onButton))
@@ -273,14 +275,15 @@ private struct You: View {
                     .clipShape(Circle()).contentShape(Circle())
             }
             .buttonStyle(PressFeedback()).onHover { pointingAtIcon = $0 }
-            .animation(motion.quick, value: pointingAtIcon).animation(motion.slide, value: icon)
+            .animation(motion.quick, value: pointingAtIcon).animation(motion.slide, value: picture ?? icon)
             .help("Change Your Icon").accessibilityLabel("Change Your Icon")
             .popover(isPresented: $choosing, arrowEdge: .trailing) {
-                IconPicker(current: icon) { one in
+                IconPicker(current: picture == nil ? icon : nil) { choosing = false; choosingPicture = true } choose: { one in
                     choosing = false; chosen = one
                     Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
                 }.modifier(Themed())
             }
+            .modifier(ChoosesPicture(isPresented: $choosingPicture) { file in Task { iconProblem = await store.setUsualPicture(file) } })
 
             // The words set the size, and the field lies over them, so its outline stays close.
             Text(name.wrappedValue.allSatisfy(\.isWhitespace) ? "Your Name" : name.wrappedValue).font(theme.type.screenTitle).multilineTextAlignment(.center)

@@ -184,10 +184,14 @@ type StateResponse struct {
 }
 
 type PutSeat struct {
-	Card   *Sealed `json:"card,omitempty"`
-	Agent  *bool   `json:"agent,omitempty"`
-	Marker *Sealed `json:"marker,omitempty"`
-	On     *int64  `json:"on,omitempty"`
+	Card *Sealed `json:"card,omitempty"`
+	// Files are all those the card carries, which are the members' pictures. The
+	// server lets go of any it had for the card before. Without it they stay, as
+	// for an app that doesn't know of them.
+	Files  *[]string `json:"files,omitempty"`
+	Agent  *bool     `json:"agent,omitempty"`
+	Marker *Sealed   `json:"marker,omitempty"`
+	On     *int64    `json:"on,omitempty"`
 }
 
 // EndRequest leaves (the seat itself signs) or removes (the eldest signs).

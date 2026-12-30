@@ -32,6 +32,7 @@ The palette is Clear Day, in `Theme`. Every color comes from there, in light and
 - White page, pale sky sidebar, one blue. Blue means you can press it, it's selected, or it's you. It never decorates.
 - Red is for something that failed or can't be undone. Nothing else is red.
 - The icons are the bright part of the screen. Keep everything around them plain.
+- A picture in place of an icon keeps the outline, a circle for a person and four lobes for an agent. A thin line follows its edge, so a dark one doesn’t vanish on a dark page or a bright one on a light page.
 - Body text has a contrast of at least 7:1. Secondary text and button labels, including disabled ones, reach 4.5:1. Use the button fill with white text and the accent for links. Keep the same contrast when pressed or when the window is inactive.
 - Dark is designed, not inverted. Look at both every time.
 

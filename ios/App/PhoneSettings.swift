@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -29,6 +30,7 @@ struct PhoneSettings: View {
         }
     }
     private var icon: String { chosen ?? store.knownIcon ?? "" }
+    private var picture: String? { chosen == nil ? store.profile.picture : nil }
 
     var body: some View {
         NavigationStack {
@@ -65,7 +67,7 @@ struct PhoneSettings: View {
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Settings", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(isPresented: $choosingIcon) {
-                IconGrid(current: icon) { one in
+                IconGrid(current: picture == nil ? icon : nil) { file in Task { iconProblem = await store.setUsualPicture(file) } } choose: { one in
                     chosen = one
                     Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
                 }
@@ -156,14 +158,14 @@ struct PhoneSettings: View {
         VStack(spacing: 8) {
             Button { choosingIcon = true } label: {
                 VStack(spacing: 8) {
-                    MemberIcon(name: icon, kind: .person, size: 96)
-                        .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
+                    MemberIcon(name: icon, kind: .person, size: 96, picture: picture)
+                        .id(picture ?? icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
                     Text("Edit").font(.secondaryText).foregroundStyle(Color(theme.accent))
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(PressFeedback()).animation(motion.slide, value: icon)
-            .accessibilityLabel("Change Your Icon").accessibilityValue(IconCatalog.entry(named: icon)?.description ?? "")
+            .buttonStyle(PressFeedback()).animation(motion.slide, value: picture ?? icon)
+            .accessibilityLabel("Change Your Icon").accessibilityValue(picture == nil ? IconCatalog.entry(named: icon)?.description ?? "" : "Picture")
             if let iconProblem { trouble(iconProblem).multilineTextAlignment(.center) }
         }
         .frame(maxWidth: .infinity)
@@ -211,10 +213,20 @@ struct IconGrid: View {
     let current: String?
     /// Others in the chat already have these.
     var taken: Set<String> = []
+    /// A picture in place of an icon, as a file made for this.
+    let use: (URL) -> Void
     let choose: (String) -> Void
+    @State private var picking = false
+    @State private var picked: PhotosPickerItem?
+    @State private var shooting = false
+    @State private var chosen: ChosenPicture?
 
     var body: some View {
         ScrollView {
+            HStack(spacing: 12) {
+                source("Choose Picture", "photo.on.rectangle") { picking = true }
+                if Camera.isHere { source("Take Photo", "camera") { shooting = true } }
+            }.padding([.horizontal, .top], 20)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 12)], spacing: 12) {
                 ForEach(IconCatalog.all.filter { $0.kind == .person && !taken.contains($0.name) }) { e in
                     Button { dismiss(); choose(e.name) } label: {
@@ -225,6 +237,21 @@ struct IconGrid: View {
             }.padding(20)
         }
         .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page))).navigationTitle("Your Icon").navigationBarTitleDisplayMode(.inline)
+        // The system's own picker. Hilltop gets the one you choose and can't see the rest, so iOS has nothing to ask.
+        .photosPicker(isPresented: $picking, selection: $picked, matching: .images)
+        .onChange(of: picked) {
+            guard let item = picked else { return }
+            picked = nil; chosen = .data { try await item.loadTransferable(type: Data.self) }
+        }
+        .modifier(TakesPhoto(isPresented: $shooting) { photo in let data = photo.jpegData(compressionQuality: 0.95); chosen = .data { data } })
+        .fullScreenCover(item: $chosen) { PictureCrop(chosen: $0) { dismiss(); use($0) }.modifier(Themed()) }
+    }
+
+    private func source(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.button).foregroundStyle(Color(theme.ink)).frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color(theme.control), in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(PressFeedback())
     }
 }
 

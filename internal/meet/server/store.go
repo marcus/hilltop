@@ -750,6 +750,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 }
 
 func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error) {
+	var gone []fileRef
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
@@ -765,6 +766,11 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 			b, _ := json.Marshal(r.Card)
 			if _, err := tx.Exec(`UPDATE seats SET card=? WHERE chat=? AND id=?`, b, chat, s.id); err != nil {
 				return err
+			}
+			if r.Files != nil {
+				if gone, err = carry(tx, chat, s.id, *r.Files); err != nil {
+					return err
+				}
 			}
 		}
 		if r.Agent != nil {
@@ -788,6 +794,7 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 		c = heads(tx, chat)
 		return err
 	})
+	d.dropBlobs(gone, err)
 	return
 }
 
@@ -886,6 +893,10 @@ func endOne(tx *sql.Tx, x groupChat, target, by, after string, sig []byte, at in
 		return c, err
 	}
 	if _, err = tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=?`, chat, target); err != nil {
+		return c, err
+	}
+	// The pictures on its card. The next sweep takes them off the disk.
+	if _, err = tx.Exec(`DELETE FROM files WHERE chat=? AND seat=? AND pos=?`, chat, target, onCard); err != nil {
 		return c, err
 	}
 	c = heads(tx, chat)
@@ -1360,6 +1371,14 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			var hasEmailCodes bool
 			if hasEmailCodes, err = hasColumn(tx, "email_codes", "id"); err == nil && hasEmailCodes {
 				_, err = tx.Exec(`DELETE FROM email_codes`)
+			}
+		}
+		if err == nil {
+			// A snapshot has no files. The apps send their pictures again as soon as
+			// they are back, which may be before the first sweep has noticed.
+			var hasFiles bool
+			if hasFiles, err = hasColumn(tx, "files", "pos"); err == nil && hasFiles {
+				_, err = tx.Exec(`DELETE FROM files WHERE pos=?`, onCard)
 			}
 		}
 		if err == nil {

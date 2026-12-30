@@ -45,6 +45,7 @@ var valueFlags = map[string]bool{
 	"as":          true,
 	"name":        true,
 	"icon":        true,
+	"picture":     true,
 	"server":      true,
 	"agent":       true,
 	"limit":       true,
@@ -361,11 +362,20 @@ chat has. On a device link from device-link, --name is optional and --agent is
 not allowed.`,
 	},
 	"icon": {
+		flags: []string{"picture"},
 		help: `Usage:
   PROG icon ICON
   PROG icon CHAT ICON [--as AGENT]
+  PROG icon --picture FILE
+  PROG icon CHAT --picture FILE [--as AGENT]
 
-Set your usual icon across chats, or set the icon for one chat, group or agent.`,
+Set your usual icon across chats, or set the icon for one chat, group or agent.
+
+--picture uses a photo or any other JPEG, PNG, WebP or GIF. Its middle is cut
+out square and made small, and nothing else in the file goes along, such as
+where a photo was taken. Everyone in the chat sees it, inside a circle for a
+person and four lobes for an agent, so keep what matters away from the corners.
+Choosing a drawn icon takes it off again.`,
 	},
 	"chats": {
 		flags: []string{"by-use"},

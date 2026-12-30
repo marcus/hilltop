@@ -52,20 +52,23 @@ type ChatView struct {
 }
 
 type Member struct {
-	Seat       string `json:"seat"`
-	Agent      string `json:"agent,omitempty"`
-	Name       string `json:"name"`
-	Label      string `json:"label"` // "Scout (Sam's agent)"
-	Icon       string `json:"icon,omitempty"`
-	Kind       string `json:"kind"` // person or agent
-	Owner      string `json:"owner,omitempty"`
-	Mine       bool   `json:"mine,omitempty"` // on this installation
-	State      string `json:"state"`          // in, left, removed or lost
-	InvitedBy  string `json:"invited_by,omitempty"`
-	ReadTo     int64  `json:"read_to"`              // in the chat
-	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
-	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
-	DeviceName string `json:"device_name,omitempty"`
+	Seat  string `json:"seat"`
+	Agent string `json:"agent,omitempty"`
+	Name  string `json:"name"`
+	Label string `json:"label"` // "Scout (Sam's agent)"
+	Icon  string `json:"icon,omitempty"`
+	// Picture is where the one they have in place of the icon is on this
+	// computer. It is empty while that is on its way.
+	Picture    *string `json:"picture,omitempty"`
+	Kind       string  `json:"kind"` // person or agent
+	Owner      string  `json:"owner,omitempty"`
+	Mine       bool    `json:"mine,omitempty"` // on this installation
+	State      string  `json:"state"`          // in, left, removed or lost
+	InvitedBy  string  `json:"invited_by,omitempty"`
+	ReadTo     int64   `json:"read_to"`              // in the chat
+	CanRemove  bool    `json:"can_remove,omitempty"` // this installation may remove them
+	DeviceID   string  `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
+	DeviceName string  `json:"device_name,omitempty"`
 	// Waiting is an agent that was added and whose computer hasn't answered.
 	// Listening says whether anything on this computer listens for one that is
 	// here, and is left out when nobody can know.
@@ -84,7 +87,10 @@ type Author struct {
 	Name  string `json:"name"`
 	Label string `json:"label"`
 	Icon  string `json:"icon,omitempty"`
-	Mine  bool   `json:"mine,omitempty"`
+	// Picture is where the one they have in place of the icon is. Only a
+	// notification says so. Anywhere else the members of the chat do.
+	Picture string `json:"picture,omitempty"`
+	Mine    bool   `json:"mine,omitempty"`
 }
 
 type Reply struct {
@@ -170,6 +176,7 @@ type roster struct {
 	replying     map[Ref][]Replying
 	group        bool // whether other chats stand beside this one
 	contacts     map[string][]byte
+	worn         []worn // the pictures at this seat, also those others can't see yet
 	asking       string // the member of this seat who looks, empty for the person
 	err          error  // why the reactions to a message could not be read
 }
@@ -187,6 +194,10 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	}
 	r.asking, _ = actor(tx, ch, "") // unless someone else is named
 	r.group = ch.Group != "" || hasOthers(tx, ch.ID)
+	var err error
+	if r.worn, err = wornTx(tx, ch.ID); err != nil {
+		return nil, err
+	}
 	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>''`, ch.ID); err == nil {
 		for arows.Next() {
 			var name, devID, devName string
@@ -276,6 +287,32 @@ func agentLabel(card Card, agent string) string {
 		return agent
 	}
 	return agent + " (" + owner + "'s agent)"
+}
+
+// picture is where a member's picture is on this computer. Someone who has left
+// has none, as the server let go of it.
+func (r *roster) picture(m memberRow, agent string) *string {
+	p := m.card.Pictures[agent]
+	if m.seat == r.ch.Seat {
+		p = wornBy(r.worn, agent).now()
+	}
+	if p == nil || m.state != "in" {
+		return nil
+	}
+	at := r.c.shownPicture(p)
+	return &at
+}
+
+// pictureOf is the same for whoever is at a seat, or empty.
+func (r *roster) pictureOf(seat, agent string) string {
+	for _, m := range r.rows {
+		if m.seat == seat {
+			if at := r.picture(m, agent); at != nil {
+				return *at
+			}
+		}
+	}
+	return ""
 }
 
 func (r *roster) author(seat, agent string) *Author {
@@ -383,7 +420,7 @@ func (r *roster) members() []Member {
 		}
 		mine := m.seat == r.ch.Seat
 		if m.card.Person != "" {
-			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Kind: "person", Mine: mine, State: m.state,
+			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Picture: r.picture(m, ""), Kind: "person", Mine: mine, State: m.state,
 				Contact: hex.EncodeToString(r.contacts[m.seat]), InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
 		}
 		owner := m.card.Person
@@ -391,7 +428,7 @@ func (r *roster) members() []Member {
 			owner = m.card.Owner
 		}
 		for _, a := range m.card.Agents {
-			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
+			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Picture: r.picture(m, a), Kind: "agent", Owner: owner, Mine: mine,
 				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"}
 			device, waiting := r.waiting[Ref{Seat: m.seat, Agent: a}]
 			if mem.Waiting = waiting && m.state == "in"; mine {

@@ -259,6 +259,45 @@ func (h *Client) CloseMarkUp(id string) {
 	delete(h.album.drawn, id+toDrawOn)
 }
 
+// Cut is the part of a waiting picture that goes into someone's icon.
+type Cut struct {
+	Path string `json:"path,omitempty"`
+	Outcome
+}
+
+// CutPicture writes the square that starts at x and y down as a file. All three
+// are parts of the picture's width. The command makes the small copy others get.
+func (h *Client) CutPicture(id string, x, y, side float64) Cut {
+	failed := Cut{Outcome: Outcome{&Problem{"no_picture", "Hilltop can’t use this picture. Try another one."}}}
+	h.album.mu.Lock()
+	drawn := h.album.drawn[id+toDrawOn]
+	h.album.mu.Unlock()
+	im, _, err := image.Decode(bytes.NewReader(drawn)) // our own copy
+	if err != nil || !plainID.MatchString(id) {
+		return failed
+	}
+	all := im.Bounds()
+	at := func(part float64) int { return int(math.Round(part * float64(all.Dx()))) }
+	from := image.Rect(0, 0, at(side), at(side)).Add(image.Pt(at(x), at(y))).Add(all.Min).Intersect(all)
+	if from.Empty() {
+		return failed
+	}
+	square := image.NewRGBA(image.Rect(0, 0, from.Dx(), from.Dy()))
+	draw.Draw(square, square.Rect, im, from.Min, draw.Src)
+	path := filepath.Join(room(), id, "icon.png")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err == nil {
+		err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(f, square)
+		if e := f.Close(); err == nil {
+			err = e
+		}
+	}
+	if err != nil {
+		return Cut{Outcome: Outcome{noRoom}}
+	}
+	return Cut{Path: path}
+}
+
 // TakeSent copies a picture somebody sent, to draw on.
 func (h *Client) TakeSent(id, chat, message, file string) WaitingFile {
 	turn := h.turn.Load()

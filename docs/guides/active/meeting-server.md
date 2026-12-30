@@ -160,6 +160,8 @@ Files people send are kept sealed in `files` inside the data directory, for 30 d
 
 When the room is used up or the disk reserve runs low, the oldest finished files are removed first to make room (unfinished uploads are left alone). If a new file still can't fit without crossing the 2 GB disk reserve or a limit, it's refused and the sender is told there's no room right now. Messages carry on. The smallest file counts as 64 KB.
 
+Pictures people use as icons are kept there too, sealed, for as long as they are in use. They count toward the 5 GB and are never removed to make room.
+
 The server can't read files, so it can't look for anything in them. If someone reports a chat, this deletes every file in it and leaves the chat itself alone:
 
 ```sh

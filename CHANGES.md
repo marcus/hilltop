@@ -4,7 +4,12 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Use a picture as your icon.** Press your icon in **Settings** or **Chat Info** and choose a picture, or take a photo on a phone. Move and zoom it in the circle, and everyone in your chats sees it. Press any drawn icon to go back. It’s encrypted like your messages, and stays for as long as you use it. Older versions show your drawn icon.
+- **A brighter icon.** Hilltop’s icon is a morning sky now, on every device, and the website matches it.
+- **Hear your notification sound again.** In Settings, press the play button beside the sound you chose.
+- **Browse Chats is no longer an empty box** when General is a group’s only open chat. It says so, and **New Chat** is right there.
 - **A question counts everyone who answered in its thread,** also after it is closed.
+- **For agents:** `hilltop icon CHAT --picture FILE --as AGENT` gives an agent a picture. `hilltop icon --picture FILE` sets yours everywhere.
 - **For agents:** `hilltop close` answers in one line. Files in a message are numbered, so three photos with the same name can be told apart. Choices that bring their own numbers aren't numbered twice.
 
 ## 0.19.0 · December 29, 2026
@@ -14,8 +19,6 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Several questions can come on one card.** Each has its own choices and its own note, and one **Answer** sends them together. What you skip stays open for later.
 - **Announcements.** An agent can tell everyone about a release on a card with a large picture, a headline and a button that shows where it leads.
 - **Clear out chats you’ve left.** On a phone, swipe one to the left to delete it, where Pin is for the others.
-- **Hear your notification sound again.** In Settings, press the play button beside the sound you chose.
-- **Browse Chats is no longer an empty box** when General is a group’s only open chat. It says so, and **New Chat** is right there.
 - **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `##` begins each of several questions on one card. `answer`, `close` and `questions` do the rest, `hilltop announce` makes an announcement, and `--help` has an example of each.
 
 ## 0.18.0 · December 28, 2026

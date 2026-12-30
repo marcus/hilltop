@@ -7,19 +7,17 @@ import UniformTypeIdentifiers
 /// Adds photos and files to the message being written.
 struct AddFiles: View {
     @Environment(\.theme) private var theme
-    @Environment(\.openURL) private var openURL
     let store: ChatStore, place: String
     @State private var picking = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var shooting = false
-    @State private var refused = false
     @State private var browsing = false
     private var room: Int { max(WaitingRoom.most - store.waiting(in: place).count, 1) }
 
     var body: some View {
         Menu {
             Button("Photos", systemImage: "photo.on.rectangle") { picking = true }
-            if Camera.isHere { Button("Camera", systemImage: "camera", action: shoot) }
+            if Camera.isHere { Button("Camera", systemImage: "camera") { shooting = true } }
             Button("Files", systemImage: "folder") { browsing = true }
         } label: {
             Image(systemName: "plus").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large).foregroundStyle(Color(theme.ink))
@@ -35,22 +33,36 @@ struct AddFiles: View {
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { chosen in
             if case .success(let urls) = chosen { add(urls.map(Incoming.file)) }
         }
-        .fullScreenCover(isPresented: $shooting) { Camera { add([PickedFiles.shot($0, at: .now)]) }.ignoresSafeArea() }
-        .alert("Hilltop can’t use the camera", isPresented: $refused) {
-            Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("You can allow it in Settings.") }
+        .modifier(TakesPhoto(isPresented: $shooting) { add([PickedFiles.shot($0, at: .now)]) })
     }
 
     private func add(_ items: [Incoming]) { store.attach(items, in: ChatStore.parts(place).thread) }
+}
 
-    /// iOS asks the first time, and only when someone wants to take a photo.
-    private func shoot() {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: shooting = true
-        case .notDetermined: Task { shooting = await AVCaptureDevice.requestAccess(for: .video) }
-        default: refused = true
-        }
+/// Opens the camera for one photo. iOS asks the first time, and only when someone wants to take one.
+struct TakesPhoto: ViewModifier {
+    @Environment(\.openURL) private var openURL
+    @Binding var isPresented: Bool
+    let take: (UIImage) -> Void
+    @State private var shooting = false
+    @State private var refused = false
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isPresented) {
+                guard isPresented else { return }
+                isPresented = false
+                switch AVCaptureDevice.authorizationStatus(for: .video) {
+                case .authorized: shooting = true
+                case .notDetermined: Task { shooting = await AVCaptureDevice.requestAccess(for: .video) }
+                default: refused = true
+                }
+            }
+            .fullScreenCover(isPresented: $shooting) { Camera(take: take).ignoresSafeArea() }
+            .alert("Hilltop can’t use the camera", isPresented: $refused) {
+                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("You can allow it in Settings.") }
     }
 }
 
@@ -125,8 +137,8 @@ enum PickedFiles {
     }
 }
 
-/// The system's camera. It takes one photo, which goes into the message box.
-private struct Camera: UIViewControllerRepresentable {
+/// The system's camera. It takes one photo.
+struct Camera: UIViewControllerRepresentable {
     static var isHere: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
     @Environment(\.dismiss) private var dismiss
     let take: (UIImage) -> Void

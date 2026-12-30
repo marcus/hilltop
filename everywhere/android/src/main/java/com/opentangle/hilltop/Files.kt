@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -26,6 +28,7 @@ class Files(private val screen: MainActivity, private val client: Client) {
     private val clipboard get() = screen.getSystemService(ClipboardManager::class.java)
     private var choosing: ((Any) -> Unit)? = null
     private var camera: Uri? = null
+    private var forIcon = false
     private val incoming = mutableListOf<String>()
     private var text = ""
     private var outside = false
@@ -66,28 +69,44 @@ class Files(private val screen: MainActivity, private val client: Client) {
 
     private fun uri(file: File) = FileProvider.getUriForFile(screen, "${screen.packageName}.handoff", file)
 
+    private fun photo() = File.createTempFile("Photo", ".jpg", File(screen.cacheDir, "handoff/camera").apply { mkdirs() })
+
+    // Go reads no HEIC, which many phones take their photos in.
+    private fun readable(address: String): String {
+        val from = Uri.parse(address)
+        if (resolver.getType(from) !in setOf("image/heic", "image/heif")) return address
+        val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, from)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(maxOf(1, minOf(info.size.width, info.size.height) / 1024))
+        }
+        val file = photo()
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        return uri(file).toString()
+    }
+
+    // "Photo" is one picture for an icon.
     @Suppress("DEPRECATION")
     fun choose(source: String, reply: (Any) -> Unit) {
         choosing = reply
+        forIcon = source == "Photo"
         try {
             val intent = when {
                 source == "Camera" -> {
-                    val folder = File(screen.cacheDir, "handoff/camera").apply { mkdirs() }
-                    camera = uri(File.createTempFile("Photo", ".jpg", folder))
+                    camera = uri(photo())
                     Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                         putExtra(MediaStore.EXTRA_OUTPUT, camera)
                         clipData = ClipData.newRawUri("Photo", camera)
                         addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }
-                source == "Photos" && Build.VERSION.SDK_INT >= 33 -> Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                source.startsWith("Photo") && Build.VERSION.SDK_INT >= 33 -> Intent(MediaStore.ACTION_PICK_IMAGES).apply {
                     type = "image/*"
-                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(30, MediaStore.getPickImagesMaxLimit()))
+                    if (!forIcon) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(30, MediaStore.getPickImagesMaxLimit()))
                 }
                 else -> Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = if (source == "Photos") "image/*" else "*/*"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    type = if (source.startsWith("Photo")) "image/*" else "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !forIcon)
                 }
             }
             screen.startActivityForResult(intent, if (source == "Camera") CAMERA else PICK)
@@ -113,7 +132,10 @@ class Files(private val screen: MainActivity, private val client: Client) {
         // The system may have remade the whole activity while the picker was open.
         val reply = choosing
         choosing = null
-        if (reply != null) reply(JSONArray(picked)) else if (picked.isNotEmpty()) {
+        if (reply != null && forIcon && picked.isNotEmpty()) client.files.execute {
+            val ready = try { readable(picked[0]) } catch (_: Exception) { picked[0] }
+            screen.runOnUiThread { reply(JSONArray(listOf(ready))) }
+        } else if (reply != null) reply(JSONArray(picked)) else if (picked.isNotEmpty()) {
             incoming.addAll(picked)
             screen.event("given", null)
         }

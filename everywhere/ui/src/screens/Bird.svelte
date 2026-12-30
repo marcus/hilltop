@@ -1,10 +1,11 @@
 <script lang="ts">
   import { birdOf, picture } from '../lib/icons'
   import { still } from '../lib/motion'
+  import { store } from '../lib/store.svelte'
 
   /** Your bird in an empty chat, which hops now and then. When someone joins, it meets theirs. Nothing runs between hops but a clock. */
-  let { icon, kind, size, greets }: { icon: string; kind: 'person' | 'agent'; size: number; /** Tweets once, this many seconds after it is there, and then rests. */ greets?: number } = $props()
-  const beak = $derived(birdOf(icon))
+  let { icon, photo, kind, size, greets }: { icon: string; photo?: string; kind: 'person' | 'agent'; size: number; /** Tweets once, this many seconds after it is there, and then rests. */ greets?: number } = $props()
+  const beak = $derived(photo ? undefined : birdOf(icon))
   /** From 0 to 1 while it tweets. */
   let at = $state(0)
   const hop = $derived(Math.sin(Math.PI * Math.min(1, at / 0.66)))
@@ -31,7 +32,7 @@
 </script>
 
 <span style:width="{size}px" style:height="{size}px" style:transform={at ? `translateY(${-5 * hop}px) rotate(${-7 * hop}deg)` : undefined} aria-hidden="true">
-  <img src={picture(icon, kind)} alt="" decoding="sync" />
+  <img src={picture(icon, kind, photo, store.dark)} alt="" decoding="sync" />
   {#if marks}<svg viewBox="0 0 100 100" opacity={Math.min(1, (at - 0.1) * 5, (1 - at) * 2)}><path d={marks} stroke-width={200 / size} /></svg>{/if}
 </span>
 

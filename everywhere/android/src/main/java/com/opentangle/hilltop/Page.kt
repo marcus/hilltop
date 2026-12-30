@@ -62,7 +62,7 @@ class Page(
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
         }
         val policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-            "img-src 'self' data: blob:; font-src 'self'; media-src https:; frame-src $frames; " +
+            "img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; media-src https:; frame-src $frames; " +
             "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         return WebResourceResponse(type, "UTF-8", 200, "OK",
             mapOf("Referrer-Policy" to "origin", "Content-Security-Policy" to policy, "X-Content-Type-Options" to "nosniff"), stream)

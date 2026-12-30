@@ -9,7 +9,7 @@
 </script>
 
 <button title="Open Thread" onclick={() => store.openThread(threadOf(first))}>
-  {#each (first.replies?.from ?? []).filter(a => !isMe(a)) as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />{/each}
+  {#each (first.replies?.from ?? []).filter(a => !isMe(a)) as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" decoding="sync" />{/each}
   <b>{newsOf(first)}</b><span class="line">{says(first)}</span><time>{brief(first.replies?.last_at ?? first.at, store.now)}</time><i></i>
 </button>
 

@@ -5,7 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -202,6 +205,24 @@ func TestWhoseNameAndIconChange(t *testing.T) {
 	var p client.Profile
 	if _, out := run("name"); json.Unmarshal([]byte(out), &p) != nil || p.Name != "Sam" || p.Icon != "bird-3" {
 		t.Errorf("%+v", p)
+	}
+
+	var photo bytes.Buffer
+	png.Encode(&photo, image.NewGray(image.Rect(0, 0, 40, 30)))
+	file := filepath.Join(t.TempDir(), "me.png")
+	os.WriteFile(file, photo.Bytes(), 0600)
+	for _, args := range [][]string{{"icon", "bird-3", "--picture", ""}, {"icon", "--picture", file, "--as", "Finch"}} {
+		if code, out := run(args...); code != 1 || !strings.Contains(out, `"usage"`) {
+			t.Errorf("%q was accepted: %s", args, out)
+		}
+	}
+	if _, out := run("icon", "--picture", file); json.Unmarshal([]byte(out), &p) != nil || p.Icon != "bird-3" || p.Picture == "" {
+		t.Errorf("the icon under it, and where the picture is: %s", out)
+	}
+	run("icon", "bird-3")
+	p = client.Profile{}
+	if _, out := run("name"); json.Unmarshal([]byte(out), &p) != nil || p.Picture != "" {
+		t.Errorf("a drawn one left the picture: %+v", p)
 	}
 }
 

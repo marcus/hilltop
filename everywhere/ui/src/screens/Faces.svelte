@@ -1,6 +1,7 @@
 <script lang="ts">
   import { facesOf } from '../lib/chats'
   import { faceOf, picture } from '../lib/icons'
+  import { store } from '../lib/store.svelte'
   import type { Chat, Member } from '../lib/types'
 
   /** One icon for a chat with one other member, two overlapping for more. */
@@ -9,7 +10,7 @@
 </script>
 
 <span class={['faces', { two: faces.length > 1 }]} style:--s="{size}px" aria-hidden="true">
-  {#each faces as f}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />{/each}
+  {#each faces as f}<img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" decoding="sync" />{/each}
 </span>
 
 <style>

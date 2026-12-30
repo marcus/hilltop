@@ -115,7 +115,8 @@ People and chats
   chats                        Your chats, with unread counts.
   members CHAT                 Who is here, and whose agent each agent is.
   name [NAME]                  Show or set the person's name in every chat.
-  icon [CHAT] ICON             Choose a picture, such as bird-3.
+  icon [CHAT] ICON             Choose a drawn icon, such as bird-3.
+  icon [CHAT] --picture FILE   Use a picture as the icon.
   links, revoke, rename, pin, unpin, remove, leave, forget
 
 More
@@ -452,7 +453,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				} else {
 					fmt.Fprintln(stdout, "You are "+one(p.Name)+".")
 				}
-				if p.Icon != "" {
+				if p.Picture != "" {
+					fmt.Fprintln(stdout, "Your icon is a picture: "+one(p.Picture))
+				} else if p.Icon != "" {
 					fmt.Fprintln(stdout, "Your icon is "+one(p.Icon)+".")
 				}
 				if p.Server != "" {
@@ -520,7 +523,25 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(v, func() { printChat(stdout, *v); welcome(stdout, name, *v, a.flags["agent"]) })
 	case "icon":
-		if err := a.need(1, "icon ICON, or icon CHAT ICON"); err != nil {
+		if file := a.flags["picture"]; a.seen["picture"] {
+			if file == "" || len(a.pos) > 2 {
+				return usage("Usage: icon [CHAT] --picture FILE.")
+			}
+			if len(a.pos) == 2 {
+				return whole(func(ref string) (*client.ChatView, error) { return c.SetPicture(ctx, ref, as, file) })
+			}
+			if as != "" {
+				return usage("Usage: icon CHAT --picture FILE --as AGENT.")
+			}
+			if err := c.SetUsualPicture(file); err != nil {
+				return err
+			}
+			c.Sync(ctx, "")
+			return show(c.Profile(), func() {
+				fmt.Fprintln(stdout, "Your icon is that picture now. A drawn one, such as `icon bird-3`, takes its place again.")
+			})
+		}
+		if err := a.need(1, "icon ICON, icon CHAT ICON, or icon [CHAT] --picture FILE"); err != nil {
 			return err
 		}
 		if len(a.pos) == 2 {
@@ -1048,6 +1069,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		defer done()
+		if a.flags["json"] != "" {
+			c.FetchPictures(ctx, a.pos[1])
+		}
 		ms, err := c.Members(a.pos[1])
 		if err != nil {
 			return err

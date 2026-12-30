@@ -101,8 +101,8 @@
   {const f = $derived(faceOf(room, m))}{const remove = $derived(removalFrom(room, m, group, !!ofGroup))}
   {const canPickIcon = $derived(isMe(m) && active && (!!ofGroup || !group))}
   <div class={['member', { nested }]}>
-    {#if canPickIcon}<button class="mine" bind:this={icon} onclick={() => (choosing = true)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img src={picture(f.icon, f.kind)} alt="" /></button>
-    {:else}<img src={picture(f.icon, f.kind)} alt="" />{/if}
+    {#if canPickIcon}<button class="mine" bind:this={icon} onclick={() => (choosing = true)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" /></button>
+    {:else}<img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" />{/if}
     <p><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</p>
     <!-- The icon beside your name says the same to a screen reader. -->
     {#if phone && canPickIcon}<button class="revoke change" tabindex="-1" aria-hidden="true" onclick={() => (choosing = true)}>Change Icon</button>{/if}
@@ -150,7 +150,7 @@
       <div class="everyone">
         {#each grouped(chat).flat() as m (idOf(m))}
           {const f = $derived(faceOf(chat, m))}
-          <img src={picture(f.icon, f.kind)} alt={m.label} title={m.label} />
+          <img src={picture(f.icon, f.kind, f.photo, store.dark)} alt={m.label} title={m.label} />
         {/each}
       </div>
       {#each chat.members.filter(m => !!absence(m)) as m (idOf(m))}
@@ -201,7 +201,7 @@
     </div>
   {/if}
   {/if}
-  {#if choosing && icon}{const mine = $derived(me(room)!)}<IconPicker anchor={icon} current={faceOf(room, mine).icon} taken={others(room).map(m => m.icon)} choose={name => void (ofGroup ? store.wearGroupIcon(ofGroup.id, name) : store.wearIcon(chat.id, name))} close={() => (choosing = false)} />{/if}
+  {#if choosing && icon}{const mine = $derived(me(room)!)}<IconPicker anchor={icon} current={mine.picture === undefined ? faceOf(room, mine).icon : ''} taken={others(room).map(m => m.icon)} choose={name => void (ofGroup ? store.wearGroupIcon(ofGroup.id, name) : store.wearIcon(chat.id, name))} use={path => ofGroup ? store.wearGroupPicture(ofGroup.id, path) : store.wearPicture(chat.id, path)} close={() => (choosing = false)} />{/if}
   {#if inviting && inviteBtn && ofGroup}<Add chat={room} adding={{ chat: room.id, kind: 'both', place: ofGroup.general ?? ofGroup.id }} anchor={inviteBtn} onclose={() => (inviting = false)} />{/if}
 </aside>
 

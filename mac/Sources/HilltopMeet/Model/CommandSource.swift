@@ -16,6 +16,7 @@ public struct CommandSource: ShareSource {
     public func profile() async throws -> Profile { let mine: Profile = try await run(["name"]); return mine.printable }
     public func setName(_ name: String) async throws { let _: Ignored = try await run(["name", "--local", "--", name]) }
     public func setUsualIcon(_ icon: String) async throws { let _: Ignored = try await run(["icon", "--local", "--", icon]) }
+    public func setUsualPicture(_ file: URL) async throws -> Profile { let mine: Profile = try await run(["icon", "--local", "--picture=" + file.path]); return mine.printable }
 
     // --local answers at once from what is on this Mac. `events()` keeps that current.
     public func chats() async throws -> [Chat] { let found: [Chat] = try await run(["chats", "--local"]); return found.map(\.printable) }
@@ -101,6 +102,9 @@ public struct CommandSource: ShareSource {
     }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat {
         try await chatAfter(["icon", chat, icon] + (agent.map { ["--as=" + $0] } ?? []))
+    }
+    public func setPicture(_ file: URL, in chat: Chat.ID, agent: String?) async throws -> Chat {
+        try await chatAfter(["icon", chat, "--picture=" + file.path] + (agent.map { ["--as=" + $0] } ?? []))
     }
 
     public func attention(in chat: Chat.ID, _ change: AttentionChange?) async throws -> Attention {

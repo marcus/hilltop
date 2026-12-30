@@ -58,7 +58,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} onclick={read} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen}` : ''}">
   {#if landed}{#key landed}<Landed {landed} />{/key}{/if}
-  {#if !continues}<img class="face" src={picture(face.icon, face.kind)} alt="" decoding="sync" />{/if}
+  {#if !continues}<img class="face" src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" decoding="sync" />{/if}
   <div class="body">
     {#if comes === 'dots'}<div class="was"><Dots moving={false} /></div>{/if}
     {#if !continues}

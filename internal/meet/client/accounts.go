@@ -55,6 +55,8 @@ type AccountState struct {
 	NameAt           int64                    `json:"name_at,omitempty"`
 	Icon             string                   `json:"icon,omitempty"`
 	IconAt           int64                    `json:"icon_at,omitempty"`
+	Picture          string                   `json:"picture,omitempty"`
+	PictureAt        int64                    `json:"picture_at,omitempty"`
 	NotifDefaults    map[string]string        `json:"notif_defaults,omitempty"`
 	ChatMeta         map[string]chatVaultMeta `json:"chat_meta,omitempty"`
 	AgentMeta        map[string]int64         `json:"agent_meta,omitempty"`
@@ -465,14 +467,14 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 		if err := rememberDevice(tx); err != nil {
 			return err
 		}
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "previews", "around", "chats"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "previews", "pictures", "around", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
 		}
 		for _, q := range []string{
 			// The phone's push address stays, for whoever starts or signs in next.
-			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + invitationsConfig + `','` + pushDeviceTagConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
+			`DELETE FROM config WHERE key IN ('account','name','icon','picture','` + contactConfig + `','` + invitationsConfig + `','` + pushDeviceTagConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
 			`DELETE FROM config WHERE key LIKE '` + deletesConfig + `%'`,
@@ -496,6 +498,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 		return nil
 	})
 	_ = os.RemoveAll(filepath.Join(c.Store.Dir(), "files"))
+	_ = os.RemoveAll(c.pictureFolder())
 	return err
 }
 
@@ -773,6 +776,9 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 	if prof.Icon != "" {
 		acc.IconAt = now
 	}
+	if acc.Picture = c.Store.Config("picture"); acc.Picture != "" {
+		acc.PictureAt = now
+	}
 	if deviceName != "" {
 		acc.DeviceNames[auth.DeviceID] = deviceName
 	}
@@ -931,6 +937,9 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	}
 	if prof.Icon != "" && remoteVault.Icon == "" {
 		acc.IconAt = now
+	}
+	if own := c.Store.Config("picture"); own != "" && remoteVault.PictureAt == 0 {
+		acc.Picture, acc.PictureAt = own, now
 	}
 	maps.Copy(acc.DeviceNames, remoteVault.Devices)
 	if deviceName != "" {
@@ -1180,7 +1189,7 @@ func (c *Client) oneSeat(ctx context.Context, acc *AccountState, lc *chatRow, va
 		if err := tx.QueryRow(`SELECT 1 FROM chats WHERE id=? AND seat=?`, lc.ID, lc.Seat).Scan(new(int)); err != nil {
 			return err // a listener, which syncs at the same time, was here first
 		}
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "pictures", "agents"} {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
 		}
 		tx.Exec(unplaceReplying, lc.ID)
