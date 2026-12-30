@@ -15,7 +15,9 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import com.caverock.androidsvg.SVG
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,16 +61,26 @@ class Notices(private val client: Client) {
         JSONObject(client.resources.openRawResource(R.raw.icons).bufferedReader().use { it.readText() })
     }
 
-    private fun avatar(name: String): Icon? {
+    private fun draw(kind: String, inside: String): Icon {
+        val outline = artwork.getJSONObject("outline").getString(kind)
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100"><clipPath id="o">$outline</clipPath><g clip-path="url(#o)">$inside</g></svg>"""
+        val bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        SVG.getFromString(svg).renderToCanvas(Canvas(bitmap))
+        return Icon.createWithBitmap(bitmap)
+    }
+
+    private fun avatar(from: JSONObject?): Icon? {
+        val photo = from?.optString("picture").orEmpty()
+        if (photo.isNotEmpty()) try {
+            val data = Base64.encodeToString(File(photo).readBytes(), Base64.NO_WRAP)
+            return draw(if (from?.optString("agent").isNullOrEmpty()) "person" else "agent",
+                """<image width="100" height="100" xlink:href="data:image/jpeg;base64,$data"/>""")
+        } catch (_: Exception) {}
+        val name = from?.optString("icon").orEmpty()
         val icons = artwork.getJSONArray("all")
         for (i in 0 until icons.length()) {
             val icon = icons.getJSONObject(i)
-            if (icon.getString("name") != name) continue
-            val outline = artwork.getJSONObject("outline").getString(icon.getString("kind"))
-            val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="o">$outline</clipPath><g clip-path="url(#o)">${icon.getString("svg")}</g></svg>"""
-            val bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
-            SVG.getFromString(svg).renderToCanvas(Canvas(bitmap))
-            return Icon.createWithBitmap(bitmap)
+            if (icon.getString("name") == name) return draw(icon.getString("kind"), icon.getString("svg"))
         }
         return null
     }
@@ -147,7 +159,7 @@ class Notices(private val client: Client) {
                 val m = messages.getJSONObject(index)
                 val from = m.optJSONObject("from")
                 val person = Person.Builder().setName(from?.optString("name") ?: title)
-                    .setIcon(avatar(from?.optString("icon").orEmpty())).build()
+                    .setIcon(avatar(from)).build()
                 val body = (m.optJSONObject("question") ?: m.optJSONObject("announcement"))?.optString("title").orEmpty().ifEmpty { m.optString("text") }.ifEmpty { m.optString("summary", "New message") }
                 style.addMessage(body, m.optLong("at"), person)
                 ids.add(m.getString("id"))

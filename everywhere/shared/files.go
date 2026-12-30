@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -103,8 +104,15 @@ func (a *album) clear() {
 	a.kept, a.waiting, a.drawn = nil, nil, nil
 }
 
-// find gives a picture's copy.
+var plainFace = regexp.MustCompile(`^face-([0-9a-f]{64})$`)
+
+// find gives a picture's copy. One that somebody has as their icon is named by
+// the file the command made of it.
 func (a *album) find(id string) []byte {
+	if face := plainFace.FindStringSubmatch(id); face != nil {
+		b, _ := os.ReadFile(filepath.Join(profile(), "pictures", face[1]+".jpg"))
+		return b
+	}
 	a.mu.Lock()
 	kept, waiting, drawn := a.kept[id], a.waiting[id], a.drawn[id]
 	a.mu.Unlock()

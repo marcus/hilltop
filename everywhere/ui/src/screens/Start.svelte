@@ -31,7 +31,7 @@
     </div>
   {/if}
   <form onsubmit={e => { e.preventDefault(); void people.start() }}>
-    {#if asksName}<Entry label="Your name" bind:value={store.name} oninput={() => store.keep()} icon={store.usualIcon()} first maxlength={80} />{/if}
+    {#if asksName}<Entry label="Your name" bind:value={store.name} oninput={() => store.keep()} icon={store.usualIcon()} photo={store.myPicture} first maxlength={80} />{/if}
     {#if asksTitle}<Entry label="Chat name (optional)" bind:value={store.newTitle} oninput={() => store.keep()} first={!asksName} />{/if}
     <button class="main" disabled={people.busy || !store.name.trim()}>Start Chat</button>
   </form>

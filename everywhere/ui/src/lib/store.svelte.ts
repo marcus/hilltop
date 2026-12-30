@@ -176,7 +176,7 @@ class Store {
   chat(id?: string) { return resolveChat(this.chats, this.looking, id) }
 
   #icon = ''
-  #profile = $state.raw({ name: '', icon: '' })
+  #profile = $state.raw<{ name: string; icon: string; picture?: string }>({ name: '', icon: '' })
   #scrolledUp = new Set<string>()
   /** The notifications currently posted, with the message IDs shown in each. */
   #posted = new Map<string, Set<string>>()
@@ -318,10 +318,10 @@ class Store {
   }
 
   async #fetchProfile() {
-    const { name, icon = '' } = await hilltop.run<{ name: string; icon?: string }>(['name'])
+    const { name, icon = '', picture } = await hilltop.run<{ name: string; icon?: string; picture?: string }>(['name'])
     // A name being typed to join or start with stays as it is.
     if (name && (!this.name || name !== this.#profile.name && !this.joining && !this.starting)) this.name = name
-    this.#profile = { name, icon }
+    this.#profile = { name, icon, picture }
   }
   async refreshProfile() { try { await this.#fetchProfile() } catch { /* It stays as it was. */ } }
 
@@ -490,7 +490,7 @@ class Store {
     if (!isUnread(c)) this.#withdraw(c.id)
     // Your own name or icon changed, perhaps from a command line.
     const mine = me(c), was = this.chats.find(o => o.id === c.id)
-    if (mine && was && (mine.name !== me(was)?.name || mine.icon !== me(was)?.icon)) void this.refreshProfile()
+    if (mine && was && (mine.name !== me(was)?.name || mine.icon !== me(was)?.icon || mine.picture !== me(was)?.picture)) void this.refreshProfile()
     if (!c.listed && this.groups.some(g => g.general === c.id)) c = { ...c, listed: true }
     this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
     this.selection ??= c.id
@@ -877,6 +877,7 @@ class Store {
   pause(id: string, on: boolean) { return this.act([on ? 'pause' : 'resume', id, '--local']) }
   toggle(c: Chat) { void this.act([isUnread(c) ? 'read' : 'unread', c.id]) }
   wearIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.act(['icon', id, icon]) }
+  wearPicture(id: string, path: string) { return this.act(['icon', id, '--picture=' + path]) }
   /** The groups and chats as they are now, in one step, so a chat never shows without its heading. */
   async refreshGroups() {
     if (this.#refreshingGroups) { this.#refreshGroupsAgain = true; return }
@@ -1142,6 +1143,7 @@ class Store {
   }
   pinGroup(id: string, on: boolean) { return this.#changeGroup(id, [on ? 'pin' : 'unpin', id]) }
   wearGroupIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.#changeGroup(id, ['icon', id, icon]) }
+  wearGroupPicture(id: string, path: string) { return this.#changeGroup(id, ['icon', id, '--picture=' + path]) }
   async removeFromGroup(id: string, m: Member): Promise<boolean> {
     if (m.mine && m.agent) {
       if (!await this.act(['dismiss', id, '--agent=' + m.agent])) return false
@@ -1413,9 +1415,15 @@ class Store {
   }
   async setIcon(icon: string) {
     await hilltop.run(['icon', '--local', '--', icon])
-    this.#profile = { ...this.#profile, icon }
+    this.#profile = { ...this.#profile, icon, picture: undefined }
     await this.load()
   }
+  async setPicture(path: string) {
+    await hilltop.run(['icon', '--local', '--picture=' + path])
+    await this.refreshProfile()
+    await this.load()
+  }
+  get myPicture() { return this.#profile.picture }
   /** The one you usually have, if it's known. */
   get myIcon() { return [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i) ?? '' }
   /** The one you chose for every chat, or the last you chose for any. Otherwise one that is chosen here, once. */
@@ -1432,7 +1440,7 @@ class Store {
       let c = await hilltop.run<Chat>(own ? ['join', '-'] : ['join', '-', '--name=' + name, '--icon', j.icon!], j.link)
       // The invitation may be days old. Go by who is here now.
       const taken = others(c).flatMap(m => m.icon ?? []), mine = me(c)
-      if (!own && taken.includes(j.icon!)) c = await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c)
+      if (!own && mine?.picture === undefined && taken.includes(j.icon!)) c = await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c)
       if (c.group) await this.refreshGroups()
       await this.enter(c)
     } catch (e) {

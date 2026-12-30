@@ -19,6 +19,10 @@
     try { await store.setIcon(one) } catch (e) { problem = problemOf(e).message }
     chosen = ''
   }
+  async function use(path: string) {
+    problem = ''
+    try { await store.setPicture(path) } catch (e) { problem = problemOf(e).message }
+  }
   // A name you were still typing when you quit is where you left it.
   const put = (el: HTMLElement) => { if (store.myName !== undefined) el.focus() }
   /** The keyboard goes back to Settings. */
@@ -33,7 +37,7 @@
 
 <div class="me">
   <button class="icon" bind:this={button} onclick={() => (choosing = true)} aria-label="Change Your Icon" title="Change Your Icon" aria-haspopup="dialog" aria-expanded={choosing}>
-    <img src={picture(icon, 'person')} alt="" /><span class={{ choosing }} aria-hidden="true">Edit</span>
+    <img src={picture(icon, 'person', chosen ? undefined : store.myPicture, store.dark)} alt="" /><span class={{ choosing }} aria-hidden="true">Edit</span>
   </button>
   <!-- The words set the size, and the field lies over them, so its outline stays close. -->
   <div class="name" title="Change Your Name">
@@ -43,7 +47,7 @@
   </div>
   {#if you.nameProblem || problem}<p class="wrong" role="alert">{you.nameProblem || problem}</p>{/if}
 </div>
-{#if choosing && button}<IconPicker anchor={button} current={icon} choose={one => void choose(one)} close={() => (choosing = false)} />{/if}
+{#if choosing && button}<IconPicker anchor={button} current={store.myPicture ? '' : icon} choose={one => void choose(one)} {use} close={() => (choosing = false)} />{/if}
 
 <style>
   .me { display: flex; flex-direction: column; align-items: center; gap: 8px; }

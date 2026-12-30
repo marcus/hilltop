@@ -145,10 +145,10 @@
 {/snippet}
 <nav aria-label="Chats" class={{ small, alone }} inert={away}>
   {#if phone}
-    <div class="top"><h1>Chats</h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person')} alt="" /></button></div>
+    <div class="top"><h1>Chats</h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button></div>
   {:else}
   <div class="top">
-    <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person')} alt="" /></button>
+    <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button>
     {#if !alone}<button class="round" onclick={() => { unname(); store.collapsed = !store.collapsed; store.keep() }} aria-expanded={!small} aria-label={small ? 'Expand Sidebar' : 'Collapse Sidebar'} title={small ? 'Expand Sidebar' : 'Collapse Sidebar'}><Glyph name="sidebar" /></button>{/if}
     <button class="round" onclick={() => people.begin()} aria-label="New Chat" title="New Chat"><Glyph name="compose" /></button>
   </div>

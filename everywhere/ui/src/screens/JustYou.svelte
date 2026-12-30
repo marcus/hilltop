@@ -32,9 +32,9 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class={['just', { empty }]} inert={!empty} onmousedown={stays} out:fade={quick()}>
     <div class={['birds', { two: other }]}>
-      {#if mine}{const f = $derived(faceOf(chat, mine))}<div class="mine"><Bird icon={f.icon} kind={f.kind} {size} greets={other && 0.75} /></div>{/if}
-      <!-- Every bird is drawn looking to the right, and this one looks at yours. -->
-      {#if other}{const f = $derived(faceOf(chat, other))}<div class={['theirs', { turned: f.kind === 'person' }]} in:comes><Bird icon={f.icon} kind={f.kind} {size} greets={0.15} /></div>{/if}
+      {#if mine}{const f = $derived(faceOf(chat, mine))}<div class="mine"><Bird icon={f.icon} photo={f.photo} kind={f.kind} {size} greets={other && 0.75} /></div>{/if}
+      <!-- Every bird is drawn looking to the right, and this one looks at yours. A photo stays as it is. -->
+      {#if other}{const f = $derived(faceOf(chat, other))}<div class={['theirs', { turned: f.kind === 'person' && !f.photo }]} in:comes><Bird icon={f.icon} photo={f.photo} kind={f.kind} {size} greets={0.15} /></div>{/if}
     </div>
     <h2>{aloneHeading(chat, store.groupOf(chat))}</h2>
     <div class="ways">

@@ -32,7 +32,7 @@
     {const detail = $derived(here ? myAgentPlace(agent) : myAgentDetail(agent))}
     <button type="button" class="agent" disabled={here || !!working} onclick={() => void bring(agent)}
       aria-label={['Bring ' + agent.name, detail].filter(Boolean).join(', ')} aria-pressed={here}>
-      <img src={picture(agent.icon || pick('agent', id, []), 'agent')} alt="" />
+      <img src={picture(agent.icon || pick('agent', id, []), 'agent', agent.picture, store.dark)} alt="" />
       <span class="info">
         <b class="line">{agent.name}</b>
         {#if detail}<span class="detail">{detail}</span>{/if}

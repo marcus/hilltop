@@ -331,3 +331,23 @@ func TestOldCopiesGo(t *testing.T) {
 		t.Error("the one in use went too")
 	}
 }
+
+func TestANotificationHasTheirPicture(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	robin.SetUsualPicture(p.file("me.png", aPicture(60, 60)))
+	own := face(t, robin, chat, "Robin")
+	face(t, sam, chat, "Robin")
+	must(sam.Read(ctx, chat, "", 0))
+	must(robin.Send(ctx, chat, "", "Hello", ""))
+	var got string
+	err := sam.Listen(ctx, ListenOptions{Me: true, WakesOnly: true, Once: true, WakeDelay: time.Millisecond}, func(e Event) error {
+		if e.Wake != nil {
+			got = string(read2(e.Wake.Messages[0].From.Picture))
+		}
+		return nil
+	})
+	if err != nil || got != own {
+		t.Errorf("%v, and a picture of %d bytes", err, len(got))
+	}
+}

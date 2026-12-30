@@ -11,7 +11,7 @@
   const face = $derived(faceOf(chat, found.from)), time = $derived(brief(found.at, store.now))
 </script>
 
-<img src={picture(face.icon, face.kind)} alt="" />
+<img src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" />
 <span class={['about', { stacks }]}>
   <span class="both"><b class="line">{isMe(found.from) ? 'You' : found.from.name}</b><time>{time}</time></span>
   <span class="place">{chat.title}{group ? ` · ${group}` : ''}{found.in_chat ? '' : ', in a thread'}</span>

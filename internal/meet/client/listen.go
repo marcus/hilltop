@@ -1176,6 +1176,11 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			if where.thread != where.id {
 				w.Thread = where.thread
 			}
+			for _, m := range hits {
+				if name == "" && m.From != nil {
+					m.From.Picture = r.pictureOf(m.From.Seat, m.From.Agent)
+				}
+			}
 			if w.Thread != "" {
 				to := where.id
 				if name != "" && where.agent != "" && reason != "mention" {

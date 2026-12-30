@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"image"
+	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -167,5 +168,42 @@ func TestSigningOutLeavesNoFilesBehind(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Error("the original went too")
+	}
+}
+
+func TestAPictureForAnIcon(t *testing.T) {
+	h, from := shelf(t)
+	im := image.NewRGBA(image.Rect(0, 0, 80, 40))
+	for y := range 20 {
+		for x := 60; x < 80; x++ {
+			im.Set(x, y, color.RGBA{255, 0, 0, 255})
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, im)
+	f := h.TakeIn(id1, write(t, filepath.Join(from, "me.png"), b.Bytes()))
+	if c := h.CutPicture(id1, 0, 0, 1); c.Problem == nil {
+		t.Error("cut before it was shown")
+	}
+	h.MarkUp(f)
+	c := h.CutPicture(id1, 0.75, 0, 0.25)
+	got, err := os.ReadFile(c.Path)
+	if c.Problem != nil || err != nil {
+		t.Fatal(c.Problem, err)
+	}
+	cut, err := png.Decode(bytes.NewReader(got))
+	if err != nil || cut.Bounds() != image.Rect(0, 0, 20, 20) {
+		t.Fatal(err, cut.Bounds())
+	}
+	for _, at := range []image.Point{{0, 0}, {19, 19}} {
+		if r, _, _, a := cut.At(at.X, at.Y).RGBA(); r != 0xffff || a != 0xffff {
+			t.Errorf("another part of the picture at %v", at)
+		}
+	}
+	// Someone's face is the copy the command made, and no other file.
+	name := strings.Repeat("ab", 32)
+	write(t, filepath.Join(profile(), "pictures", name+".jpg"), []byte("face"))
+	if string(Image(h, "face-"+name)) != "face" || Image(h, "face-../"+name) != nil || Image(h, "face-"+name+".jpg") != nil {
+		t.Error("the wrong file was served")
 	}
 }

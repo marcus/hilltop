@@ -54,7 +54,7 @@ class People {
   giveIcons(chats: Chat[]) {
     for (const c of chats) if (isActive(c)) for (const m of c.members) {
       const key = c.id + idOf(m)
-      if (!m.mine || m.icon || this.#asked.has(key)) continue
+      if (!m.mine || m.icon || m.picture !== undefined || this.#asked.has(key)) continue
       this.#asked.add(key)
       // The list hears of it like any other change.
       void hilltop.run(['icon', c.id, iconsOf(c).get(idOf(m))!, ...(m.agent ? ['--as=' + m.agent] : [])]).catch(() => {})

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { whose } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
+  import { store } from '../lib/store.svelte'
   import type { Chat, Member } from '../lib/types'
   import Glyph from './Glyph.svelte'
 
@@ -57,7 +58,7 @@
       {#each chosen as m (idOf(m))}
         {const f = $derived(faceOf(room, m))}
         <button type="button" class="pill" onclick={() => remove(idOf(m))} title="Remove {m.name}" aria-label="Remove {m.label}">
-          <img src={picture(f.icon, f.kind)} alt="" />
+          <img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" />
           <span class="line">{m.name}</span>
           <Glyph name="close" size={11} />
         </button>
@@ -70,7 +71,7 @@
       {#each found as m, i (idOf(m))}
         {const why = $derived(refusal(m))}{const f = $derived(faceOf(room, m))}{const about = $derived(why ?? whose(m))}
         <button type="button" class={['option', { chosen: !why && !!trimmed && i === choice, off: !!why }]} disabled={!!why} role="option" aria-selected={!why && !!trimmed && i === choice} onclick={() => add(m)}>
-          <span class="who"><img src={picture(f.icon, f.kind)} alt="" /><b class="line">{m.name}</b></span>
+          <span class="who"><img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" /><b class="line">{m.name}</b></span>
           {#if about}<span class="about line">{about}</span>{/if}
         </button>
       {/each}

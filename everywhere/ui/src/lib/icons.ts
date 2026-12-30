@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity'
 import drawn from '../from-apps/icons.json' with { type: 'json' }
 import type { Author, Chat, Member } from './types'
 
@@ -10,8 +11,42 @@ const joined = (shapes: string) => [...shapes.matchAll(/<circle cx="([\d.]+)" cy
   .map(([, x, y, r, d]) => d ?? `M${+x! - +r!} ${y}a${r} ${r} 0 1 1 ${2 * +r!} 0a${r} ${r} 0 1 1 ${-2 * +r!} 0z`).join('')
 const outline = { person: joined(drawn.outline.person), agent: joined(drawn.outline.agent) }
 
-/** An icon as an address for a picture. The outline says person or agent, whatever is drawn inside. */
-export function picture(name: string, kind: Kind): string {
+/** The photos people and agents have in place of an icon, once they are here. */
+const photos = new SvelteMap<string, string>()
+const asked = new Set<string>()
+
+/** The command names the file, and the program around the screens serves it by that name. */
+export function photoAt(path: string | undefined): string | undefined {
+  const name = path?.split(/[\\/]/).at(-1)?.replace(/\.jpg$/, '')
+  return name && /^[0-9a-f]{64}$/.test(name) ? '/picture/face-' + name : undefined
+}
+async function bring(address: string) {
+  if (asked.has(address)) return
+  asked.add(address)
+  try {
+    const got = await fetch(address)
+    if (!got.ok) throw new Error()
+    const bytes = new Uint8Array(await got.arrayBuffer())
+    let raw = ''
+    for (const b of bytes) raw += String.fromCharCode(b)
+    photos.set(address, 'data:image/jpeg;base64,' + btoa(raw))
+  } catch { asked.delete(address) /* The drawn icon stays, and the next one to ask tries again. */ }
+}
+
+/** An icon as an address for a picture. The outline says person or agent, whatever is inside. A photo takes the drawn one's place once it is here. */
+export function picture(name: string, kind: Kind, photo?: string, dark = false): string {
+  const address = photoAt(photo), here = address && photos.get(address)
+  if (address && !here) void bring(address)
+  if (here) {
+    const key = kind + dark + address
+    let url = pictures.get(key)
+    if (!url) {
+      // A thin line, half of it cut off, so that a bright photo ends on a bright page and a dark one on a dark page.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="o"><path d="${outline[kind]}"/></clipPath><g clip-path="url(#o)"><image href="${here}" width="100" height="100"/><path d="${outline[kind]}" fill="none" stroke="${dark ? '#fff' : '#000'}" stroke-opacity="0.22" stroke-width="2" vector-effect="non-scaling-stroke"/></g></svg>`
+      pictures.set(key, url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })))
+    }
+    return url
+  }
   const key = kind + name
   let url = pictures.get(key)
   if (!url) {
@@ -75,9 +110,9 @@ export function iconsOf(chat: Chat): Map<string, string> {
   return out
 }
 
-export interface Face { icon: string; kind: Kind; name: string }
+export interface Face { icon: string; /** Where the photo they have in its place is. */ photo?: string; kind: Kind; name: string }
 export const faceOf = (chat: Chat, m: Member | Author): Face =>
-  ({ icon: iconsOf(chat).get(idOf(m)) ?? m.icon ?? '', kind: m.agent ? 'agent' : 'person', name: m.label })
+  ({ icon: iconsOf(chat).get(idOf(m)) ?? m.icon ?? '', photo: chat.members.find(o => idOf(o) === idOf(m))?.picture, kind: m.agent ? 'agent' : 'person', name: m.label })
 
 const hues = ['coral', 'orange', 'yellow', 'green', 'mint', 'teal', 'blue', 'navy', 'violet', 'pink']
 /** Every icon a person can choose, with what to call it. */

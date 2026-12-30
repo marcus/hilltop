@@ -87,7 +87,10 @@ type Author struct {
 	Name  string `json:"name"`
 	Label string `json:"label"`
 	Icon  string `json:"icon,omitempty"`
-	Mine  bool   `json:"mine,omitempty"`
+	// Picture is where the one they have in place of the icon is. Only a
+	// notification says so. Anywhere else the members of the chat do.
+	Picture string `json:"picture,omitempty"`
+	Mine    bool   `json:"mine,omitempty"`
 }
 
 type Reply struct {
@@ -298,6 +301,18 @@ func (r *roster) picture(m memberRow, agent string) *string {
 	}
 	at := r.c.shownPicture(p)
 	return &at
+}
+
+// pictureOf is the same for whoever is at a seat, or empty.
+func (r *roster) pictureOf(seat, agent string) string {
+	for _, m := range r.rows {
+		if m.seat == seat {
+			if at := r.picture(m, agent); at != nil {
+				return *at
+			}
+		}
+	}
+	return ""
 }
 
 func (r *roster) author(seat, agent string) *Author {

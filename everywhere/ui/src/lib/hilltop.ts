@@ -101,6 +101,10 @@ async function attempt<T>(name: string, ...args: unknown[]): Promise<T> {
 export interface Seen { url: string; width: number; height: number }
 export interface Over { in: boolean; x: number; y: number; paths?: string[] }
 export const choose = (source?: string) => ask<string[] | null>('Choose', ...(android ? [source ?? 'Files'] : []))
+/** One picture for an icon. */
+export const choosePicture = async (camera = false) => (await (android ? ask<string[] | null>('Choose', camera ? 'Camera' : 'Photo') : ask<string[] | null>('ChoosePicture')))?.[0]
+/** The square of a waiting picture that starts at x and y, as a file. All three are parts of its width. */
+export const cutPicture = async (id: string, x: number, y: number, side: number) => (await attempt<{ path: string }>('CutPicture', id, x, y, side)).path
 /** The files on the clipboard, or if `pictures` a picture that is there without one. */
 export const pastedFiles = (pictures: boolean) => ask<string[] | null>('PastedFiles', pictures)
 export const takeIn = (id: string, path: string) => attempt<WaitingFile>('TakeIn', id, path)

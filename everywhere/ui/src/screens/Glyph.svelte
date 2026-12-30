@@ -4,6 +4,7 @@
   const paths = {
     search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 20 20',
     plus: 'M12 5v14M5 12h14',
+    minus: 'M5 12h14',
     skip: 'M6 6l9 6-9 6ZM19 6v12',
     compose: 'M11.500 4.500H7A2.500 2.500 0 0 0 4.500 7v10A2.500 2.500 0 0 0 7 19.500h10a2.500 2.500 0 0 0 2.500-2.500v-4.500M10 14l.6-2.900 7.700-7.700a1.600 1.600 0 0 1 2.300 2.300l-7.700 7.700Z',
     // The same two as in the apps. Roc outline user-plus and info (@marcusv/roc, MIT, same notice as LICENSE).

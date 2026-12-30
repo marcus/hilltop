@@ -10,7 +10,7 @@
 
 <button title="Open Thread" onclick={open}>
   {#if replies.count}
-    <span class="faces">{#each replies.from as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />{/each}</span>
+    <span class="faces">{#each replies.from as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={picture(f.icon, f.kind, f.photo, store.dark)} alt="" decoding="sync" />{/each}</span>
     <b class={{ new: replies.unread }}>{countOf(replies.count)}</b>
   {/if}
   {#if replies.failed}<b class="failed">{replies.failed === 1 ? 'Reply not sent' : `${replies.failed} replies not sent`}</b>{/if}

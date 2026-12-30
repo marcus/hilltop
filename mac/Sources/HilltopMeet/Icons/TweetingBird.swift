@@ -108,8 +108,8 @@ struct Birds: View {
             if let me = chat.me { TweetingBird(me, in: chat, size: size, greets: other == nil ? nil : 0.75).offset(x: other == nil ? 0 : -size * 0.58) }
             if let other {
                 TweetingBird(other, in: chat, size: size, greets: 0.15)
-                    // Every bird is drawn looking to the right, and this one looks at yours.
-                    .scaleEffect(x: other.kind == .person ? -1 : 1)
+                    // Every bird is drawn looking to the right, and this one looks at yours. A photo stays as it is.
+                    .scaleEffect(x: other.kind == .person && other.picture ?? "" == "" ? -1 : 1)
                     .offset(x: size * 0.58).transition(.offset(x: size * 0.8).combined(with: .opacity))
             }
         }
