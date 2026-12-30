@@ -276,6 +276,33 @@ func TestAnOlderServer(t *testing.T) {
 	}
 }
 
+// busy refuses uploads, as a server does after a lot of them.
+type busy struct{ on bool }
+
+func (b *busy) RoundTrip(r *http.Request) (*http.Response, error) {
+	if b.on && r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/files") {
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":"` + proto.ErrLimited + `"}`)), Request: r}, nil
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestAPictureTheServerPutsOffHoldsNothingUp(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	limit := &busy{on: true}
+	robin.HTTP = &http.Client{Transport: limit, Timeout: 5 * time.Second}
+	if err := robin.SetUsualPicture(p.file("me.png", aPicture(200, 200))); err != nil {
+		t.Fatal(err)
+	}
+	if m := must(robin.Send(ctx, chat, "", "Still talking", "")); m.Pending || last(sam, chat).Text != "Still talking" {
+		t.Error("the message waits for the picture")
+	}
+	limit.on = false
+	if own := face(t, robin, chat, "Robin"); own == "" || face(t, sam, chat, "Robin") != own {
+		t.Error("the picture didn't go later")
+	}
+}
+
 // The files aren't in a snapshot and the cards are.
 func TestPicturesAfterARestore(t *testing.T) {
 	p := newPlace(t)

@@ -375,7 +375,7 @@ func (c *Client) sendPictures(ctx context.Context, ch *chatRow) (any bool, err e
 			done = `UPDATE pictures SET coming='' WHERE chat=? AND member=? AND json_extract(NULLIF(coming,''), '$.id')=?`
 		} else if err := c.uploadPicture(ctx, ch, p, plain); err != nil {
 			switch refusal(err) {
-			case proto.ErrFilesFull, proto.ErrChatFilesFull, proto.ErrTooLarge, proto.ErrBadRequest, proto.ErrConflict, proto.ErrForbidden, proto.ErrFileGone:
+			case proto.ErrLimited, proto.ErrFilesFull, proto.ErrChatFilesFull, proto.ErrTooLarge, proto.ErrBadRequest, proto.ErrConflict, proto.ErrForbidden, proto.ErrFileGone:
 				continue
 			}
 			return any, err
