@@ -97,6 +97,19 @@ func TestQuestionCommands(t *testing.T) {
 		t.Fatal(out)
 	}
 
+	// Choices that bring their numbers, answered in the thread.
+	get(&m, "sam", "# Icon?\n- [ ] 1. Painted\n- [ ] 2. Flat\n", "ask", "Maps", "-", "--to", "Robin", "--as", "Finch")
+	if id = m.ID[:8]; !strings.Contains(m.Text, "\n1. Painted\n2. Flat") {
+		t.Fatal(m.Text)
+	}
+	run("robin", "", "send", "Maps", "The second one!", "--reply", id)
+	if _, out := run("sam", "", "close", "Maps", id, "--choice", "2", "--as", "Finch"); out != "Closed.\n" {
+		t.Fatal(out)
+	}
+	if _, out := run("sam", "", "messages", "Maps"); !strings.Contains(out, "    1 of 1 answered\n    Closed by Finch (Sam's agent): 2. Flat\n") {
+		t.Fatal(out)
+	}
+
 	get(&m, "sam", "# Tiny Kart 0.4\nNight races.\n[See it](https://example.org/0.4)", "announce", "Maps", "-", "--as", "Finch")
 	if a := m.Announcement; a == nil || a.Button.Host != "example.org" {
 		t.Fatalf("%+v", a)

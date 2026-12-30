@@ -130,12 +130,15 @@ func printPreview(w io.Writer, p *client.LinkPreview) {
 
 // printFiles lists what a message carries and how to get it.
 func printFiles(w io.Writer, m client.Message) {
-	for _, f := range m.Files {
-		kind := "File: "
+	for i, f := range m.Files {
+		kind := "File"
 		if f.Picture {
-			kind = "Picture: "
+			kind = "Picture"
 		}
-		line := "    " + kind + one(f.Name) + ", " + client.SizeText(f.Size)
+		if len(m.Files) > 1 {
+			kind += fmt.Sprintf(" %d of %d", i+1, len(m.Files)) // photos from a phone share a name
+		}
+		line := "    " + kind + ": " + one(f.Name) + ", " + client.SizeText(f.Size)
 		switch {
 		case f.Path != "":
 			line += ", at " + one(f.Path)

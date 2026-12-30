@@ -841,8 +841,13 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		return show(m, func() {
 			if m.Question.Pending {
 				fmt.Fprintln(stdout, "Waiting to send. It will go when the server can be reached.")
+			} else if cmd == "close" {
+				fmt.Fprintln(stdout, "Closed.")
+			} else if back {
+				fmt.Fprintln(stdout, "Your answer is taken back.")
+			} else {
+				fmt.Fprintln(stdout, "Answered.")
 			}
-			printMessages(stdout, []client.Message{*m})
 		})
 	case "questions":
 		ref := ""
@@ -1624,7 +1629,7 @@ func printAnswers(w io.Writer, q *client.Question) {
 	say := func(who string, of []client.Choice, choices []int, text string) {
 		var said []string
 		for _, i := range choices {
-			said = append(said, fmt.Sprintf("%d. %s", i, one(of[i-1].Text)))
+			said = append(said, client.Numbered(i, one(of[i-1].Text)))
 		}
 		if text != "" {
 			said = append(said, "“"+text+"”")

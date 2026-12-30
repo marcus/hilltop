@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -283,10 +284,19 @@ func (s *answered) waits(tx *sql.Tx, chat, id string, who Ref) bool {
 	if s.closed != nil || s.q.whole(s.what[who]) {
 		return false
 	}
-	var spoke bool // a reply under it is an answer, too
-	tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM entries WHERE chat=? AND kind='message' AND (reply_to=? OR thread=?) AND id<>? AND seat=? AND agent=?)`,
-		chat, id, id, id, who.Seat, who.Agent).Scan(&spoke)
-	return !spoke
+	return !s.spoke(tx, chat, id, who)
+}
+
+// spoke says whether someone replied under a question before it was closed. That
+// is an answer, too.
+func (s *answered) spoke(tx *sql.Tx, chat, id string, who Ref) (yes bool) {
+	until := int64(math.MaxInt64)
+	if s.closed != nil {
+		until = s.when
+	}
+	tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM entries WHERE chat=? AND kind='message' AND (reply_to=? OR thread=?) AND id<>? AND seat=? AND agent=? AND at<=?)`,
+		chat, id, id, id, who.Seat, who.Agent, until).Scan(&yes)
+	return
 }
 
 // inWords is the answer someone gives with a text, if a message is a question that
@@ -361,9 +371,7 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 	whom := r.asks(q, asker)
 	v.Asked = len(whom)
 	for _, who := range whom {
-		if !s.waits(tx, r.ch.ID, m.ID, who) && s.closed == nil {
-			v.Answered++
-		} else if q.whole(s.what[who]) {
+		if q.whole(s.what[who]) || s.spoke(tx, r.ch.ID, m.ID, who) {
 			v.Answered++
 		}
 	}
@@ -833,7 +841,7 @@ func (q *card) inWords(names []string) string {
 			if i == 0 {
 				out.WriteString("\n")
 			}
-			out.WriteString("\n" + strconv.Itoa(i+1) + ". " + o.Text)
+			out.WriteString("\n" + Numbered(i+1, o.Text))
 			if o.Suggested {
 				out.WriteString(" (suggested)")
 			}
@@ -866,6 +874,15 @@ func (q *card) inWords(names []string) string {
 		out.WriteString("\n\n" + strings.Join(end, " "))
 	}
 	return out.String()
+}
+
+// Numbered is a choice with its number in front, unless its own words begin with it.
+func Numbered(n int, text string) string {
+	number := strconv.Itoa(n)
+	if rest, ok := strings.CutPrefix(text, number); ok && (strings.HasPrefix(rest, ". ") || strings.HasPrefix(rest, ") ")) {
+		return text
+	}
+	return number + ". " + text
 }
 
 // together is names as people say them.
