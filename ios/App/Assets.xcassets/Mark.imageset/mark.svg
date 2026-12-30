@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7 8 50 48"><defs>
+<linearGradient id="la" x1="37" y1="25" x2="37" y2="56" gradientUnits="userSpaceOnUse"><stop stop-color="#9AD3FF"/><stop offset="1" stop-color="#6DB8FB"/></linearGradient>
+<linearGradient id="lb" x1="27" y1="8" x2="27" y2="39" gradientUnits="userSpaceOnUse"><stop stop-color="#4DB5FF"/><stop offset="1" stop-color="#1767EA"/></linearGradient>
+<linearGradient id="lc" x1="32" y1="25" x2="32" y2="39" gradientUnits="userSpaceOnUse"><stop stop-color="#FFDD55"/><stop offset="1" stop-color="#FFB91F"/></linearGradient></defs>
+<path d="M 32.50 25.00 L 41.50 25.00 A 15.50 15.50 0 0 1 57.00 40.50 L 57.00 51.00 A 5.00 5.00 0 0 1 52.00 56.00 L 32.50 56.00 A 15.50 15.50 0 0 1 17.00 40.50 L 17.00 40.50 A 15.50 15.50 0 0 1 32.50 25.00 Z" fill="url(#la)"/><path d="M 22.50 8.00 L 31.50 8.00 A 15.50 15.50 0 0 1 47.00 23.50 L 47.00 23.50 A 15.50 15.50 0 0 1 31.50 39.00 L 12.00 39.00 A 5.00 5.00 0 0 1 7.00 34.00 L 7.00 23.50 A 15.50 15.50 0 0 1 22.50 8.00 Z" fill="url(#lb)"/><path d="M 32.50 25.00 L 46.93 25.00 A 15.50 15.50 0 0 1 31.50 39.00 L 17.07 39.00 A 15.50 15.50 0 0 1 32.50 25.00 Z" fill="url(#lc)"/></svg>

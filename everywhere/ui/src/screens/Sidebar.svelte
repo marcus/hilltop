@@ -25,6 +25,7 @@
   import FoundRow from './FoundRow.svelte'
   import Glyph from './Glyph.svelte'
   import GroupTileChats from './GroupTileChats.svelte'
+  import Mark from './Mark.svelte'
   import Popover from './Popover.svelte'
   import Tile from './Tile.svelte'
 
@@ -163,7 +164,7 @@
 {/snippet}
 <nav aria-label="Chats" class={{ small, alone }} inert={away}>
   {#if phone}
-    <div class="top"><h1>Chats</h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button></div>
+    <div class="top"><h1><Mark dark={store.dark} />Hilltop</h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button></div>
   {:else}
   <div class="top">
     <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button>
@@ -375,7 +376,7 @@
   /* A phone: a large title, and what you reach for at the bottom, above the keyboard. */
   :global(.phone) {
     nav { width: min(360px, 40%); background: var(--sidebar); } .alone { width: 100%; background: var(--page); }
-    .top { height: var(--header); padding: var(--safe-top) 8px 0 var(--side); } h1 { flex: 1; font-size: var(--t-screen); font-weight: 700; letter-spacing: -0.01em; }
+    .top { height: var(--header); padding: var(--safe-top) 8px 0 var(--side); } h1 { flex: 1; display: flex; align-items: center; gap: 0.26em; font-size: var(--t-screen); font-weight: 700; letter-spacing: -0.02em; } h1 :global(svg) { height: 1em; flex: none; }
     .you { width: 48px; height: 48px; display: grid; place-items: center; }
     .rows { padding: 4px 8px 12px; touch-action: pan-y; overscroll-behavior: contain; }
     .dock { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px var(--side) calc(8px + var(--foot)); }

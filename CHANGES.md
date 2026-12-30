@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Your list has Hilltop’s name over it,** with the two bubbles from the icon, on iPhone, iPad and Android.
+
 ## 0.20.0 · December 30, 2026
 
 - **Groups are easier to understand,** on Mac, iPhone, Linux, Windows and Android. Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.

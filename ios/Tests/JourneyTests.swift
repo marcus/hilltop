@@ -546,7 +546,7 @@ import XCTest
         back(); appears(box, "the chat"); XCTAssertEqual(rest(message).minX, place.minX, "in its place")
         guard !isWide else { return }
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.4)); edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 300, dy: 0)))
-        appears(app.navigationBars["Chats"], "the list, from the edge")
+        appears(app.navigationBars["Hilltop"], "the list, from the edge")
     }
 
     /// A message taller than the screen shows the words you looked for.
@@ -790,7 +790,7 @@ import XCTest
                 let talk = scene == "many" || scene == "thread-long", list = scene == "full-list", name = "scrolled-\(scene)-\(look == .light ? "light" : "dark")"
                 if talk { app.swipeDown() } else if list, isWide { app.collectionViews.firstMatch.swipeUp() } else { app.swipeUp() }
                 // An iPad has the list beside a chat, and a sheet in the middle. The bar is as wide as what it belongs to.
-                let bar = app.navigationBars[["full-list": "Chats", "long-group": "Group Info", "settings": "Settings"][scene] ?? (scene == "many" ? "Tiny Kart" : "Thread")], box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
+                let bar = app.navigationBars[["full-list": "Hilltop", "long-group": "Group Info", "settings": "Settings"][scene] ?? (scene == "many" ? "Tiny Kart" : "Thread")], box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
                 let place = bar.frame, words = CGRect(x: place.minX, y: app.frame.height * 0.45, width: place.width, height: app.frame.height * 0.15)
                 var parts = talk ? [] : [("title", place)]
                 // The very edge of the glass catches some light from words beside it.
@@ -965,7 +965,7 @@ import XCTest
             XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5), name)
             XCTAssertEqual(field.value as? String, words, "\(name): the words are still in the box")
             XCTAssertEqual(isWide, wide, name)
-            XCTAssertEqual(app.navigationBars["Chats"].exists, wide, "\(name): the list is beside the chat only where there is room")
+            XCTAssertEqual(app.navigationBars["Hilltop"].exists, wide, "\(name): the list is beside the chat only where there is room")
         }
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
         appears(box, "the chat"); if isPad { fillScreen() }
