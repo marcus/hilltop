@@ -28,9 +28,13 @@ struct PhoneInfo: View {
                 switch step {
                 case .icons(let id):
                     if let room = store.group(id)?.room ?? chat ?? store.selected {
-                        IconGrid(current: room.me?.picture == nil ? room.me?.icon : nil, taken: Set(room.others.compactMap(\.icon))) { file in
+                        IconGrid(choices: .own(in: room)) { file in
                             Task { if let id { await store.setPicture(file, inGroup: id) } else { await store.setPicture(file) } }
                         } choose: { icon in Task { if let id { await store.setIcon(icon, inGroup: id) } else { await store.setIcon(icon) } } }
+                    }
+                case .groupIcon(let id):
+                    if let group = store.group(id) {
+                        IconGrid(choices: .letters(group)) { file in Task { await store.setGroupIcon(.picture(file), of: id) } } choose: { color in Task { await store.setGroupIcon(.color(color), of: id) } }
                     }
                 case .group(let id): if let group = store.group(id) { PhoneGroup(store: store, group: group) { dismiss() } }
                 case .chat(let id): if let chat = store.chat(id) { InfoPage(store: store, chat: chat) }
@@ -56,7 +60,7 @@ private struct PhoneGroup: View {
         ScrollView {
             VStack(spacing: 24) {
                 VStack(spacing: 2) {
-                    LetterTile(group, size: 76).padding(.bottom, 8)
+                    icon.padding(.bottom, 8)
                     if group.isActive { InfoName(store: store, id: group.id, saved: group.savedTitle, kind: "Group", centered: true) { await store.rename(group: group.id, to: $0) } } else {
                         Text(group.title).font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                     }
@@ -77,6 +81,17 @@ private struct PhoneGroup: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Close Group Info", systemImage: "xmark", role: .close, action: gone).tint(Color(theme.ink)) }
             }
         }
+    }
+    /// Anyone in it can change it.
+    @ViewBuilder private var icon: some View {
+        if group.isActive {
+            NavigationLink(value: InfoStep.groupIcon(group.id)) {
+                VStack(spacing: 6) {
+                    LetterTile(group, size: 76)
+                    Text("Edit").font(.secondaryText).foregroundStyle(Color(theme.accent))
+                }.contentShape(Rectangle())
+            }.buttonStyle(PressFeedback()).accessibilityLabel("Change Group Icon").accessibilityValue(group.iconName)
+        } else { LetterTile(group, size: 76) }
     }
 }
 

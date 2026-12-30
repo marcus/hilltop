@@ -67,7 +67,7 @@ struct PhoneSettings: View {
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Settings", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(isPresented: $choosingIcon) {
-                IconGrid(current: picture == nil ? icon : nil) { file in Task { iconProblem = await store.setUsualPicture(file) } } choose: { one in
+                IconGrid(choices: .drawn(current: picture == nil ? icon : nil)) { file in Task { iconProblem = await store.setUsualPicture(file) } } choose: { one in
                     chosen = one
                     Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
                 }
@@ -210,9 +210,7 @@ struct SettingsRow: View {
 struct IconGrid: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    let current: String?
-    /// Others in the chat already have these.
-    var taken: Set<String> = []
+    let choices: IconChoices
     /// A picture in place of an icon, as a file made for this.
     let use: (URL) -> Void
     let choose: (String) -> Void
@@ -220,23 +218,20 @@ struct IconGrid: View {
     @State private var picked: PhotosPickerItem?
     @State private var shooting = false
     @State private var chosen: ChosenPicture?
+    @State private var making = false
 
     var body: some View {
         ScrollView {
-            HStack(spacing: 12) {
-                source("Choose Picture", "photo.on.rectangle") { picking = true }
-                if Camera.isHere { source("Take Photo", "camera") { shooting = true } }
-            }.padding([.horizontal, .top], 20)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 12)], spacing: 12) {
-                ForEach(IconCatalog.all.filter { $0.kind == .person && !taken.contains($0.name) }) { e in
-                    Button { dismiss(); choose(e.name) } label: {
-                        MemberIcon(name: e.name, kind: e.kind, size: 54).padding(4).overlay { if e.name == current { Circle().strokeBorder(Color(theme.accent), lineWidth: 3) } }
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(e.description).accessibilityAddTraits(e.name == current ? .isSelected : [])
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    source("Choose Picture", "photo.on.rectangle") { picking = true }
+                    if Camera.isHere { source("Take Photo", "camera") { shooting = true } }
                 }
-            }.padding(20)
+                WherePicturesAreMade { source("Create a Picture", PictureMaker.symbol) { making = true } }
+            }.padding([.horizontal, .top], 20)
+            LazyVGrid(columns: columns, spacing: 12) { IconChoiceButtons(choices: choices, size: choices.shape.isSquare ? 64 : 54) { dismiss(); choose($0) } }.padding(20)
         }
-        .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page))).navigationTitle("Your Icon").navigationBarTitleDisplayMode(.inline)
+        .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page))).navigationTitle(choices.shape.isSquare ? "Group Icon" : "Your Icon").navigationBarTitleDisplayMode(.inline)
         // The system's own picker. Hilltop gets the one you choose and can't see the rest, so iOS has nothing to ask.
         .photosPicker(isPresented: $picking, selection: $picked, matching: .images)
         .onChange(of: picked) {
@@ -244,8 +239,11 @@ struct IconGrid: View {
             picked = nil; chosen = .data { try await item.loadTransferable(type: Data.self) }
         }
         .modifier(TakesPhoto(isPresented: $shooting) { photo in let data = photo.jpegData(compressionQuality: 0.95); chosen = .data { data } })
-        .fullScreenCover(item: $chosen) { PictureCrop(chosen: $0) { dismiss(); use($0) }.modifier(Themed()) }
+        .fullScreenCover(item: $chosen) { PictureCrop(chosen: $0, shape: choices.shape) { dismiss(); use($0) }.modifier(Themed()) }
+        .sheet(isPresented: $making) { PictureMaker(shape: choices.shape) { dismiss(); use($0) }.modifier(Themed()) }
     }
+    /// The eight colors of a group are two rows, however wide it is here.
+    private var columns: [GridItem] { choices.shape.isSquare ? Array(repeating: GridItem(.fixed(72), spacing: 12), count: 4) : [GridItem(.adaptive(minimum: 60), spacing: 12)] }
 
     private func source(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {

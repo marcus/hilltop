@@ -481,6 +481,8 @@ actor SlowList: ChatSource {
     func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup { try await real.pin(group: group, on) }
     func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await real.setIcon(icon, inGroup: group) }
     func setPicture(_ file: URL, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await real.setPicture(file, inGroup: group) }
+    func setGroupIcon(_ icon: NewGroupIcon, of group: ChatGroup.ID) async throws -> ChatGroup { try await real.setGroupIcon(icon, of: group) }
+    func setGroupIcon(_ icon: NewGroupIcon, ofChat chat: Chat.ID) async throws -> Chat { try await real.setGroupIcon(icon, ofChat: chat) }
     func leave(group: ChatGroup.ID) async throws -> ChatGroup { try await real.leave(group: group) }
     func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup { try await real.remove(seat: seat, fromGroup: group) }
     func forget(group: ChatGroup.ID) async throws { try await real.forget(group: group) }

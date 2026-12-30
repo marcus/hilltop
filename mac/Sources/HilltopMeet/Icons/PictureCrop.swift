@@ -2,7 +2,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The square of a picture that shows in the circle.
+/// The square of a picture that an icon shows.
 struct Crop: Equatable {
     static let closest = 4.0
     let picture: CGSize
@@ -15,7 +15,7 @@ struct Crop: Equatable {
     var side: CGFloat { min(picture.width, picture.height) / zoom }
     var square: CGRect { CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side) }
 
-    /// By so much of the circle's width. The picture always fills it.
+    /// By so much of the square's width. The picture always fills it.
     mutating func move(_ x: CGFloat, _ y: CGFloat) { put(CGPoint(x: center.x - x * side, y: center.y - y * side)) }
     mutating func zoom(to value: Double) { zoom = min(max(value, 1), Self.closest); put(center) }
     private mutating func put(_ point: CGPoint) {
@@ -47,7 +47,7 @@ struct ChosenPicture: Identifiable {
         return image
     }
 
-    /// The part in the circle, as a file for the command. That makes the small copy that others get.
+    /// The part that shows, as a file for the command. That makes the small copy that others get.
     static func cut(_ image: CGImage, _ crop: Crop) throws -> URL {
         let side = min(Int(crop.side.rounded(.up)), 1024), scale = CGFloat(side) / crop.side
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
@@ -64,11 +64,12 @@ struct ChosenPicture: Identifiable {
     }
 }
 
-/// Move and zoom the picture in the circle others will see it in.
+/// Move and zoom the picture in the shape others will see it in.
 struct PictureCrop: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     let chosen: ChosenPicture
+    var shape = IconShape.person
     let use: (URL) -> Void
     @State private var image: CGImage?
     @State private var crop = Crop(CGSize(width: 1, height: 1))
@@ -108,7 +109,7 @@ struct PictureCrop: View {
     private var stage: some View {
         ZStack {
             Color(theme.code)
-            if let image { CropStage(image: image, crop: $crop) }
+            if let image { CropStage(image: image, shape: shape, crop: $crop) }
             else if let problem { Text(problem).font(theme.type.control).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center).padding(24) }
             else { Wait(fraction: nil, show: true) }
         }
@@ -141,7 +142,7 @@ struct PictureCrop: View {
 
 private struct CropStage: View {
     @Environment(\.theme) private var theme
-    let image: CGImage
+    let image: CGImage, shape: IconShape
     @Binding var crop: Crop
     @State private var moved = CGSize.zero
     @State private var pinched = 1.0
@@ -151,21 +152,21 @@ private struct CropStage: View {
 
     var body: some View {
         GeometryReader { room in
-            let circle = min(room.size.width, room.size.height) - 32, scale = circle / crop.side
+            let side = min(room.size.width, room.size.height) - 32, scale = side / crop.side
             let picture = Image(decorative: image, scale: 1).resizable().interpolation(.high)
                 .frame(width: crop.picture.width * scale, height: crop.picture.height * scale).background(.white)
             let x = (crop.picture.width / 2 - crop.center.x) * scale, y = (crop.picture.height / 2 - crop.center.y) * scale
             ZStack {
                 // What stays outside is still there to move in.
                 picture.overlay { Color(theme.overPicture).opacity(0.6) }.offset(x: x, y: y)
-                picture.offset(x: x, y: y).frame(width: circle, height: circle).clipShape(Circle())
-                Circle().strokeBorder(Color(theme.onPicture), lineWidth: focused && keyed ? 3 : 1).frame(width: circle + 2, height: circle + 2)
+                picture.offset(x: x, y: y).frame(width: side, height: side).clipShape(shape)
+                shape.strokeBorder(Color(theme.onPicture), lineWidth: focused && keyed ? 3 : 1).frame(width: side + 2, height: side + 2)
             }
                 .frame(width: room.size.width, height: room.size.height).clipped()
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 1)
                     .onChanged { now in
-                        crop.move((now.translation.width - moved.width) / circle, (now.translation.height - moved.height) / circle)
+                        crop.move((now.translation.width - moved.width) / side, (now.translation.height - moved.height) / side)
                         moved = now.translation
                     }
                     .onEnded { _ in moved = .zero }
@@ -197,16 +198,22 @@ private struct CropStage: View {
 }
 
 #if os(macOS)
-/// Asks for a picture and lets you move it into the circle.
+/// Where a picture for an icon comes from.
+enum PictureSource { case file, words }
+
+/// Asks for a picture and lets you move it into its shape, or makes one with you.
 struct ChoosesPicture: ViewModifier {
-    @Binding var isPresented: Bool
+    @Binding var from: PictureSource?
+    var shape = IconShape.person
     let use: (URL) -> Void
     @State private var chosen: ChosenPicture?
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.image]) { if case .success(let url) = $0 { chosen = .file(url) } }
-            .sheet(item: $chosen) { PictureCrop(chosen: $0, use: use).modifier(Themed()) }
+            .fileImporter(isPresented: shows(.file), allowedContentTypes: [.image]) { if case .success(let url) = $0 { chosen = .file(url) } }
+            .sheet(item: $chosen) { PictureCrop(chosen: $0, shape: shape, use: use).modifier(Themed()) }
+            .background { Color.clear.sheet(isPresented: shows(.words)) { PictureMaker(shape: shape, use: use).modifier(Themed()) } }
     }
+    private func shows(_ source: PictureSource) -> Binding<Bool> { Binding { from == source } set: { if !$0, from == source { from = nil } } }
 }
 #endif

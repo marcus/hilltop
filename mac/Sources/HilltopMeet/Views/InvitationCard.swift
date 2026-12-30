@@ -17,7 +17,9 @@ struct InvitationCard: View {
         let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         VStack(alignment: .leading, spacing: 8) {
             layout {
-                LetterTile(invitation.title.isEmpty ? "?" : invitation.title, size: Self.tile, color: LetterTile.color(of: invitation.group)).accessibilityHidden(true)
+                // Its icon is for those in it.
+                if let group = store.group(invitation.group) { LetterTile(group, size: Self.tile) }
+                else { LetterTile(invitation.title.isEmpty ? "?" : invitation.title, size: Self.tile, color: LetterTile.color(of: invitation.group)) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(message.askedInto).font(theme.type.heading).foregroundStyle(Color(theme.ink))
                     Text(message.asks(in: chat)).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))

@@ -42,21 +42,29 @@ struct AskRow<Tile: View>: View {
     }
 }
 
-/// The first letters of a name. A group has a color of its own, the same for everyone in it.
+/// The first letters of a name, or the picture a group has in their place. A group has a color of its own, the same for everyone in it.
 struct LetterTile: View {
     @Environment(\.theme) private var theme
-    let letters: String, size: CGFloat, color: UInt32?
-    init(_ title: String, size: CGFloat = 40, color: UInt32? = nil) { letters = Self.letters(title); self.size = size; self.color = color }
-    init(_ group: ChatGroup, size: CGFloat = 40) { self.init(group.title, size: size, color: Self.color(of: group.id)) }
+    let letters: String, size: CGFloat, color: UInt32?, picture: String?
+    init(_ title: String, size: CGFloat = 40, color: UInt32? = nil, picture: String? = nil) { letters = Self.letters(title); self.size = size; self.color = color; self.picture = picture }
+    /// `title` is the name it is about to get.
+    init(_ group: ChatGroup, title: String? = nil, size: CGFloat = 40) { self.init(title ?? group.title, size: size, color: Self.color(of: group), picture: group.icon?.picture) }
     var body: some View {
+        if let picture, let image = Portraits.at(picture, size: size) {
+            Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill().frame(width: size, height: size).modifier(PictureEdge(shape: IconShape.group, size: size)).accessibilityHidden(true)
+        } else { drawn }
+    }
+    private var drawn: some View {
         // Its size is that of the tile, so it doesn't grow with the text.
         Text(letters).font(Theme.letters(on: size)).foregroundStyle(Color(color == nil ? theme.ink : theme.onButton)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 2)
-            .frame(width: size, height: size).background(Color(color ?? theme.control), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .frame(width: size, height: size).background(Color(color ?? theme.control), in: IconShape.group)
             // The name is beside it.
             .accessibilityHidden(true)
     }
     /// “Tiny Kart” is TK.
     static func letters(_ title: String) -> String { title.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined() }
+    /// The color someone chose, or its usual one.
+    static func color(of group: ChatGroup) -> UInt32 { group.icon?.color.flatMap { Theme.tileNames.firstIndex(of: $0) }.map { Theme.tiles[$0] } ?? color(of: group.id) }
     /// By its ID, so a new name doesn't change it.
     static func color(of id: ChatGroup.ID) -> UInt32 { Theme.tiles[id.utf16.reduce(0) { $0 + Int($1) } % Theme.tiles.count] }
 }

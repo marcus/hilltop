@@ -282,6 +282,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var direct: Bool?
     /// When you came to be in it.
     public var since: Int64?
+    /// What stands for it in place of the usual letters, while it is all of its group.
+    public var icon: GroupIcon?
 
     /// The `state` of an open chat you look inside without being in it.
     static let open = "open"

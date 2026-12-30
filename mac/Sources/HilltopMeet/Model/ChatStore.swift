@@ -1237,6 +1237,8 @@ public final class ChatStore {
         await change { try await self.source.setPicture(file, in: id, agent: nil) }
         try? FileManager.default.removeItem(at: file)
     }
+    /// For a chat that is all of its group.
+    func setGroupIcon(_ icon: NewGroupIcon, ofChat id: Chat.ID) async { await change { try await self.source.setGroupIcon(icon, ofChat: id) } }
     /// The names on their way. Leaving the field and closing Chat Info can both ask for the same one.
     @ObservationIgnored private var renaming: [Chat.ID: String] = [:]
     public func rename(_ id: Chat.ID? = nil, to title: String) async {

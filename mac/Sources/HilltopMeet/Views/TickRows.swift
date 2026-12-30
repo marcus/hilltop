@@ -145,7 +145,7 @@ struct FormLine<Content: View>: View {
         VStack(spacing: 0) {
             // Level with the first line of what it names.
             HStack(alignment: .top, spacing: 8) {
-                Text(label).foregroundStyle(Color(theme.secondary)).frame(minHeight: Self.line).accessibilityHidden(true)
+                if !label.isEmpty { Text(label).foregroundStyle(Color(theme.secondary)).frame(minHeight: Self.line).accessibilityHidden(true) }
                 content.frame(maxWidth: .infinity, minHeight: Self.line, alignment: .leading)
             }
             .font(theme.type.control).padding(.vertical, 8).frame(minHeight: Self.height)

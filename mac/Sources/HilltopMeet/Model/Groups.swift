@@ -1,5 +1,19 @@
 import Foundation
 
+/// What someone chose for a group in place of the usual letters on its usual color.
+public struct GroupIcon: Codable, Equatable, Sendable {
+    /// By name, one of `Theme.tileNames`.
+    public var color: String?
+    /// Where the picture is, or nothing in it while it is on its way.
+    public var picture: String?
+}
+
+/// What someone chooses for a group. A picture is a file made for this.
+public enum NewGroupIcon: Equatable, Sendable {
+    case color(String), picture(URL)
+    var words: [String] { switch self { case .color(let name): ["--group", "--color=" + name]; case .picture(let file): ["--group", "--picture=" + file.path] } }
+}
+
 /// People and agents who can see each other and start chats together. Called this because SwiftUI has a `Group` of its own.
 public struct ChatGroup: Codable, Identifiable, Equatable, Sendable {
     public var id: String
@@ -19,6 +33,7 @@ public struct ChatGroup: Codable, Identifiable, Equatable, Sendable {
     public var since: Int64?
     /// How many more of its chats you could join.
     public var joinable: Int?
+    public var icon: GroupIcon?
     /// It is one chat by itself, which is all the command knows of. What you do to it is done to that chat.
     var alone: Bool?
 
@@ -117,6 +132,10 @@ public protocol GroupSource: Sendable {
     func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup
     func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup
     func setPicture(_ file: URL, inGroup group: ChatGroup.ID) async throws -> ChatGroup
+    /// For everyone in it.
+    func setGroupIcon(_ icon: NewGroupIcon, of group: ChatGroup.ID) async throws -> ChatGroup
+    /// The same for a chat that is all of its group.
+    func setGroupIcon(_ icon: NewGroupIcon, ofChat chat: Chat.ID) async throws -> Chat
     /// Leaves all its chats too.
     func leave(group: ChatGroup.ID) async throws -> ChatGroup
     func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup
@@ -144,6 +163,8 @@ extension CommandSource {
     public func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup { try await after([on ? "pin" : "unpin", group]) }
     public func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["icon", group, icon]) }
     public func setPicture(_ file: URL, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["icon", group, "--picture=" + file.path]) }
+    public func setGroupIcon(_ icon: NewGroupIcon, of group: ChatGroup.ID) async throws -> ChatGroup { try await after(["icon", group] + icon.words) }
+    public func setGroupIcon(_ icon: NewGroupIcon, ofChat chat: Chat.ID) async throws -> Chat { let now: Chat = try await run(["icon", chat] + icon.words); return now.printable }
     public func leave(group: ChatGroup.ID) async throws -> ChatGroup { try await after(["leave", group]) }
     public func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["remove", group, seat]) }
     public func forget(group: ChatGroup.ID) async throws { struct Done: Decodable {}; let _: Done = try await run(["forget", group]) }

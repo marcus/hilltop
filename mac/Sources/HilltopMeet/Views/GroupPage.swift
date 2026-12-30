@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Where a page about a chat or a group can lead on an iPhone.
-enum InfoStep: Hashable { case icons(ChatGroup.ID?), group(ChatGroup.ID), chat(Chat.ID) }
+enum InfoStep: Hashable { case icons(ChatGroup.ID?), groupIcon(ChatGroup.ID), group(ChatGroup.ID), chat(Chat.ID) }
 
 /// Everything about a group in one place: who is in it, who is invited, its chats, and leaving.
 struct GroupPage: View {
@@ -184,7 +184,7 @@ struct MemberRow: View {
     #if os(macOS)
     static let icon: CGFloat = 36, small: CGFloat = 28, gap: CGFloat = 11
     @State private var choosingIcon = false
-    @State private var choosingPicture = false
+    @State private var picture: PictureSource?
     #else
     static let icon: CGFloat = 40, small: CGFloat = 30, gap: CGFloat = 12
     #endif
@@ -198,11 +198,11 @@ struct MemberRow: View {
                 Button { choosingIcon = true } label: { icon }
                     .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
                     .popover(isPresented: $choosingIcon, arrowEdge: .leading) {
-                        IconPicker(taken: Set(room.others.compactMap(\.icon)), current: member.picture == nil ? member.icon : nil) { choosingIcon = false; choosingPicture = true } choose: { icon in
+                        IconPicker(choices: .own(in: room)) { choosingIcon = false; picture = $0 } choose: { icon in
                             choosingIcon = false; Task { if let group { await store.setIcon(icon, inGroup: group.id) } else { await store.setIcon(icon) } }
                         }.modifier(Themed())
                     }
-                    .modifier(ChoosesPicture(isPresented: $choosingPicture) { file in Task { if let group { await store.setPicture(file, inGroup: group.id) } else { await store.setPicture(file) } } })
+                    .modifier(ChoosesPicture(from: $picture) { file in Task { if let group { await store.setPicture(file, inGroup: group.id) } else { await store.setPicture(file) } } })
             } else { icon }
             words
             #else

@@ -30,6 +30,8 @@ public struct Theme: Sendable {
     static func check(in circle: CGFloat) -> Font { .system(size: circle * 0.5, weight: .bold) }
     /// Behind the letters of a group, which are white in light and dark.
     static let tiles: [UInt32] = [0xC44A1C, 0x7350D8, 0x0B7D70, 0x2F6FBF, 0xB93A78, 0x966000, 0x2E7D43, 0x4C5BC4]
+    /// What the command and everyone's apps call them, in the same order.
+    static let tileNames = ["orange", "purple", "teal", "blue", "pink", "brown", "green", "indigo"]
 
     /// Words and symbols on a blue button, in both.
     let onButton: UInt32 = 0xFFFFFF

@@ -19,9 +19,7 @@ struct MemberIcon: View {
         if let picture, let image = Portraits.at(picture, size: size) {
             Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
                 .frame(width: size, height: size)
-                // A dark photo has an edge on a dark page, and a bright one on a bright page. Half of the line is cut off.
-                .overlay { MemberOutline(kind: kind).stroke(Color(theme.ink).opacity(0.22), lineWidth: size < 28 ? 1.5 : 2) }
-                .clipShape(MemberOutline(kind: kind)).accessibilityHidden(true)
+                .modifier(PictureEdge(shape: MemberOutline(kind: kind), size: size)).accessibilityHidden(true)
         } else { drawn }
     }
 
@@ -51,6 +49,27 @@ struct MemberIcon: View {
         kept.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }
+}
+
+/// A dark photo has an edge on a dark page, and a bright one on a bright page. Half of the line is cut off.
+struct PictureEdge<Outline: Shape>: ViewModifier {
+    @Environment(\.theme) private var theme
+    let shape: Outline, size: CGFloat
+    func body(content: Content) -> some View { content.overlay { shape.stroke(Color(theme.ink).opacity(0.22), lineWidth: size < 28 ? 1.5 : 2) }.clipShape(shape) }
+}
+
+/// What an icon is seen in: a circle for a person, a rounded square for a group.
+struct IconShape: InsettableShape {
+    static let person = IconShape(isSquare: false), group = IconShape(isSquare: true)
+    let isSquare: Bool
+    private var inset: CGFloat = 0
+    private init(isSquare: Bool) { self.isSquare = isSquare }
+
+    func path(in rect: CGRect) -> Path {
+        let inside = rect.insetBy(dx: inset, dy: inset)
+        return isSquare ? RoundedRectangle(cornerRadius: max(rect.width * 0.28 - inset, 0), style: .continuous).path(in: inside) : Path(ellipseIn: inside)
+    }
+    func inset(by amount: CGFloat) -> IconShape { var shape = self; shape.inset += amount; return shape }
 }
 
 struct MemberOutline: Shape {

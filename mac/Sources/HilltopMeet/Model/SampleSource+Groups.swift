@@ -20,9 +20,9 @@ extension SampleSource {
     public func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) throws -> Chat {
         try check()
         if let i = list.firstIndex(where: { $0.id == first(of: place) }), list[i].group == nil {
-            let group = ChatGroup(id: ChatGroup.of(list[i].id), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: list[i].id, since: list[i].since)
+            let group = ChatGroup(id: ChatGroup.of(list[i].id), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: list[i].id, since: list[i].since, icon: list[i].icon)
             circles.append(group)
-            list[i].group = group.id; list[i].listed = true; list[i].title = "General"; list[i].automaticTitle = nil
+            list[i].group = group.id; list[i].listed = true; list[i].title = "General"; list[i].automaticTitle = nil; list[i].icon = nil
             emit(.group(group)); _ = changed(i)
         }
         let group = circles[try groupIndex(list.first { $0.id == first(of: place) }?.group ?? place)], me = group.members.first(where: \.isMe)!
@@ -80,6 +80,19 @@ extension SampleSource {
     public func setPicture(_ file: URL, inGroup group: ChatGroup.ID) throws -> ChatGroup {
         let copy = try keep(file)
         return try dress(group) { $0.picture = copy }
+    }
+    public func setGroupIcon(_ icon: NewGroupIcon, of group: ChatGroup.ID) throws -> ChatGroup {
+        try check()
+        let i = try groupIndex(group)
+        circles[i].icon = try chosen(icon, instead: circles[i].icon); return changed(group: i)
+    }
+    public func setGroupIcon(_ icon: NewGroupIcon, ofChat chat: Chat.ID) throws -> Chat {
+        try check()
+        let i = try index(chat)
+        list[i].icon = try chosen(icon, instead: list[i].icon); return changed(i)
+    }
+    private func chosen(_ icon: NewGroupIcon, instead old: GroupIcon?) throws -> GroupIcon {
+        switch icon { case .color(let name): GroupIcon(color: name); case .picture(let file): GroupIcon(color: old?.color, picture: try keep(file)) }
     }
     private func dress(_ group: ChatGroup.ID, _ change: (inout Member) -> Void) throws -> ChatGroup {
         let i = try groupIndex(group)

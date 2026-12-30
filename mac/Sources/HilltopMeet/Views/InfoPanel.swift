@@ -26,7 +26,7 @@ struct InfoPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 2) {
                 if store.fromChatInfo { ToolButton("Back to Chat Info", symbol: "chevron.backward") { store.showsGroup = false }.padding(.leading, -8) }
-                LetterTile(group, size: 44)
+                GroupIconButton(store: store, group: group)
                 Spacer(minLength: 0)
                 Menu { GroupPlacing(store: store, group: group) } label: {
                     Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
@@ -205,27 +205,64 @@ struct NameField: View {
     }
 }
 
+/// A group's icon at the top of its page, which anyone in it can change.
+private struct GroupIconButton: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    let store: ChatStore, group: ChatGroup
+    private static let size: CGFloat = 44
+    @State private var choosing = false
+    @State private var picture: PictureSource?
+    @State private var pointed = false
+
+    var body: some View {
+        if group.isActive {
+            Button { choosing = true } label: {
+                LetterTile(group, size: Self.size)
+                    .overlay(alignment: .bottom) {
+                        // As on your own in Settings.
+                        Text("Edit").font(theme.type.detail.weight(.medium)).foregroundStyle(Color(theme.onButton))
+                            .frame(width: Self.size, height: 16).background(.black.opacity(0.6)).opacity(pointed || choosing ? 1 : 0)
+                    }
+                    .clipShape(IconShape.group).contentShape(IconShape.group)
+            }
+            .buttonStyle(PressFeedback()).onHover { pointed = $0 }.animation(motion.quick, value: pointed)
+            .help("Change Group Icon").accessibilityLabel("Change Group Icon").accessibilityValue(group.iconName)
+            .popover(isPresented: $choosing, arrowEdge: .leading) {
+                IconPicker(choices: .letters(group)) { choosing = false; picture = $0 } choose: { color in
+                    choosing = false; Task { await store.setGroupIcon(.color(color), of: group.id) }
+                }.modifier(Themed())
+            }
+            .modifier(ChoosesPicture(from: $picture, shape: .group) { file in Task { await store.setGroupIcon(.picture(file), of: group.id) } })
+        } else { LetterTile(group, size: Self.size) }
+    }
+}
+
+/// What an icon can be changed to: drawn ones, or the letters of a group on each of its colors.
 struct IconPicker: View {
     @Environment(\.theme) private var theme
-    var taken: Set<String> = []
-    /// None while there is a picture in its place.
-    let current: String?
-    let choosePicture: () -> Void
+    let choices: IconChoices
+    let from: (PictureSource) -> Void
     let choose: (String) -> Void
     var body: some View {
-        ScrollView {
-            Button(action: choosePicture) { Label("Choose Picture…", systemImage: "photo").frame(maxWidth: .infinity) }
-                .buttonStyle(ActionButton(primary: false)).padding([.horizontal, .top], 14)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 6), spacing: 8) {
-                ForEach(IconCatalog.all.filter { $0.kind == .person && !taken.contains($0.name) }) { e in
-                    Button { choose(e.name) } label: {
-                        MemberIcon(name: e.name, kind: e.kind, size: 40).padding(2).overlay { if e.name == current { Circle().strokeBorder(Color(theme.accent), lineWidth: 2.5) } }
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(e.description).accessibilityAddTraits(e.name == current ? .isSelected : [])
-                }
-            }.padding(14)
+        switch choices {
+        case .drawn:
+            ScrollView { VStack(spacing: 14) { sources; grid(columns: 6, size: 40) }.padding(14) }.frame(width: 344, height: 300).background(Color(theme.page))
+        case .letters:
+            VStack(spacing: 14) { sources; grid(columns: 4, size: 48) }.padding(14).frame(width: 260).background(Color(theme.page))
         }
-        .frame(width: 344, height: 300).background(Color(theme.page))
+    }
+    private var sources: some View {
+        VStack(spacing: 8) {
+            source("Choose Picture…", "photo", .file)
+            WherePicturesAreMade { source("Create a Picture…", PictureMaker.symbol, .words) }
+        }
+    }
+    private func source(_ title: String, _ symbol: String, _ source: PictureSource) -> some View {
+        Button { from(source) } label: { Label(title, systemImage: symbol).frame(maxWidth: .infinity) }.buttonStyle(ActionButton(primary: false))
+    }
+    private func grid(columns: Int, size: CGFloat) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(size + 4), spacing: 8), count: columns), spacing: 8) { IconChoiceButtons(choices: choices, size: size, choose: choose) }
     }
 }
 #endif

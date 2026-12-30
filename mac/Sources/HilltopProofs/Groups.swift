@@ -63,6 +63,36 @@ import SwiftUI
     new.keep.newGroup = NewGroup(title: "Climbing"); try await sheet(NewGroupSheet(store: new), "new-group-nobody", 330)
 }
 
+/// A group's own icon: where it shows, what there is to choose, and making one from words.
+@MainActor func groupIcons(to out: URL) async throws {
+    let kart = "g-kart", small = NSSize(width: 760, height: 520)
+    func file() throws -> URL { try ChosenPicture.cut(PretendPlayground.next()!, Crop(CGSize(width: 1024, height: 1024))) }
+    let s = await store(Sample.groups())
+    s.showInfo(ofGroup: kart); try await shoot(MainWindow(store: s), "group-letters", to: out)
+    await s.setGroupIcon(.color("green"), of: kart); try await shoot(MainWindow(store: s), "group-color", to: out)
+    await s.setGroupIcon(.picture(try file()), of: kart)
+    try await shoot(MainWindow(store: s), "group-picture", to: out); try await shoot(MainWindow(store: s), "group-picture-smallest", to: out, size: small)
+    try await shoot(MainWindow(store: s).dynamicTypeSize(.accessibility2), "group-picture-large-text", to: out)
+    s.keep.sidebarCollapsed = true; try await shoot(MainWindow(store: s), "group-picture-collapsed", to: out); s.keep.sidebarCollapsed = false
+    try await shoot(onWindow(NewChatSheet(store: s, group: s.group(kart)!)), "new-chat", to: out, size: NSSize(width: 420, height: 420))
+    let alone = ChatGroup.of("Sketchpad app")
+    s.show("Sketchpad app"); await s.setGroupIcon(.picture(try file()), of: alone)
+    s.showInfo(ofGroup: alone); try await shoot(MainWindow(store: s), "one-chat-picture", to: out)
+    s.showsInfo = false; s.show("Mika"); try await shoot(MainWindow(store: s), "invitation-card", to: out)
+
+    for (makes, name) in [(true, ""), (false, "-no-apple-intelligence")] {
+        PretendPlayground.isOn = makes
+        try await shoot(IconPicker(choices: .letters(s.group("g-synth")!)) { _ in } choose: { _ in }.modifier(Themed()), "choices-group" + name, to: out, size: NSSize(width: 260, height: makes ? 236 : 196))
+        try await shoot(IconPicker(choices: .drawn(current: "bird-3")) { _ in } choose: { _ in }.modifier(Themed()), "choices-yours" + name, to: out, size: NSSize(width: 344, height: 300))
+    }
+    let made = (0..<4).compactMap { _ in PretendPlayground.next().map { PictureMaker.Made(image: $0) } }, words = "a red kite over a hill"
+    func maker(_ shape: IconShape, _ words: String, _ n: Int) -> some View { onWindow(PictureMaker(shape: shape, use: { _ in }, words: words, made: Array(made.prefix(n)))) }
+    try await shoot(maker(.group, "", 0), "maker-start", to: out, size: NSSize(width: 420, height: 400)); try await shoot(maker(.group, words, 1), "maker-one", to: out, size: NSSize(width: 420, height: 400))
+    try await shoot(maker(.group, words + " with the whole village watching from the windmill at the end of the day", 4), "maker-several", to: out, size: NSSize(width: 420, height: 480))
+    try await shoot(maker(.person, words, 4), "maker-yours", to: out, size: NSSize(width: 420, height: 460))
+    try await shoot(maker(.group, words, 4).dynamicTypeSize(.accessibility2), "maker-large-text", to: out, size: NSSize(width: 640, height: 560))
+}
+
 /// A sheet as high as it wants to be.
 @MainActor private func onWindow(_ view: some View) -> some View {
     view.frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed())

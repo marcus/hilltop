@@ -38,7 +38,7 @@ struct NewChatSheet: View {
     @ViewBuilder private var whereTo: some View {
         let groups = store.orderedGroups.filter(\.isActive)
         HStack(spacing: 8) {
-            LetterTile(name == "the group" ? group.title : name, size: 24, color: LetterTile.color(of: group.id)).accessibilityHidden(true)
+            LetterTile(group, title: name == "the group" ? nil : name, size: 24)
             if unnamed { PlainField(label: "Group name", text: new.group).focused($focus, equals: .group) }
             if groups.count > 1 {
                 Menu {

@@ -38,7 +38,7 @@ extension Chat {
     /// People see one kind of group, with one chat or many. So a chat by itself is one too, once it has a name or three people.
     var isAlone: Bool { group == nil && !isOpen && (automaticTitle != true || members.count { $0.kind == .person } > 2) }
     var asGroup: ChatGroup {
-        ChatGroup(id: ChatGroup.of(id), title: title, state: state, note: note, members: members, general: id, pinnedAt: pinnedAt, changed: changed, automaticTitle: automaticTitle, since: since, alone: true)
+        ChatGroup(id: ChatGroup.of(id), title: title, state: state, note: note, members: members, general: id, pinnedAt: pinnedAt, changed: changed, automaticTitle: automaticTitle, since: since, icon: icon, alone: true)
     }
 }
 extension ChatGroup {
@@ -335,6 +335,11 @@ extension ChatStore {
         if let chat = alone(id) { return await setPicture(file, in: chat) }
         await change(id) { try await self.source.setPicture(file, inGroup: id) }
         try? FileManager.default.removeItem(at: file)
+    }
+    /// The group's own icon, for everyone in it.
+    func setGroupIcon(_ icon: NewGroupIcon, of id: ChatGroup.ID) async {
+        if let chat = alone(id) { await setGroupIcon(icon, ofChat: chat) } else { await change(id) { try await self.source.setGroupIcon(icon, of: id) } }
+        if case .picture(let file) = icon { try? FileManager.default.removeItem(at: file) }
     }
     func remove(_ member: Member, fromGroup id: ChatGroup.ID) async {
         if let chat = alone(id) { return await remove(member, from: chat) }

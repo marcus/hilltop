@@ -246,7 +246,7 @@ private struct You: View {
     @Environment(\.motion) private var motion
     let store: ChatStore
     @State private var choosing = false
-    @State private var choosingPicture = false
+    @State private var from: PictureSource?
     @State private var iconProblem: String?
     /// Shown while it's being saved.
     @State private var chosen: String?
@@ -278,12 +278,12 @@ private struct You: View {
             .animation(motion.quick, value: pointingAtIcon).animation(motion.slide, value: picture ?? icon)
             .help("Change Your Icon").accessibilityLabel("Change Your Icon")
             .popover(isPresented: $choosing, arrowEdge: .trailing) {
-                IconPicker(current: picture == nil ? icon : nil) { choosing = false; choosingPicture = true } choose: { one in
+                IconPicker(choices: .drawn(current: picture == nil ? icon : nil)) { choosing = false; from = $0 } choose: { one in
                     choosing = false; chosen = one
                     Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
                 }.modifier(Themed())
             }
-            .modifier(ChoosesPicture(isPresented: $choosingPicture) { file in Task { iconProblem = await store.setUsualPicture(file) } })
+            .modifier(ChoosesPicture(from: $from) { file in Task { iconProblem = await store.setUsualPicture(file) } })
 
             // The words set the size, and the field lies over them, so its outline stays close.
             Text(name.wrappedValue.allSatisfy(\.isWhitespace) ? "Your Name" : name.wrappedValue).font(theme.type.screenTitle).multilineTextAlignment(.center)

@@ -218,6 +218,29 @@ import Testing
         }
     }
 
+    @Test func aGroupShowsWhatWasChosenForIt() async throws {
+        let store = await loaded(Sample.groups()), usual = LetterTile.color(of: "g-kart")
+        #expect(Theme.tileNames.count == Theme.tiles.count && store.group("g-kart")?.colorName == Theme.tileNames[Theme.tiles.firstIndex(of: usual)!])
+        await store.setGroupIcon(.color("pink"), of: "g-kart")
+        #expect(store.group("g-kart").map { LetterTile.color(of: $0) } == 0xB93A78 && store.group("g-kart")?.iconName == "Pink")
+        // The picture goes over the color, and its file was only for this.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        try Data("a kite".utf8).write(to: file)
+        await store.setGroupIcon(.picture(file), of: "g-kart")
+        let icon = try #require(store.group("g-kart")?.icon), copy = try #require(icon.picture)
+        #expect(icon.color == "pink" && FileManager.default.contents(atPath: copy) == Data("a kite".utf8) && !FileManager.default.fileExists(atPath: file.path))
+        #expect(store.problem == nil)
+        // A color from an app that knows more of them.
+        #expect(LetterTile.color(of: ChatGroup(id: "g-kart", title: "", state: "active", members: [], icon: GroupIcon(color: "plaid"))) == usual)
+    }
+    @Test func aChatByItselfHasAGroupsIconAndKeepsItWithASecondChat() async throws {
+        let store = await loaded(Sample.groups()), id = ChatGroup.of("Sketchpad app")
+        await store.setGroupIcon(.color("teal"), of: id)
+        #expect(store.chat("Sketchpad app")?.icon?.color == "teal" && store.group(id)?.icon?.color == "teal")
+        _ = try await store.source.start("Brushes", in: id, groupTitle: "", with: [], open: true); await store.load()
+        #expect(store.group(id)?.isAlone == false && store.group(id)?.icon?.color == "teal")
+    }
+
     @Test func lookingInsideJoinsNothingUntilYouWrite() async throws {
         let source = Sample.groups(), store = await loaded(source)
         store.visit(.init(chat: "trailer", title: "Trailer"), from: "kart")
