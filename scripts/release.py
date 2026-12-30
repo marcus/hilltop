@@ -120,9 +120,17 @@ def fetch(url, tries=8):
             time.sleep(2 ** n)
 
 
+def ask_github(*command):
+    """Tries for five minutes. The tests can take hours to get a machine, and this Mac can be off the network for a moment meanwhile."""
+    for n in range(11):
+        try: return run('gh', *command)
+        except Stop:
+            if n == 10 or stopping.wait(30): raise
+
+
 def no_machine(r):
     """True when a run only failed because GitHub never found a machine for a job. It gives up after 15 minutes, and some days its Macs are gone for hours."""
-    jobs = json.loads(run('gh', 'api', f"repos/{REPO}/actions/runs/{r['databaseId']}/jobs"))['jobs']
+    jobs = json.loads(ask_github('api', f"repos/{REPO}/actions/runs/{r['databaseId']}/jobs"))['jobs']
     bad = [j for j in jobs if j['conclusion'] != 'success']
     return bool(bad) and all(not j['runner_name'] and not j['steps'] for j in bad)
 
@@ -130,7 +138,7 @@ def no_machine(r):
 def github_tests(commit):
     until, again = time.monotonic() + 3600, 0
     while time.monotonic() < until:
-        runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,workflowName,status,conclusion,url') or '[]')
+        runs = json.loads(ask_github('run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,workflowName,status,conclusion,url') or '[]')
         by_flow = {}
         for r in runs:
             by_flow.setdefault(r.get('workflowName') or '', []).append(r)
@@ -144,7 +152,7 @@ def github_tests(commit):
                     raise Stop('The tests on GitHub failed: ' + ', '.join(r['url'] for r in bad))
                 again += 1
                 say('GitHub had no machine for the tests, asking again')
-                for r in bad: run('gh', 'run', 'rerun', '-R', REPO, str(r['databaseId']), '--failed')
+                for r in bad: run('gh', 'run', 'rerun', '-R', REPO, str(r['databaseId']), '--failed', ok=True)  # if it didn't get there, the next look asks again
                 until = time.monotonic() + 3600
                 if stopping.wait(20): raise Stop('Stopped.')  # it takes a moment to say it is running again
                 continue

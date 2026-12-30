@@ -397,12 +397,22 @@ class GitHubTests(unittest.TestCase):
 
     def test_asks_again_when_github_had_no_machine(self):
         state = {'conclusion': 'failure'}
-        def run(*args):
+        def run(*args, ok=False):
             if args[1] == 'api': return json.dumps({'jobs': [{'conclusion': 'success', 'runner_name': 'one', 'steps': [{}]}, {'conclusion': 'cancelled', 'runner_name': '', 'steps': []}]})
             if args[2] == 'rerun': state['conclusion'] = 'success'; return ''
             return json.dumps([{'databaseId': 1, 'workflowName': 'Hilltop', 'status': 'completed', 'url': 'https://example/1', **state}])
         with patch.object(release, 'run', side_effect=run), patch.object(release.stopping, 'wait', return_value=False):
             release.github_tests('abc123')
+
+    def test_a_moment_without_a_network_does_not_end_it(self):
+        runs, tries = [{'databaseId': 1, 'workflowName': 'Hilltop', 'status': 'completed', 'conclusion': 'success', 'url': 'https://example/1'}], []
+        def run(*args):
+            tries.append(args)
+            if len(tries) < 3: raise release.Stop('i/o timeout')
+            return json.dumps(runs)
+        with patch.object(release, 'run', side_effect=run), patch.object(release.stopping, 'wait', return_value=False):
+            release.github_tests('abc123')
+        self.assertEqual(len(tries), 3)
 
 
 if __name__ == '__main__': unittest.main()
