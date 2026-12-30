@@ -40,9 +40,14 @@ type InvitationView struct {
 	State    string `json:"state,omitempty"`
 }
 
-// SentInvitation is all that whoever invited someone is told.
+// SentInvitation is all that whoever invited someone is told. One by username has
+// that. One to someone they share a chat with says who, and which message it is.
 type SentInvitation struct {
-	Username string `json:"username"`
+	Username string `json:"username,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Contact  string `json:"contact,omitempty"`
+	Chat     string `json:"chat,omitempty"`
+	Message  string `json:"message,omitempty"`
 	State    string `json:"state"` // sent
 }
 

@@ -24,11 +24,12 @@ const (
 
 // news is an announcement as it travels.
 type news struct {
-	Title  string `json:"title"`
-	Body   string `json:"body,omitempty"`
-	File   string `json:"file,omitempty"` // the ID of its picture, one of the message's files
-	Button string `json:"button,omitempty"`
-	URL    string `json:"url,omitempty"`
+	Title  string   `json:"title"`
+	Body   string   `json:"body,omitempty"`
+	File   string   `json:"file,omitempty"` // the ID of its picture, one of the message's files
+	Button string   `json:"button,omitempty"`
+	URL    string   `json:"url,omitempty"`
+	Asked  *askedIn `json:"asked,omitempty"` // when it asks someone into a group
 }
 
 // Announcement is one as someone sees it.
@@ -53,6 +54,8 @@ type Announce struct {
 	Picture string `json:"picture,omitempty"`
 	Button  string `json:"button,omitempty"`
 	URL     string `json:"url,omitempty"`
+
+	asked *askedIn // see InvitePerson
 }
 
 // news is the announcement of a message, checked, because it is the sender's word.
@@ -199,7 +202,7 @@ func (c *Client) Announce(ctx context.Context, ref, as string, n Announce, x Ext
 
 // putNews gives a message its announcement.
 func (n *Announce) putNews(files []Attachment, b *Body) error {
-	t := news{Title: n.Title, Body: n.Body, Button: n.Button, URL: n.URL}
+	t := news{Title: n.Title, Body: n.Body, Button: n.Button, URL: n.URL, Asked: n.asked}
 	if n.Picture != "" {
 		if len(files) != 1 || !files[0].isPicture() {
 			return fail("bad_announcement", "That file isn't a picture Hilltop can show. Nothing was sent.")

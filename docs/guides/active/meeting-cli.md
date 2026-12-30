@@ -77,10 +77,10 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 ```json
 {"id":"g…","title":"Tiny Kart","server":"https://…","state":"active","note":"","me":"Robin",
  "agents":["Wren"],"members":[Member],"general":"<chat>","chats":["<chat>","…"],
- "unread":3,"pinned_at":1797622469460,"changed":12,"pending":0,"offline":false}
+ "joinable":1,"unread":3,"pinned_at":1797622469460,"since":1797536069460,"changed":12,"pending":0,"offline":false}
 ```
 
-`general` is the group’s first chat, and `chats` are those this member is in, that one first. `unread` is for all of them. `state` and `note` are as in a Chat. For a group that is over, `chats` has the ones that ended with it.
+`joinable` is how many open chats it has that this member isn’t in, and left out when there are none. `since` is when this installation came to be in it, as on a Chat. `automatic_title` is true for a group nobody has named. `general` is the group’s first chat, and `chats` are those this member is in, that one first. `unread` is for all of them. `state` and `note` are as in a Chat. For a group that is over, `chats` has the ones that ended with it.
 
 **Message** (`messages`, `threads`, `send`, `catch-up`, `listen`):
 
@@ -106,6 +106,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `kind` is `message`, `joined`, `added`, `left`, `removed`, `title`, `agent`, `pause`, `opened`, `unknown` or `unverified`. `opened` says that someone started an open chat beside this one, with `"opened":{"chat":"…","title":"Sound"}`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin asked agents to wait for their name" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
 
+`invitation` is on a message that [asks someone into a group](#inviting-someone-you-know): `{"title","group","url","chat"}`. `url` is a link for whoever got the message, and `join` takes it. `chat` is the group’s first chat, once this member is in it. `text` says the same in words.
+
 `edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
 
 `deleted` is true when the writer has [deleted](#deleting) the message, and left out otherwise. It has no `text`, files or reactions, and is listed only while someone’s answer is in its thread. `reply_to.excerpt` then says "Message deleted".
@@ -125,7 +127,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `straight` is true for a file over 100 MB, which the server never keeps, and left out otherwise. `name` has been cleaned and is safe to show and to write.
 
-**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `for_username` is there on one that was sent to someone by username. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
+**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `for_username` is there on one that was sent to someone by username. `for_person` is there on one that was [sent to someone you share a chat with](#inviting-someone-you-know): `{"name","contact","icon"}`. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
 **Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text","group"}`. `group` is true when the link leads into a group. `join` then returns its first chat. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
 
@@ -419,6 +421,21 @@ Accounts are optional and let you share chats across devices. Passwords and veri
 | `hilltop password --from-json` | Change your account password. |
 | `hilltop email [status] \| add \| confirm \| remove` | Manage the optional recovery email on your account. |
 | `hilltop reset-password start \| finish` | Reset a forgotten password using a 6-digit email code. |
+
+## Inviting someone you know
+
+```sh
+hilltop invite "Comic Reader" --to Kit
+# {"name":"Kit","contact":"…","chat":"<your chat with Kit>","message":"…","state":"sent"}
+```
+
+`--to` asks someone you already share a chat with. They get a link of their own as a message from you, in the chat between the two of you. Without one, Hilltop starts a direct chat in a group you share. They are in the group once they join, and until then `links` has `for_person` on the link. It takes no username, account or update on their side: a version that doesn’t know the card shows the link in words.
+
+- Asking twice is one invitation. `revoke` cancels it like any link.
+- For two people of one name, give their `contact` from `members`. The error is then `ambiguous`.
+- `not_known` means that you share no chat with anyone of that name, and `already_in` that they are there already.
+- `--history all` shares everything so far, as with a link.
+- It is for people. An agent makes a link with `invite CHAT`.
 
 ## Inviting by username
 

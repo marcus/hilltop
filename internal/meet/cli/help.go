@@ -696,13 +696,17 @@ when an agent has yet to come, and when nothing on this computer listens for one
 that is here.`,
 	},
 	"invite": {
-		flags: []string{"history", "username"},
-		help: `Usage: PROG invite CHAT [--history now|all] [--username NAME]
+		flags: []string{"history", "to", "username"},
+		help: `Usage: PROG invite CHAT [--history now|all] [--to NAME | --username NAME]
 
 Create a one-use link (valid for 14 days) for one person or one agent on its
 own computer. now shares messages from when they join; all shares history.
 For a chat in a group the link is to the group, and leads into that chat if it is
 open. To an unlisted one, people come with add.
+
+With --to, ask someone you already share a chat with. They get it as a message
+from you in the chat between you two, and join from there. NAME can also be their
+contact from PROG members --json, for two people of one name.
 
 With --username, ask someone who has an account on the same server instead.
 They see who is asking and for which chat, and choose. You need an account too.`,

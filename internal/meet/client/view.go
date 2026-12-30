@@ -37,6 +37,7 @@ type ChatView struct {
 	Pending        int      `json:"pending"` // messages waiting to be sent
 	Head           int64    `json:"head"`
 	LastAt         int64    `json:"last_at,omitempty"`
+	Since          int64    `json:"since"`             // when this installation came to be in it
 	Changed        int64    `json:"changed"`           // goes up whenever the chat changes, so an older summary can be told from a newer one
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
 	AgentsPaused   bool     `json:"agents_paused,omitempty"`
@@ -142,6 +143,8 @@ type Message struct {
 	Question *Question `json:"question,omitempty"`
 	// Announcement is another card in place of Text.
 	Announcement *Announcement `json:"announcement,omitempty"`
+	// Invitation is a third: whoever sent it asks this person into a group.
+	Invitation *GroupInvitation `json:"invitation,omitempty"`
 }
 
 // Opened is an open chat of the group that someone started.
@@ -163,6 +166,16 @@ type LinkView struct {
 	ForAgent string `json:"for_agent,omitempty"`
 	// ForUsername is who it was sent to, for one that invited them by username.
 	ForUsername string `json:"for_username,omitempty"`
+	// ForPerson is who it was sent to in a message, until they are here.
+	ForPerson *KnownPerson `json:"for_person,omitempty"`
+}
+
+// For is who it was sent to, or empty.
+func (l LinkView) For() string {
+	if l.ForPerson != nil {
+		return l.ForPerson.Name
+	}
+	return l.ForUsername
 }
 
 type roster struct {
@@ -669,7 +682,9 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 		m.Preview = b.card().view()
 		r.question(tx, &m, e, b)
 		if n := b.news(); n != nil && m.Question == nil {
-			n.announce(&m, b)
+			if m.Invitation = r.invitation(tx, n); m.Invitation == nil {
+				n.announce(&m, b)
+			}
 		}
 		if r.asking != "" {
 			m.Preview.brief()
@@ -880,7 +895,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &ChatView{ID: ch.ID, AutomaticTitle: ch.Title == "", Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Changed: ch.Changed, Offline: offline, Agents: []string{}, Members: []Member{}}
+	v := &ChatView{ID: ch.ID, AutomaticTitle: ch.Title == "", Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Changed: ch.Changed, Since: ch.Created, Offline: offline, Agents: []string{}, Members: []Member{}}
 	if v.State == Leaving {
 		v.State = LeftIt
 	}
@@ -1044,7 +1059,7 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, for_username, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
+		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, for_username, for_person, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
 		if err != nil {
 			return err
 		}
@@ -1052,13 +1067,16 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 		for rows.Next() {
 			var l LinkView
 			var secret []byte
-			var by, used string
-			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.ForUsername, &l.Pending); err != nil {
+			var by, used, person string
+			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.ForUsername, &person, &l.Pending); err != nil {
 				return err
 			}
 			l.Mine, l.MadeBy = by == ch.Seat, r.seatLabel(by)
 			if l.State == "open" && l.Expires > 0 && l.Expires <= c.now() {
 				l.State, secret = "expired", nil // run out, though no server has said so yet
+			}
+			if person != "" {
+				json.Unmarshal([]byte(person), &l.ForPerson)
 			}
 			if used != "" {
 				l.UsedBy = r.seatLabel(used)

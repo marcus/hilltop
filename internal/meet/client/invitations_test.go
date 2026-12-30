@@ -81,7 +81,7 @@ func (p *place) twoAccounts() (robin, mac, phone *Client, chat string) {
 
 func (p *place) sent(c *Client, chat, username string) {
 	p.t.Helper()
-	if v, err := c.InviteUser(ctx, chat, username, ""); err != nil || *v != (SentInvitation{username, "sent"}) {
+	if v, err := c.InviteUser(ctx, chat, username, ""); err != nil || *v != (SentInvitation{Username: username, State: "sent"}) {
 		p.t.Fatalf("inviting %s: %+v %v", username, v, err)
 	}
 }

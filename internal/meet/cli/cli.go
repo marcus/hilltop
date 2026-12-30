@@ -43,7 +43,8 @@ Getting in
   start [TITLE] [--name NAME]  Open a chat.
   invite CHAT [--history now|all]
                                Make a link for one person or one agent.
-                               --username NAME asks someone with an account.
+                               --to NAME asks someone you share a chat with,
+                               --username NAME someone with an account.
   prompt CHAT                  Make a link, in words to paste into an agent.
   bring CHAT --agent NAME      Add another agent on this computer.
   agents                       Your agents, on all your devices.
@@ -1105,8 +1106,20 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 		})
 	case "invite":
-		if err := a.need(1, "invite CHAT [--history now|all] [--username NAME]"); err != nil {
+		if err := a.need(1, "invite CHAT [--history now|all] [--to NAME | --username NAME]"); err != nil {
 			return err
+		}
+		if a.seen["to"] {
+			if as != "" {
+				return usage("--to is for people. An agent can make a link with `invite CHAT`.")
+			}
+			v, err := c.InvitePerson(ctx, a.pos[1], a.flags["to"], a.flags["history"])
+			if err != nil {
+				return err
+			}
+			return show(v, func() {
+				fmt.Fprintln(stdout, "Sent to "+one(v.Name)+" in your chat with them. They choose whether to join.")
+			})
 		}
 		if a.seen["username"] {
 			return inviteUserCommand(ctx, c, a, as, stdout, show)
@@ -1140,7 +1153,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		if as != "" { // whom a person invited by username is between them
 			for i := range ls {
-				ls[i].ForUsername = ""
+				ls[i].ForUsername, ls[i].ForPerson = "", nil
 			}
 		}
 		return show(ls, func() {
@@ -1754,8 +1767,8 @@ func printLink(w io.Writer, l client.LinkView) {
 		if l.History == "all" {
 			what = "everything so far"
 		}
-		if l.ForUsername != "" {
-			fmt.Fprintf(w, "%s sent to %s, until %s. Shares %s.\n", short(l.ID), one(l.ForUsername), time.UnixMilli(l.Expires).Format("2 January"), what)
+		if to := l.For(); to != "" {
+			fmt.Fprintf(w, "%s sent to %s, until %s. Shares %s.\n", short(l.ID), one(to), time.UnixMilli(l.Expires).Format("2 January"), what)
 			return
 		}
 		fmt.Fprintf(w, "%s\n  Works once, until %s. Shares %s. Private: send it only to who it is for.\n", l.URL, time.UnixMilli(l.Expires).Format("2 January"), what)

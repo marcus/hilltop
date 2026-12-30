@@ -107,3 +107,56 @@ func TestGroupsFromTheCommand(t *testing.T) {
 	says("Forgotten.", "lee", "forget", "Kart Racer")
 	says("No chats yet", "lee", "chats")
 }
+
+// Asking someone you know into a new group takes their name and nothing else.
+func TestInviteSomeoneYouKnowFromTheCommand(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, _ := server.New(db)
+	h := httptest.NewServer(s.Handler())
+	defer h.Close()
+	home := t.TempDir()
+	run := func(v any, who string, args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if v != nil {
+			args = append(args, "--json")
+		}
+		Run(context.Background(), "hilltop", append([]string{"--profile", filepath.Join(home, who)}, args...), strings.NewReader(""), &out, &out)
+		if v != nil && (strings.Contains(out.String(), `{"error"`) || json.Unmarshal(out.Bytes(), v) != nil) {
+			t.Fatalf("%s %q printed %s", who, args, out.String())
+		}
+		return out.String()
+	}
+	run(nil, "sam", "server", "use", h.URL)
+	run(nil, "sam", "start", "Tiny Kart", "--name", "Sam")
+	for _, who := range []string{"Kit", "Lee"} {
+		var l client.LinkView
+		run(&l, "sam", "invite", "Tiny Kart")
+		run(nil, strings.ToLower(who), "join", l.URL, "--name", who)
+	}
+	run(nil, "sam", "start", "Comic Reader")
+	var sent client.SentInvitation
+	run(&sent, "sam", "invite", "Comic Reader", "--to", "Kit")
+	if got := run(nil, "sam", "links", "Comic Reader"); !strings.Contains(got, "sent to Kit") {
+		t.Errorf("links printed %q", got)
+	}
+	var ms []client.Message
+	run(nil, "kit", "sync")
+	run(&ms, "kit", "messages", sent.Chat)
+	i := ms[len(ms)-1].Invitation
+	if sent.State != "sent" || i == nil || i.Title != "Comic Reader" {
+		t.Fatalf("%+v\n%+v", sent, ms)
+	}
+	var v client.ChatView
+	run(&v, "kit", "join", i.URL)
+	if len(v.Members) != 2 || v.Title != "Comic Reader" {
+		t.Errorf("joined %+v", v)
+	}
+	if got := run(nil, "sam", "invite", "Comic Reader", "--to", "Juniper"); !strings.Contains(got, "Send them a link.") {
+		t.Errorf("a stranger: %q", got)
+	}
+}

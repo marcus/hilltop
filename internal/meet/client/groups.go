@@ -419,7 +419,7 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 				}
 			}
 		}
-		if first.Title == "" && !hasOthers(tx, first.ID) {
+		if first.Title == "" && s.Title != "" {
 			if s.GroupTitle == "" {
 				return fail("needs_group_title", "This chat has no name, and a group needs one. Give it one with --group-title.")
 			}

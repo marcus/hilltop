@@ -166,7 +166,7 @@ func addGroupColumns(db *sql.DB) {
 	for _, col := range []string{`chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
 		`chats ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN places TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN group_rev INTEGER NOT NULL DEFAULT 0`,
 		`chats ADD COLUMN group_pinned INTEGER NOT NULL DEFAULT 0`, `members ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `links ADD COLUMN enter TEXT NOT NULL DEFAULT ''`,
-		`links ADD COLUMN for_username TEXT NOT NULL DEFAULT ''`} {
+		`links ADD COLUMN for_username TEXT NOT NULL DEFAULT ''`, `links ADD COLUMN for_contact TEXT NOT NULL DEFAULT ''`, `links ADD COLUMN for_person TEXT NOT NULL DEFAULT ''`} {
 		db.Exec(`ALTER TABLE ` + col)
 	}
 	db.Exec(`CREATE INDEX IF NOT EXISTS chats_grp ON chats(grp) WHERE grp<>''`)
