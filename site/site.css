@@ -38,7 +38,8 @@ code { font: .92em/1.6 ui-monospace, Menlo, monospace; overflow-wrap: anywhere }
 
 header, footer, nav { display: flex; gap: clamp(18px, 3vw, 36px); align-items: center }
 header { padding-top: calc(env(safe-area-inset-top) + 28px) }
-.brand { display: inline-flex; gap: .45em; align-items: center; color: var(--ink); font-size: 24px; font-weight: 680; letter-spacing: -.022em; margin-right: auto; text-decoration: none }
+.brand { display: inline-flex; gap: .45em; align-items: center; color: var(--ink); font-size: 24px; margin-right: auto; text-decoration: none }
+.brand svg { height: 1.2em; width: auto }
 nav a, footer a { color: var(--muted); font-size: 15px; text-decoration: none; padding-block: 12px }
 nav a:hover, footer a:hover { text-decoration: underline }
 footer { padding: 34px 0 calc(env(safe-area-inset-bottom) + 34px); color: var(--muted); font-size: 15px }

@@ -274,9 +274,12 @@ private struct ChatList: View {
         .environment(\.defaultMinListRowHeight, 44)
         .animation(motion.slide, value: lines.map(\.id)).animation(motion.slide, value: store.invitations.map(\.id)).animation(motion.slide, value: store.asksAboutInvitations)
         .overlay { if nothing { ContentUnavailableView.search(text: store.query) } }
-        .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
+        .navigationTitle("Hilltop").toolbarTitleDisplayMode(.inline)
         .searchable(text: $store.search).searchFocused($searching)
         .toolbar {
+            // iOS shows nothing in the place of an inline large title, so this stands at its leading edge, and the plain title stays for VoiceOver and the way back.
+            ToolbarItem(placement: .topBarLeading) { Wordmark().fixedSize().padding(.leading, isWide ? 8 : 0) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .principal) { Color.clear.accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36, picture: store.profile.picture) }.buttonStyle(.plain).accessibilityLabel("Settings")
             }.sharedBackgroundVisibility(.hidden)
@@ -284,6 +287,19 @@ private struct ChatList: View {
             ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { Button("New Group", systemImage: "square.and.pencil") { store.beginGroup() }.tint(Color(theme.ink)) }
         }
+    }
+}
+
+/// The name of the app over the list, after the two bubbles from its icon. The whole icon would look like one more group.
+private struct Wordmark: View {
+    @Environment(\.theme) private var theme
+    @ScaledMetric(relativeTo: .largeTitle) private var size = 34
+    var body: some View {
+        HStack(spacing: size * 0.26) {
+            Image("Mark").resizable().scaledToFit().frame(height: size).accessibilityHidden(true)
+            Image("Wordmark").resizable().scaledToFit().frame(height: size * 1.18).foregroundStyle(Color(theme.ink)).accessibilityLabel("Hilltop")
+        }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -8,6 +8,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Describe a picture and have it made,** on a Mac, iPhone or iPad with Apple Intelligence. Press your icon or a group’s and choose **Create a Picture**. Write what it should show, make as many as you like and use the best one.
 - **For agents:** `hilltop icon GROUP --group --picture FILE` gives a group a picture, `--color pink` changes the color of its letters, and `--letters` brings back the usual ones.
 - **If you run a server,** update it so everyone can see the icon someone chose for a group. Until then only the one who chose it does.
+- **Hilltop’s name has its own lettering.** It stands over your list on iPhone, iPad and Android, with the two bubbles from the icon, and on the website.
 
 ## 0.20.0 · December 30, 2026
 
