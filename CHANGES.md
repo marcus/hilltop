@@ -4,7 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- **Your list has Hilltop’s name over it,** with the two bubbles from the icon, on iPhone, iPad and Android.
+- **Hilltop’s name has its own lettering.** It stands over your list on iPhone, iPad and Android, with the two bubbles from the icon, and on the website.
 
 ## 0.20.0 · December 30, 2026
 

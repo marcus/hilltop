@@ -28,6 +28,7 @@
   import Mark from './Mark.svelte'
   import Popover from './Popover.svelte'
   import Tile from './Tile.svelte'
+  import Wordmark from './Wordmark.svelte'
 
   /** Every group with its chats, and the people you write to. Beside a chat it can be only their icons. In a narrow window it is all there is, and shows everything. */
   let { alone = false, away = false }: { alone?: boolean; away?: boolean } = $props()
@@ -164,7 +165,7 @@
 {/snippet}
 <nav aria-label="Chats" class={{ small, alone }} inert={away}>
   {#if phone}
-    <div class="top"><h1><Mark dark={store.dark} />Hilltop</h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button></div>
+    <div class="top"><h1><Mark dark={store.dark} /><Wordmark /></h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button></div>
   {:else}
   <div class="top">
     <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person', store.myPicture, store.dark)} alt="" /></button>
@@ -376,7 +377,7 @@
   /* A phone: a large title, and what you reach for at the bottom, above the keyboard. */
   :global(.phone) {
     nav { width: min(360px, 40%); background: var(--sidebar); } .alone { width: 100%; background: var(--page); }
-    .top { height: var(--header); padding: var(--safe-top) 8px 0 var(--side); } h1 { flex: 1; display: flex; align-items: center; gap: 0.26em; font-size: var(--t-screen); font-weight: 700; letter-spacing: -0.02em; } h1 :global(svg) { height: 1em; flex: none; }
+    .top { height: var(--header); padding: var(--safe-top) 8px 0 var(--side); } h1 { flex: 1; display: flex; align-items: center; gap: 0.26em; font-size: var(--t-screen); } h1 :global(svg) { height: 1em; flex: none; } h1 :global(.word) { height: 1.18em; }
     .you { width: 48px; height: 48px; display: grid; place-items: center; }
     .rows { padding: 4px 8px 12px; touch-action: pan-y; overscroll-behavior: contain; }
     .dock { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px var(--side) calc(8px + var(--foot)); }

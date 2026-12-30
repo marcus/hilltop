@@ -297,7 +297,7 @@ private struct Wordmark: View {
     var body: some View {
         HStack(spacing: size * 0.26) {
             Image("Mark").resizable().scaledToFit().frame(height: size).accessibilityHidden(true)
-            Text("Hilltop").font(.largeTitle.bold()).foregroundStyle(Color(theme.ink)).lineLimit(1)
+            Image("Wordmark").resizable().scaledToFit().frame(height: size * 1.18).foregroundStyle(Color(theme.ink)).accessibilityLabel("Hilltop")
         }
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
