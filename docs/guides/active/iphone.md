@@ -20,7 +20,7 @@ ios/scripts/sim.sh shot picture.png
 ios/scripts/sim.sh off
 ```
 
-No window opens and the clipboard is left alone. `SIMULATOR` names another simulator. `sim.sh pictures FOLDER SCENE…` takes made-up chats in light and dark, and `TEXT=accessibility-extra-extra-extra-large` takes them with the largest text. The scenes are in `ios/App/Scenes.swift`.
+No window opens and the clipboard is left alone. `SIMULATOR` names another simulator. `sim.sh pictures FOLDER SCENE…` takes made-up chats in light and dark, and `TEXT=accessibility-extra-extra-extra-large` takes them with the largest text. The scenes are in `ios/App/Scenes.swift`. The simulator has no Apple Intelligence, so `HILLTOP_PLAYGROUND=pretend` stands in for it in **Create a Picture**.
 
 ## Notifications
 

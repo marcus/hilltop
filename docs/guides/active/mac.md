@@ -88,7 +88,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Folder in `mac/Sources` | |
 |---|---|
 | `HilltopMeet/Model` | `ChatStore` holds what the views show. `CommandSource` asks the command and reads its JSON and event stream. `ProcessRunner` runs the bundled one. `SampleSource` is a made-up place to chat, for renders and tests. |
-| `HilltopMeet/Icons` | `IconCatalog.swift` lists every icon by name. Swap artwork there. An unknown name gets a gray stand-in. |
+| `HilltopMeet/Icons` | `IconCatalog.swift` lists every icon by name. Swap artwork there. An unknown name gets a gray stand-in. `PictureMaker.swift` is **Create a Picture**. In a debug build, `HILLTOP_PLAYGROUND=pretend` puts a stand-in where Apple’s sheet would be. |
 | `HilltopMeet/Views` | The window. |
 | `HilltopMeet/Share` | The sheet for sharing from another app, the same on the iPhone. |
 | `Hilltop` | The app: menus, links and notifications. |
@@ -151,4 +151,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, the group’s page, New Group, New Chat, Add People, Browse Chats and an invitation in a chat. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, the group’s page, New Group, New Chat, Add People, Browse Chats and an invitation in a chat. `--group-icons` shows a group’s icon, its choices and **Create a Picture**. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).

@@ -11,7 +11,7 @@ A group can have a picture where its letters are now, and anyone in the group ca
 **Create a Picture.** Write what it should show and press **Create**. Apple's Image Playground sheet opens with those words, makes a few and lets you change them. The one you pick comes back in its real shape, the circle for a person and the rounded square for a group. Use it, or make another. Each made in this visit stays there to choose from.
 
 - **Your words go to Apple's sheet as you wrote them.** Hilltop doesn't check, change or refuse any. Apple decides what it makes, and says so in its own words.
-- Hilltop adds one short hint of its own as a separate concept, so the result reads as an icon: one clear subject, in the middle, that works small. It names no style, material or color. People can pick any style that Apple's sheet offers.
+- Hilltop adds one short hint of its own as a separate concept, so the result reads as an icon: one clear subject, so that it works small. Newer systems show it right after your words, so it reads on from them. It names no style, material or color. People can pick any style that Apple's sheet offers.
 - Where Apple Intelligence isn't there or is off, the choice isn't either, and nothing explains why. That goes for older iPhones and Macs, and for Linux, Windows and Android.
 
 Wordy does this already in `AvatarMakerView.swift` and `AvatarMaking.swift`. Take its flow and the stand-in it has for the simulator. Leave its house style, the lifting of the figure and the starter ideas.
@@ -24,12 +24,12 @@ A person's picture is on their seat's card, and goes when they leave. A group's 
 - The note says the picture's ID, key, size and fingerprint, as a card does, or which color the letters are on, or nothing for the usual color.
 - The server keeps the file as long as the note names it, like those on cards, whoever leaves. It deletes it when the next note leaves it out and when the chat ends. Everyone who can read the chat can fetch it.
 - It is read with the chat's other details, so someone who joins later has it too.
-- When the chat's key changes, someone who has the icon seals it again, as happens with `about`.
-- After a restore the files are gone. Whoever has the picture sends it again.
+- Chat keys don't change yet. When they do, someone who has the icon seals it again.
+- After a restore the files are gone. Whoever has the picture sends it again, and a newer choice stays.
 - The file goes through the same code as profile pictures: `picture.Square`, `Blobs`, one copy per fingerprint, no expiry.
 - `Health` says that the server keeps icons for groups. Without that, the one who chose it sees it, and it goes once the server can take it.
 
-The letters stay the fallback: while it loads, in an invitation before someone has joined, and in versions from before this. Older versions ignore the icon, and must not be able to remove it.
+The letters stay the fallback: while it loads, in an invitation before someone has joined, and in versions from before this. A chosen color stays under a picture for that. Older versions ignore the icon, and must not be able to remove it.
 
 The command has the same: `hilltop icon GROUP --group --picture FILE`, with a color, and with the letters to go back. Agents may use it, as they may rename a group.
 

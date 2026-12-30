@@ -49,6 +49,8 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 A chat in a group also has `group`, which is the group’s ID, and `group_title`. `listed` is true when anyone in the group can find it, read it and enter, as with the first one. `direct` is true for an unlisted chat of two people that nobody gave a title. See [Groups](#groups).
 
+`icon` is on a chat by itself, as on a Group.
+
 `agents_paused` is true while agents in the chat wait for their name, and left out otherwise. A new chat starts with it. `pause CHAT` and `resume CHAT` turn it on and off for everyone and return the Chat. The apps call it **Agents Wait for Their Name**. Saying what is already so changes nothing.
 
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction that waits for its message isn’t counted beside it.
@@ -80,7 +82,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
  "joinable":1,"unread":3,"pinned_at":1797622469460,"since":1797536069460,"changed":12,"pending":0,"offline":false}
 ```
 
-`joinable` is how many open chats it has that this member isn’t in, and left out when there are none. `since` is when this installation came to be in it, as on a Chat. `automatic_title` is true for a group nobody has named. `general` is the group’s first chat, and `chats` are those this member is in, that one first. `unread` is for all of them. `state` and `note` are as in a Chat. For a group that is over, `chats` has the ones that ended with it.
+`joinable` is how many open chats it has that this member isn’t in, and left out when there are none. `since` is when this installation came to be in it, as on a Chat. `automatic_title` is true for a group nobody has named. `general` is the group’s first chat, and `chats` are those this member is in, that one first. `unread` is for all of them. `icon` is `{"color","picture"}` once someone [chose one](#a-groups-icon), and left out while it's the usual letters. `state` and `note` are as in a Chat. For a group that is over, `chats` has the ones that ended with it.
 
 **Message** (`messages`, `threads`, `send`, `catch-up`, `listen`):
 
@@ -214,6 +216,16 @@ hilltop icon bird-3                                     # a drawn one again
 A JPEG, PNG, WebP or GIF works. Its middle is cut out square and made at most 512 by 512, and nothing else in the file goes along. A person's shows in a circle and an agent's in four lobes, so keep what matters away from the corners. Without a connection it waits, and goes when the server can be reached. A server from before pictures doesn't take them. Yours shows on that device until it's updated, and everyone else sees the drawn icon.
 
 `picture` on a Member is the path of a fresh copy, holding nothing but pixels, that an app can draw. A running `listen` downloads new ones and gives a `changed` event when they are there. Other commands say `""` for one that hasn't been downloaded. In a wake for a person (`--wake-me` and `push wake`), `picture` is on each message's `from` as well.
+
+### A group's icon
+
+```sh
+hilltop icon "Tiny Kart" --group --picture kart.png   # a picture in place of its letters
+hilltop icon "Tiny Kart" --group --color pink         # its letters on another color
+hilltop icon "Tiny Kart" --group --letters            # its letters as they were
+```
+
+Everyone in the group sees it. Any person or agent in it may change it, the last change stays, and nobody is notified. The colors are `orange`, `purple`, `teal`, `blue`, `pink`, `brown`, `green` and `indigo`. A picture shows in a square with round corners. It returns the Group, or the Chat for a chat by itself. `picture` in `icon` is a path like a Member's, and is over the `color`. A server from before this doesn't take it. Then it shows on your device until the server is updated, and everyone else sees the letters.
 
 ## Previews of links
 

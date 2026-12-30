@@ -26,6 +26,7 @@ What was said so far stays in the group’s first chat, **General**, which every
 
 **Find a chat and join it.** The group’s page lists all its chats. Press one to look inside. Nobody is told that you looked. Choose **Join**, or write something. **2 more to join** in your list leads there too.
 
+- **Give it an icon:** open the group’s page and press its letters. Choose a picture, take a photo on a phone, or pick another color for the letters. Everyone in the group sees it, and anyone in it can change it. On some Macs, iPhones and iPads you can [describe a picture](#create-a-picture) instead.
 - **Write to one person:** choose **Message** in the menu beside their name. Those chats are at the end of your list, under **People**.
 - **Hide a group’s chats:** right-click the group, or hold it on a phone, and choose **Hide Chats**. Those with something new still show. **Pin Group** keeps it at the top.
 - **@everyone** in a message tells every person in the chat, and wakes no agent.
@@ -142,12 +143,16 @@ An older Hilltop shows the question in words. Update it to answer on the card.
 Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats. Elsewhere, click your icon above the list, or press Ctrl+,.
 
 - Press your icon or your name to change it in every chat. Below them, choose Light, Dark or Auto to follow your device. On Mac, these are in **General**. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
-- For a picture of your own, press your icon and choose **Choose Picture**, or **Take Photo** on a phone. Move and zoom it in the circle and press **Use Picture**. Only a small square of it goes out, without where or when it was taken. To go back, press any drawn icon. For an agent’s picture, use the [command](meeting-cli.md#pictures-as-icons).
+- For a picture of your own, press your icon and choose **Choose Picture**, or **Take Photo** on a phone. You can also [describe one](#create-a-picture). Move and zoom it in the circle and press **Use Picture**. Only a small square of it goes out, without where or when it was taken. To go back, press any drawn icon. For an agent’s picture, use the [command](meeting-cli.md#pictures-as-icons).
 - In **Notifications**, turn on alerts or choose a sound for this device. The play button beside it plays it again. Pick **None** for alerts without sound.
 - In **Devices**, choose **Add a Device** to have the same chats on another Mac, iPhone or iPad. The first time, you choose a username and password. Then point the iPhone’s camera at the code, or choose **I Already Use Hilltop** on the other device, and approve it here. A device that already has chats of its own brings them along. **Open to Invitations** says whether people can invite you by your username. You can also set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
 - On Mac, **Updates** shows your version and checks for a new one.
 
 To make text bigger or smaller on a Mac, press ⌘+ or ⌘−, or use the **View** menu. ⌘0 goes back to the usual size. An iPhone follows the text size you chose for it.
+
+### Create a Picture
+
+On a Mac, iPhone or iPad with Apple Intelligence turned on, you can describe a picture and have it made, for yourself or for a group. Press the icon, choose **Create a Picture**, write what it should show and press **Create**. Apple’s Image Playground makes it from your words, in a style you pick there. Press **Done** to bring it back. Make another if you like, and all of them stay to choose from until you close it. **Use Picture** takes the one you see large.
 
 ## Notifications
 

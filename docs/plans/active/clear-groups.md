@@ -35,7 +35,7 @@ These are today's Open and Unlisted. The words go from the apps. The command and
 ## What is behind it
 
 - **Someone you share a group with, picked for a new one**, gets the invitation as a message from you in your direct chat, and presses Join. That needs no username, account or server update, works in older apps, and leaves the choice with them. Until they join, they are in the group's list as invited.
-- **The letters' color** comes from the group's ID, so it's the same for everyone and nobody has to choose it.
+- **The letters' color** comes from the group's ID, so it's the same for everyone and nobody has to choose it. Since [icons for groups](group-icons.md), anyone in it can.
 - **Counting** is of the group's members, never of who is around.
 
 ## Left out

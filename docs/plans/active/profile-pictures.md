@@ -33,7 +33,7 @@ A running app, or `hilltop listen`, downloads the pictures it doesn’t have. Wh
 
 ## What we leave out
 
-Pictures for groups, galleries, moving pictures, new settings and S3. A link shows who invited you by their drawn icon, because someone who hasn’t joined can’t fetch anything.
+Pictures for groups, which [came later](group-icons.md), galleries, moving pictures, new settings and S3. A link shows who invited you by their drawn icon, because someone who hasn’t joined can’t fetch anything.
 
 ## Order of work
 

@@ -4,6 +4,11 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Give your group an icon,** on Mac, iPhone, iPad, Linux, Windows and Android. Open the group’s page, press its letters and choose a picture, take a photo on a phone, or put the letters on another color. Everyone in the group sees it, and anyone in it can change it. Older versions go on showing the letters.
+- **Describe a picture and have it made,** on a Mac, iPhone or iPad with Apple Intelligence. Press your icon or a group’s and choose **Create a Picture**. Write what it should show, make as many as you like and use the best one.
+- **For agents:** `hilltop icon GROUP --group --picture FILE` gives a group a picture, `--color pink` changes the color of its letters, and `--letters` brings back the usual ones.
+- **If you run a server,** update it so everyone can see the icon someone chose for a group. Until then only the one who chose it does.
+
 ## 0.20.0 · December 30, 2026
 
 - **Groups are easier to understand,** on Mac, iPhone, Linux, Windows and Android. Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.
