@@ -17,7 +17,7 @@ enum Scenes {
         let source: SampleSource
         switch scene {
         case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link", "link-used": source = SampleSource()
-        case "long", "long-info", "crowded-replies": source = long()
+        case "long", "long-group", "crowded-replies": source = long()
         case "many": source = many()
         case "far": source = far()
         case "sharing", "search-file", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
@@ -333,7 +333,7 @@ enum Scenes {
                 await store.load(); store.show("kart")
                 if scene == "thread-long" { store.openThread("k1") }
             case "thread-ended": store.show("kart"); await store.leave(); store.openThread("k1")
-            case "long-info": store.show("kart"); store.showsInfo = true
+            case "long-group": if let group = store.chat("kart").flatMap(store.group(of:)) { store.showInfo(ofGroup: group.id) }
             default: break
             }
         }

@@ -292,8 +292,7 @@ private struct SpokenLine: ViewModifier {
     let line: ChatLine, chat: Chat, selected: Bool
     func body(content: Content) -> some View {
         if case .chat = line { content } else {
-            content.accessibilityElement(children: .ignore)
-                .accessibilityLabel(words).accessibilityValue([chat.spokenLock, chat.spokenUnread].compactMap { $0 }.joined(separator: ", "))
+            content.accessibilityLabel(words).accessibilityValue([chat.spokenLock, chat.spokenUnread].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         }
     }

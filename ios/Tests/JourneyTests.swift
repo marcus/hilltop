@@ -384,7 +384,7 @@ import XCTest
         hears("Good ears"); appears(app.staticTexts["Sam joined"], "the line that says so")
         XCTAssertFalse(app.buttons["Join"].exists)
         backToList()
-        appears(app.buttons["Tiny Kart. 2 people"], "the group"); for one in ["General", "Sound"] { appears(app.buttons[one], one) }
+        appears(app.buttons["Tiny Kart. 2 people, 1 agent"], "the group"); for one in ["General", "Sound"] { appears(app.buttons[one], one) }
         keep("group"); app.buttons["Sound"].tap()
         appears(box, "the chat again"); _ = rest(box)
 
@@ -779,7 +779,7 @@ import XCTest
         for (look, size) in [(XCUIDevice.Appearance.light, "L"), (.dark, "AccessibilityXXXL")] {
             // Hilltop's own setting. A simulator that has never been dark doesn't turn dark when a test asks for it.
             app.launchEnvironment["HILLTOP_LOOK"] = look == .dark ? "dark" : "light"
-            for scene in ["many", "thread-long", "full-list", "long-info", "settings"] {
+            for scene in ["many", "thread-long", "full-list", "long-group", "settings"] {
                 app.launchEnvironment["HILLTOP_SCENE"] = scene
                 app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
                 app.launch()
@@ -789,7 +789,7 @@ import XCTest
                 let talk = scene == "many" || scene == "thread-long", list = scene == "full-list", name = "scrolled-\(scene)-\(look == .light ? "light" : "dark")"
                 if talk { app.swipeDown() } else if list, isWide { app.collectionViews.firstMatch.swipeUp() } else { app.swipeUp() }
                 // An iPad has the list beside a chat, and a sheet in the middle. The bar is as wide as what it belongs to.
-                let bar = app.navigationBars[["full-list": "Chats", "long-info": "Chat Info", "settings": "Settings"][scene] ?? (scene == "many" ? "Tiny Kart" : "Thread")], box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
+                let bar = app.navigationBars[["full-list": "Chats", "long-group": "Group Info", "settings": "Settings"][scene] ?? (scene == "many" ? "Tiny Kart" : "Thread")], box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
                 let place = bar.frame, words = CGRect(x: place.minX, y: app.frame.height * 0.45, width: place.width, height: app.frame.height * 0.15)
                 var parts = talk ? [] : [("title", place)]
                 // The very edge of the glass catches some light from words beside it.
@@ -884,8 +884,8 @@ import XCTest
             open(scene); write(in: box); swipeBack(); stillOpens("\(scene), swiping back with the keyboard up")
             open(scene); swipeBack(); stillOpens("\(scene), swiping back")
         }
-        open("chat"); app.navigationBars.buttons["Chat Info"].firstMatch.tap(); write(in: app.textFields.firstMatch)
-        tap(app.buttons["Close Chat Info"]); appears(box, "the chat"); back(); stillOpens("after Chat Info")
+        open("chat"); tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart, '")).firstMatch); tap(app.buttons["Rename Group"]); write(in: app.textFields.firstMatch)
+        tap(app.buttons["Close Group Info"]); appears(box, "the chat"); back(); stillOpens("after Group Info")
 
         open("reopened-thread"); write(in: reply); back(); appears(box, "the chat")
         element("Second one it is").tap(); appears(reply, "the thread of a message, after reopening in another one"); back(); appears(box, "the chat"); back(); stillOpens("going back from a thread")
