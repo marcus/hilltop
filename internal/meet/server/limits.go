@@ -63,6 +63,10 @@ const (
 	FileBytesPerHour = 2 << 30
 	// An upload that was started and never sent in a message.
 	UnsentFileLife = 24 * time.Hour
+	// A card used to keep large files for good, or many of them. A seat with this
+	// many agents that each have a picture is not a real one.
+	PictureBytes = proto.PictureBytes
+	CardFiles    = 256
 	// What the smallest file counts for, with its row and its place on disk.
 	smallestFile = 64 << 10
 	// A piece sent a byte at a time. Long enough for one on a poor connection.

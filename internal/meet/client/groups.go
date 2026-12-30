@@ -288,6 +288,11 @@ func (c *Client) syncGroup(ctx context.Context, id string, news bool) error {
 				if err := sit(tx, ch, news); err != nil {
 					return err
 				}
+				if news {
+					if err := c.wearFromGroup(tx, ch, false); err != nil {
+						return err
+					}
+				}
 			case ch.State == Active || ch.State == Leaving:
 				continue
 			case ch.State == Removed && ch.Place == g.Place:
@@ -435,6 +440,9 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 			if err := saveOwnCard(tx, ch); err != nil {
 				return err
 			}
+		}
+		if err := c.wearFromGroup(tx, ch, true); err != nil {
+			return err
 		}
 		if err := enqueue(tx, id, opCreate, ""); err != nil {
 			return err

@@ -22,11 +22,15 @@ const (
 // It is sealed client-side with AES-256-GCM using vault_key and AAD bound to
 // the account ID ("hilltop/v1/vault\n<account_id>").
 type Vault struct {
-	Version       int                  `json:"v"`
-	Name          string               `json:"name,omitempty"`
-	NameAt        int64                `json:"name_at,omitempty"`
-	Icon          string               `json:"icon,omitempty"`
-	IconAt        int64                `json:"icon_at,omitempty"`
+	Version int    `json:"v"`
+	Name    string `json:"name,omitempty"`
+	NameAt  int64  `json:"name_at,omitempty"`
+	Icon    string `json:"icon,omitempty"`
+	IconAt  int64  `json:"icon_at,omitempty"`
+	// Picture is the hash of the usual one, which itself is on the cards. An older
+	// version drops this, and the next device that has it puts it back.
+	Picture       string               `json:"picture,omitempty"`
+	PictureAt     int64                `json:"picture_at,omitempty"`
 	NotifDefaults map[string]string    `json:"notif_defaults,omitempty"`
 	Chats         map[string]VaultChat `json:"chats"`
 	// Beside has what the person chose for each chat beside a group's first one,
@@ -286,6 +290,9 @@ func mergeVaults(remote, local *Vault) *Vault {
 	} else {
 		out.Icon, out.IconAt = r.Icon, r.IconAt
 	}
+	if out.Picture, out.PictureAt = r.Picture, r.PictureAt; l.PictureAt > r.PictureAt {
+		out.Picture, out.PictureAt = l.Picture, l.PictureAt
+	}
 	if len(r.NotifDefaults) > 0 || len(l.NotifDefaults) > 0 {
 		out.NotifDefaults = map[string]string{}
 		maps.Copy(out.NotifDefaults, r.NotifDefaults)
@@ -380,6 +387,7 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 		v.NameAt = acc.NameAt
 		v.Icon = acc.Icon
 		v.IconAt = acc.IconAt
+		v.Picture, v.PictureAt = acc.Picture, acc.PictureAt
 		if len(acc.NotifDefaults) > 0 {
 			v.NotifDefaults = map[string]string{}
 			maps.Copy(v.NotifDefaults, acc.NotifDefaults)
@@ -698,6 +706,10 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 			}
 			prefChatsChanged = true
 		}
+		if v.PictureAt > acc.PictureAt {
+			acc.Picture, acc.PictureAt = v.Picture, v.PictureAt
+			tx.Exec(`INSERT INTO config VALUES('picture',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v.Picture)
+		}
 		if prefChatsChanged {
 			if rows, rerr := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND person<>''`, Active); rerr == nil {
 				var active []*chatRow
@@ -839,7 +851,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 					continue
 				}
 				if endedState(localState) || vc.Created < localCreated || (vc.Created == localCreated && vc.Seat < localSeat) {
-					for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads"} {
+					for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "pictures"} {
 						tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
 					}
 					tx.Exec(unplaceReplying, id)

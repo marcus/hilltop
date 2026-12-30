@@ -2,6 +2,7 @@ package server
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -45,13 +46,17 @@ type FileStore interface {
 
 type fileRef struct{ chat, id string }
 
-// pos is the post that carries a file, and 0 until there is one. next counts
-// the pieces held.
+// pos is the post that carries a file, onCard for one on a seat's card, and 0
+// until there is either. next counts the pieces held.
 const fileSchema = `
 CREATE TABLE IF NOT EXISTS files(chat TEXT NOT NULL, id TEXT NOT NULL, seat TEXT NOT NULL, size INTEGER NOT NULL, next INTEGER NOT NULL DEFAULT 0,
   pos INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL, PRIMARY KEY(chat, id));
 CREATE INDEX IF NOT EXISTS files_expires ON files(expires);
 `
+
+// A file on a card has no post and never runs out, so nothing makes room by
+// deleting it either.
+const onCard = -1
 
 // charge is what a file counts for: its sealed size, and never less than
 // smallestFile, so that thousands of empty ones still add up.
@@ -217,6 +222,40 @@ func attach(tx *sql.Tx, chat, seat string, pos, now int64, ids []string) error {
 	return nil
 }
 
+// carry ties files to a seat's card and lets go of those it had before, which it
+// returns. Whoever reads the chat can see them, as they can the card.
+func carry(tx *sql.Tx, chat, seat string, ids []string) (gone []fileRef, err error) {
+	if len(ids) > CardFiles {
+		return nil, refuse(proto.ErrBadRequest)
+	}
+	for _, id := range ids {
+		f, ok := findFile(tx, chat, id)
+		if ok && f.size > PictureBytes {
+			return nil, refuse(proto.ErrTooLarge)
+		}
+		if !ok || f.seat != seat || f.pos > 0 || f.next != proto.Pieces(f.size) {
+			return nil, refuse(proto.ErrFileGone)
+		}
+		if _, err := tx.Exec(`UPDATE files SET pos=?, expires=? WHERE chat=? AND id=?`, onCard, int64(math.MaxInt64), chat, id); err != nil {
+			return nil, err
+		}
+	}
+	keep, _ := json.Marshal(append([]string{}, ids...))
+	rows, err := tx.Query(`DELETE FROM files WHERE chat=? AND seat=? AND pos=? AND id NOT IN (SELECT value FROM json_each(?)) RETURNING id`, chat, seat, onCard, string(keep))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		f := fileRef{chat: chat}
+		if err := rows.Scan(&f.id); err != nil {
+			return nil, err
+		}
+		gone = append(gone, f)
+	}
+	return gone, rows.Err()
+}
+
 func (d *DB) MayFetch(chat, cred, id string, n int, now int64) error {
 	return d.tx(func(tx *sql.Tx) error {
 		s, err := reader(tx, chat, cred)
@@ -225,7 +264,7 @@ func (d *DB) MayFetch(chat, cred, id string, n int, now int64) error {
 		}
 		// A file from before this seat could read is the same as none.
 		f, ok := findFile(tx, chat, id)
-		if ok {
+		if ok && f.pos > 0 {
 			var at int64
 			tx.QueryRow(`SELECT at FROM log WHERE chat=? AND pos=?`, chat, f.pos).Scan(&at)
 			ok = f.pos >= s.from && at >= s.since

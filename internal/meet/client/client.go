@@ -140,6 +140,9 @@ type Card struct {
 	// Icons maps a member to a short icon name an app draws, such as
 	// "bird-3". The key is an agent's name, or empty for the person.
 	Icons map[string]string `json:"icons,omitempty"`
+	// Pictures are what some of them have in place of their icon, by the same
+	// key. It is missing only from a card an older version wrote.
+	Pictures map[string]*Picture `json:"pictures"`
 	// Pause is whether agents wait for their name, for those who joined since.
 	Pause *PauseMark `json:"pause,omitempty"`
 	// Key is what things for this seat alone are sealed to, as SeatKey makes it,
@@ -334,6 +337,7 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 		card.Pause = &mark
 	}
 	introduce(tx, ch, &card, prev)
+	carryPictures(tx, ch.ID, &card)
 	return card
 }
 
@@ -392,9 +396,11 @@ var DefaultServer = ""
 // the person's usual one, empty until they choose. Someone who only ever gave a
 // name with a chat goes by the one in their first.
 type Profile struct {
-	Name   string `json:"name"`
-	Icon   string `json:"icon"`
-	Server string `json:"server"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+	// Picture is where the one they have in place of it is on this computer.
+	Picture string `json:"picture,omitempty"`
+	Server  string `json:"server"`
 }
 
 func (c *Client) Profile() Profile {
@@ -403,6 +409,9 @@ func (c *Client) Profile() Profile {
 		s = DefaultServer
 	}
 	p := Profile{Name: c.Store.Config("name"), Icon: c.Store.Config("icon"), Server: s}
+	if sum, err := hex.DecodeString(c.Store.Config("picture")); err == nil {
+		p.Picture = c.shownPicture(&Picture{SHA256: sum})
+	}
 	if p.Name == "" {
 		c.Store.View(func(tx *sql.Tx) error {
 			return tx.QueryRow(`SELECT person FROM chats WHERE state=? AND person<>'' ORDER BY created, rowid LIMIT 1`, Active).Scan(&p.Name)
@@ -474,6 +483,9 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 		if err := begin(tx, ch); err != nil {
 			return err
 		}
+		if err := c.wearUsual(tx, ch.ID); err != nil {
+			return err
+		}
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
@@ -543,8 +555,8 @@ func (c *Client) SetName(name string) (string, error) {
 }
 
 // SetUsualIcon chooses the person's icon for every chat they are in and for
-// those they start or join from now on. Where another member already has it,
-// they keep the one they had there.
+// those they start or join from now on, in place of any picture. Where another
+// member already has it, they keep the one they had there.
 func (c *Client) SetUsualIcon(icon string) (string, error) {
 	icon, err := cleanIcon(icon)
 	if err != nil {
@@ -554,8 +566,9 @@ func (c *Client) SetUsualIcon(icon string) (string, error) {
 		return "", fail("bad_icon", "An icon is a short name without spaces, such as bird-3.")
 	}
 	return icon, c.everywhere("icon", icon, func(tx *sql.Tx, ch *chatRow) (bool, error) {
-		if ch.Icon == icon {
-			return false, nil
+		off, err := takeOffTx(tx, ch.ID, "")
+		if err != nil || ch.Icon == icon {
+			return off, err
 		}
 		r, err := c.loadRoster(tx, ch)
 		if err != nil {
@@ -563,7 +576,7 @@ func (c *Client) SetUsualIcon(icon string) (string, error) {
 		}
 		for _, m := range r.members() {
 			if m.State == "in" && m.Icon == icon {
-				return false, nil
+				return off, nil
 			}
 		}
 		ch.Icon = icon
@@ -594,8 +607,14 @@ func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (b
 				a.Name, a.NameAt = value, ts
 			case "icon":
 				a.Icon, a.IconAt = value, ts
+				a.Picture, a.PictureAt = "", ts
+			case "picture":
+				a.Picture, a.PictureAt = value, ts
 			}
 		})
+		if key == "icon" {
+			tx.Exec(`DELETE FROM config WHERE key='picture'`)
+		}
 		rows, err := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND person<>''`, Active)
 		if err != nil {
 			return err
@@ -1061,7 +1080,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 					return err
 				}
 				defer forgetFiles(folders)
-				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM pictures WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
 			}
@@ -1073,6 +1092,13 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		}
 		if agent != "" {
 			if _, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, wake_cursor) VALUES(?,?,?,?)`, ch.ID, agent, icon, res.From-1); err != nil {
+				return err
+			}
+			if err := c.wearAsElsewhere(tx, ch.ID, agent, icon, ""); err != nil {
+				return err
+			}
+		} else if !p.Note.Device { // a seat from another device brings its own
+			if err := c.wearUsual(tx, ch.ID); err != nil {
 				return err
 			}
 		}
@@ -1449,8 +1475,31 @@ func (c *Client) bring(ctx context.Context, ch *chatRow, agent, icon, link strin
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
-// SetIcon changes a member's icon. An empty icon clears it.
+// SetIcon changes a member's icon, in place of any picture. An empty icon clears
+// it.
 func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, error) {
+	icon, err := cleanIcon(icon)
+	if err != nil {
+		return nil, err
+	}
+	return c.dress(ctx, ref, as, func(tx *sql.Tx, ch *chatRow, who string) error {
+		if who == "" {
+			ch.Icon = icon
+			tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, ch.ID)
+		} else {
+			tx.Exec(`UPDATE agents SET icon=? WHERE chat=? AND name=?`, icon, ch.ID, who)
+			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+				a.AgentMeta[vaultAgentKey(ch.ID, who)] = ts
+			})
+		}
+		_, err := takeOffTx(tx, ch.ID, who)
+		return err
+	})
+}
+
+// dress changes how a member looks in a chat, or in every chat of a group where
+// they are.
+func (c *Client) dress(ctx context.Context, ref, as string, change func(tx *sql.Tx, ch *chatRow, who string) error) (*ChatView, error) {
 	ch, group, err := c.find(ref)
 	if err != nil {
 		return nil, err
@@ -1461,9 +1510,9 @@ func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, 
 			beside, err = idsOf(tx, `SELECT id FROM chats WHERE grp=? AND state='active'`, ch.ID)
 			return
 		})
-		v, err := c.SetIcon(ctx, ch.ID, as, icon)
+		v, err := c.dress(ctx, ch.ID, as, change)
 		for _, id := range beside {
-			if _, e := c.SetIcon(ctx, id, as, icon); e != nil && err == nil {
+			if _, e := c.dress(ctx, id, as, change); e != nil && err == nil {
 				if told, ok := e.(*Error); !ok || told.Code != "no_agent" {
 					err = e
 				}
@@ -1474,22 +1523,13 @@ func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, 
 	if ch, err = c.active(ch.ID); err != nil {
 		return nil, err
 	}
-	if icon, err = cleanIcon(icon); err != nil {
-		return nil, err
-	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, as)
 		if err != nil {
 			return err
 		}
-		if who == "" {
-			ch.Icon = icon
-			tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, ch.ID)
-		} else {
-			tx.Exec(`UPDATE agents SET icon=? WHERE chat=? AND name=?`, icon, ch.ID, who)
-			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-				a.AgentMeta[vaultAgentKey(ch.ID, who)] = ts
-			})
+		if err := change(tx, ch, who); err != nil {
+			return err
 		}
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
