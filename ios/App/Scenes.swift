@@ -88,6 +88,7 @@ enum Scenes {
             case "already-use-forgot": store.arrivalMode = .forgotPassword
             case "settings-off": store.permission = .off
             case "settings-on": store.permission = .on
+            case "settings-no-sound": store.permission = .on; store.keep.notificationSound = .none
             case "settings-name-long":
                 try? await source.setName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup")
                 await store.refreshProfile()
