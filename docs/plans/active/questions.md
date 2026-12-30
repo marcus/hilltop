@@ -1,6 +1,6 @@
 # Questions
 
-The maintainer agreed the shape on 28 December 2026. Questions, several on one card, and announcements are built in the command and every app. They aren't released yet. The later forms at the end are not built.
+The maintainer agreed the shape on 28 December 2026. Questions, several on one card, and announcements are built in the command and every app, and came out with 0.19.0. The later forms at the end are not built.
 
 In a meeting room, someone holds up three drawings and asks which one. An agent should be able to do that here: ask the people it needs, show them what it means, and carry on with the answer.
 
