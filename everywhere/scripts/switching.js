@@ -3,12 +3,12 @@
 (async () => {
   const drawn = () => new Promise(done => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0) }))
   const press = (key, more) => dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
-  const title = () => document.querySelector('section h1')?.textContent
+  const title = () => document.querySelector('section h1 .title-text')?.textContent
   const wait = ms => new Promise(done => setTimeout(done, ms))
   const work = [], until = [], to = {}, still = []
   // What the screen alone takes when nothing changes.
   for (let i = 0; i < 20; i++) { await wait(40 + Math.random() * 17); const start = performance.now(); await drawn(); still.push(performance.now() - start) }
-  const count = document.querySelectorAll('nav .row').length
+  const count = document.querySelectorAll('nav .row:not(.rest), nav .ghead[data-chat]').length
   for (let i = 0; i < 12; i++) press('ArrowUp', { altKey: true })
   await wait(300)
   for (let i = 0; i < 60; i++) {

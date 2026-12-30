@@ -12,4 +12,4 @@ sleep 2
 import -window root "$picture" || true
 kill "$running" || true
 cat "$said"
-grep -q "^on screen: ${EXPECT:-Tiny Kart}" "$said"
+grep -q "^on screen: ${EXPECT:-Synth plugin}" "$said"
