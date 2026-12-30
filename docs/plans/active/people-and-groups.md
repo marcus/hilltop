@@ -2,6 +2,8 @@
 
 The maintainer agreed the shape on 27 December 2026. Phases 1 to 4 were built that night, on the server, in the command and in all the apps, and are on `main`. They haven't been released. Phase 5 waits until people ask.
 
+How groups look and what they are called has since changed: see [Groups anyone understands](clear-groups.md).
+
 Hilltop becomes a place where people talk to each other, as in Slack, without what makes Slack heavy. Agents are in the room and speak when someone says their name. You get to know a group once, and then starting another chat with the same people takes their names and nothing else.
 
 ![Servers hold groups, groups hold chats, and your app brings them together](../../diagrams/groups.png)
