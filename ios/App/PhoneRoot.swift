@@ -66,7 +66,7 @@ private struct ChatList: View {
         return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
     }
     private var arriving: Binding<Bool> {
-        Binding { store.starting || store.joining != nil || store.startingIn != nil || store.browsingIn != nil || store.groupPage != nil } set: {
+        Binding { store.starting || store.joining != nil || store.startingIn != nil || store.browsingIn != nil || store.groupPage != nil || store.adding != nil && !store.showsInfo } set: {
             if !$0 { store.move() }
         }
     }
@@ -138,9 +138,11 @@ private struct ChatList: View {
         .onChange(of: store.pendingPairingSheet) { _, pending in if pending { settings = false; store.showsInfo = false; store.adding = nil } }
         .sheet(isPresented: arriving) {
             Group {
-                if let place = store.startingIn { NewChatSheet(store: store, place: place).id(place) }
-                else if let group = store.browsingIn { BrowseChats(store: store, group: group) }
-                else if let group = store.group(store.groupPage) { PhoneInfo(store: store, chat: group.room, ofGroup: group) }
+                if store.starting { NewGroupSheet(store: store) }
+                else if let group = store.group(store.startingIn) { NewChatSheet(store: store, group: group).id(group.id) }
+                else if let group = store.group(store.browsingIn) { BrowseChats(store: store, group: group) }
+                else if let group = store.group(store.groupPage) { PhoneInfo(store: store, group: group).id(group.id) }
+                else if let adding = store.adding { AddPeopleSheet(store: store, adding: adding).id(adding.place) }
                 else { Arrive(store: store) }
             }.interactiveDismissDisabled(store.isStarting || store.joining?.busy == true)
         }
@@ -181,11 +183,33 @@ private struct ChatList: View {
         row.listRowSeparator(.hidden).listRowBackground(ground).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 
-    private func isLine(_ line: ChatLine) -> Bool { if case .inGroup = line { true } else { false } }
+    /// One line, close to the next.
+    private func isLine(_ line: ChatLine) -> Bool { if case .chat = line { false } else { true } }
+    private func more(_ words: String, act: @escaping () -> Void) -> some View {
+        MoreChats(words: words, act: act).listRowSeparator(.hidden).listRowBackground(ground).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+    }
+    /// What a swipe does to a chat, or to a group that is one.
+    private func swipes(_ row: some View, _ chat: Chat?) -> some View {
+        row.swipeActions(edge: .leading) {
+            if let chat, chat.isActive {
+                Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
+                    .tint(Color(theme.button))
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: chat?.isActive == true) {
+            if let chat {
+                if chat.isActive {
+                    Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+                        .tint(Color(theme.button))
+                } else if !store.isGeneral(chat) {
+                    // Its symbol is white in the dark too, which needs the deeper red.
+                    Button("Delete", systemImage: "trash", role: .destructive) { Task { await store.forget(chat.id) } }.tint(Color(Theme.light.alert))
+                }
+            }
+        }
+    }
     private var list: some View {
         let lines = store.lines
-        // Those by themselves keep a little away from the last group.
-        let firstLoose = zip(lines, lines.dropFirst()).first { before, line in if case .chat = line { if case .chat = before { false } else { true } } else { false } }?.1.id
         return List {
             if store.isOffline {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
@@ -197,31 +221,28 @@ private struct ChatList: View {
             }
             if store.isSearching, !store.visibleChats.isEmpty { heading("Chats") }
             ForEach(lines) { line in
-              if case .group(let group, let isFolded) = line {
-                GroupHeading(store: store, group: group, isFolded: isFolded) { leavingGroup = group }
-                    .listRowSeparator(.hidden).listRowBackground(ground)
-                    .listRowInsets(EdgeInsets(top: line.id == lines.first?.id ? 0 : 8, leading: 16, bottom: 0, trailing: 0))
-              } else if let chat = line.chat {
-                let selected = isWide && chat.id == store.selection
-                Button { store.openFromList(chat.id) } label: { if case .inGroup = line { GroupedChatRow(chat: chat, behind: selected ? Color(theme.selection) : ground).contentShape(Rectangle()) } else { ChatRow(chat: chat, group: store.group(of: chat)?.title, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) } }
-                    .contextMenu { ChatChoices(store: store, chat: chat) { if store.wayBack(to: chat) == nil { Task { await store.leave(chat.id) } } else { leaving = chat } } }
-                    .swipeActions(edge: .leading) {
-                        if chat.isActive {
-                            Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
-                                .tint(Color(theme.button))
-                        }
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: chat.isActive) {
-                        if chat.isActive {
-                            Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
-                                .tint(Color(theme.button))
-                        } else if !store.isGeneral(chat) {
-                            // Its symbol is white in the dark too, which needs the deeper red.
-                            Button("Delete", systemImage: "trash", role: .destructive) { Task { await store.forget(chat.id) } }.tint(Color(Theme.light.alert))
-                        }
-                    }
+              switch line {
+              case .group(let group, let only):
+                let selected = isWide && only != nil && only?.id == store.selection
+                swipes(GroupLine(store: store, group: group, only: only, selected: selected) { leavingGroup = group }, only)
                     .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
-                    .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : line.id == firstLoose ? 16 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: line.id == lines.first?.id ? 0 : 8, leading: 16, bottom: 0, trailing: 4))
+              case .folded(let group, let count): more(MoreChats.hidden(count)) { store.toggle(group) }
+              case .joinable(let group, let count): more(MoreChats.joinable(count)) { store.browse(group.id) }
+              case .people: heading("People").listRowInsets(EdgeInsets(top: lines.first?.id == line.id ? 8 : 20, leading: 16, bottom: 4, trailing: 16))
+              case .chat(let chat, _), .inGroup(let chat, _), .person(let chat, _):
+                let selected = isWide && chat.id == store.selection
+                let behind = selected ? Color(theme.selection) : ground
+                swipes(Button { store.openFromList(chat.id) } label: {
+                    switch line {
+                    case .inGroup: GroupedChatRow(chat: chat, behind: behind).contentShape(Rectangle())
+                    case .person(_, let group): GroupedChatRow(chat: chat, behind: behind, isPerson: true, group: group?.title).contentShape(Rectangle())
+                    default: ChatRow(chat: chat, group: store.groupTitle(beside: chat), selected: selected, behind: behind, now: store.now(), line: store.who(in: chat))
+                    }
+                }
+                    .contextMenu { ChatChoices(store: store, chat: chat) { if store.wayBack(to: chat) == nil { Task { await store.leave(chat.id) } } else { leaving = chat } } }, chat)
+                    .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
+                    .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))
               }
             }
             if store.isSearching {
@@ -229,7 +250,7 @@ private struct ChatList: View {
                     heading("Messages")
                     ForEach(found) { m in
                         let selected = isWide && store.picked == .message(m.id)
-                        Button { store.openFound(message: m) } label: { FoundRow(found: m, chat: store.chat(m.chat), group: store.chat(m.chat).flatMap(store.group(of:))?.title, now: store.now()) }
+                        Button { store.openFound(message: m) } label: { FoundRow(found: m, chat: store.chat(m.chat), group: store.chat(m.chat).flatMap(store.groupTitle(beside:)), now: store.now()) }
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -260,7 +281,7 @@ private struct ChatList: View {
             }.sharedBackgroundVisibility(.hidden)
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
             ToolbarSpacer(.fixed, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() }.tint(Color(theme.ink)) }
+            ToolbarItem(placement: .bottomBar) { Button("New Group", systemImage: "square.and.pencil") { store.beginGroup() }.tint(Color(theme.ink)) }
         }
     }
 }
@@ -306,7 +327,7 @@ private struct ChatRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([chat.title, group].compactMap { $0 }.joined(separator: ", ") + ". \(line ?? chat.line)")
-        .accessibilityValue([chat.isUnlisted ? "Unlisted" : nil, chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([chat.spokenLock, chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

@@ -54,7 +54,7 @@ struct AddPeopleSheet: View {
             .onChange(of: everything) { copied = false; waiting = false }
             .task { await store.refreshAgents() }
             #if os(iOS)
-            .sheet(item: $sharing) { ShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
+            .sheet(item: $sharing) { SystemShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
             #endif
         }
     }
@@ -127,7 +127,7 @@ struct AddPeopleSheet: View {
             #endif
         }
         #if os(iOS)
-        .sheet(item: $sharing) { ShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
+        .sheet(item: $sharing) { SystemShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
         #endif
     }
 
@@ -204,7 +204,7 @@ private struct ShareButton: NSViewRepresentable {
     }
 }
 #else
-struct ShareSheet: UIViewControllerRepresentable {
+struct SystemShareSheet: UIViewControllerRepresentable {
     let item: Any
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [item], applicationActivities: nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

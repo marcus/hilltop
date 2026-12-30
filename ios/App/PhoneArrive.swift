@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Starting a chat, or joining one with a link, under the open sky.
+/// Starting for the first time, or joining with a link, under the open sky.
 struct Arrive: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.theme) private var theme
@@ -49,7 +49,6 @@ struct Arrive: View {
                     store.joining = nil
                     store.arrivalMode = nil
                     store.accountProblem = nil
-                    store.starting = false
                     resetCodeSent = false
                 }
                 .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton(round: true)).padding(16)
@@ -129,27 +128,21 @@ private struct Start: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
-    private enum Field { case name, title }
-    @FocusState private var focus: Field?
-    @State private var asksName = false
-    @State private var asksTitle = false
+    @FocusState private var naming: Bool
     private var named: Bool { !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        Welcome(title: store.isNew ? "Welcome to Hilltop" : "New Chat", problem: store.problem) {
-            if store.isNew, let notice = store.removalNotice {
+        Welcome(title: "Welcome to Hilltop", problem: store.problem) {
+            if let notice = store.removalNotice {
                 Text(notice)
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                     .multilineTextAlignment(.center)
                     .padding(.bottom, 4)
             }
-            if store.isNew { ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) } }
-            if asksName {
-                Entry(label: "Your name", text: $store.keep.name, icon: store.usualIcon(), picture: store.profile.picture)
-                    .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.go).focused($focus, equals: .name).onSubmit(start)
-            }
-            if asksTitle { Entry(label: "Chat name (optional)", text: $store.keep.newTitle).submitLabel(.go).focused($focus, equals: .title).onSubmit(start) }
+            ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) }
+            Entry(label: "Your name", text: $store.keep.name, icon: store.usualIcon(), picture: store.profile.picture)
+                .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.go).focused($naming).onSubmit(start)
             Proceed(title: "Start Chat", ready: named && !store.isStarting, action: start)
             Button {
                 store.joining = .init(link: "")
@@ -157,7 +150,7 @@ private struct Start: View {
                 Text("Have a link? Join a chat").font(.button).frame(minHeight: 44).contentShape(Rectangle())
             }
             .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-            if store.isNew && !store.isSignedIn {
+            if !store.isSignedIn {
                 Button {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
@@ -168,13 +161,8 @@ private struct Start: View {
                 .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
             }
         }
-        .onAppear {
-            asksName = !named || store.isNew
-            asksTitle = !store.isNew || !store.keep.newTitle.isEmpty
-            if !store.isNew { focus = asksName ? .name : .title }
-        }
     }
-    private func start() { if named { focus = nil; Task { await store.start() } } }
+    private func start() { if named { naming = false; Task { await store.start() } } }
 }
 
 private struct PasswordEntry: View {

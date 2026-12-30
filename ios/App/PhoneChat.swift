@@ -33,14 +33,17 @@ struct PhoneChat: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 let overContent = !empty && underHeader
-                let pill = Button { store.showsInfo = true } label: {
+                // To everyone in its group and all its chats. The chat with one person has only its own page.
+                let group = chat.isDirect ? nil : store.group(of: chat), only = group.flatMap(store.only(in:)) != nil
+                let under = only ? group?.counted : store.groupTitle(beside: chat)
+                let pill = Button { if let group { store.showInfo(ofGroup: group.id) } else { store.showsInfo = true } } label: {
                     VStack(spacing: 0) {
-                        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
-                        if let group = store.group(of: chat) { Text(group.title).font(.detail).foregroundStyle(Color(theme.secondary)) }
+                        Text(only ? group?.title ?? "" : chat.title).font(.heading).foregroundStyle(Color(theme.ink))
+                        if let under { Text(under).font(.detail).foregroundStyle(Color(theme.secondary)) }
                     }
-                    .lineLimit(1).padding(.horizontal, 12).padding(.vertical, store.group(of: chat) == nil ? 6 : 4)
+                    .lineLimit(1).padding(.horizontal, 12).padding(.vertical, under == nil ? 6 : 4)
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
+                .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint(group == nil ? "Opens Chat Info" : "Shows its people and chats")
                 if solid {
                     pill.background(Color(theme.page).opacity(overContent ? 1 : 0), in: Capsule())
                         .animation(motion.quick, value: overContent)
@@ -51,11 +54,11 @@ struct PhoneChat: View {
             }
             if chat.isActive {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { store.adding = .both } label: { ChatSymbol.invite }.accessibilityLabel("Invite or Bring an Agent").tint(Color(theme.ink))
+                    Button { store.add(to: chat) } label: { ChatSymbol.invite }.accessibilityLabel("Add People").tint(Color(theme.ink))
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
-            // Where Invite is once you're in it.
+            // Where Add People is once you're in it.
             if chat.isOpen {
                 ToolbarItem(placement: .topBarTrailing) { Button("Join") { Task { await store.joinOpen() } }.fontWeight(.semibold).buttonStyle(.glassProminent).tint(Color(theme.button)) }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -65,9 +68,6 @@ struct PhoneChat: View {
             }
         }
         .sheet(isPresented: $store.showsInfo) { PhoneInfo(store: store, chat: chat) }
-        .sheet(isPresented: Binding { store.adding != nil } set: { if !$0 { store.adding = nil } }) {
-            AddSheetPhone(store: store, chat: chat, showing: store.adding ?? .both)
-        }
     }
 }
 
@@ -543,8 +543,8 @@ private struct JustYou: View {
                 Group {
                     Text(store.alone(in: chat)).font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                     VStack(spacing: 12) {
-                        choice("Invite Someone", .invite, primary: true)
-                        choice("Bring an Agent", .agent)
+                        choice("Add People", agents: false)
+                        choice("Bring an Agent", agents: true)
                     }.frame(maxWidth: type.isAccessibilitySize ? .infinity : 220)
                 }
                 // The birds stay where they are.
@@ -552,10 +552,11 @@ private struct JustYou: View {
             }.padding(24).frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.center, for: .alignment).scrollBounceBehavior(.basedOnSize)
+        .task(id: chat.changed) { store.refreshInvited(to: chat) }
     }
-    private func choice(_ title: String, _ kind: ChatStore.AddPopover, primary: Bool = false) -> some View {
-        Button { store.adding = kind } label: { Text(title).fontWeight(.medium).frame(maxWidth: .infinity) }
-            .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: primary))
+    private func choice(_ title: String, agents: Bool) -> some View {
+        Button { store.add(to: chat, agents: agents) } label: { Text(title).fontWeight(.medium).frame(maxWidth: .infinity) }
+            .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: !agents))
     }
 }
 

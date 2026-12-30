@@ -124,35 +124,42 @@ enum Scenes {
             case "link-used", "link-used-chats": await source.use(link: Sample.link); await store.open(link: Sample.link)
             case "settings-name-taken", "settings-name-taken-signin": await source.take(username: "robin")
             case "link": store.joining = .init(link: "")
-            case "new": store.beginStarting()
+            case "new": store.beginGroup()
+            case "new-picked", "new-one": store.keep.newGroup = NewGroup(title: "Climbing on Saturday", people: store.known.prefix(2).map(\.id)); store.beginGroup()
             case "groups-folded": store.keep.folded = ["g-kart"]
             case "groups-many-folded": store.keep.folded = ["g0", "g1", "g2", "g3", "g4"]
             case "groups-pinned": store.setPinned("sound", true)
             case "groups-search": store.search = "robin"
-            case "groups-new": store.beginStarting()
-            case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.others(in: "g-kart").prefix(2).map(\.id)); store.beginStarting(in: "g-kart")
+            case "groups-new": store.beginStarting(in: "g-kart")
+            case "groups-new-group": store.beginGroup()
+            case "groups-card": store.show("Mika")
+            case "groups-one", "groups-one-page": store.show("Sketchpad app"); if scene == "groups-one-page" { try? await Task.sleep(for: .milliseconds(300)); store.showInfo(ofGroup: ChatGroup.of("Sketchpad app")) }
+            case "groups-page-add": store.showInfo(ofGroup: "g-kart"); try? await Task.sleep(for: .milliseconds(800)); store.add(to: "g-kart")
+            case "groups-invited":
+                if let chat = try? await source.start("Climbing", name: "Sam", icon: "bird-3") { await store.load(); try? await source.invite(person: "p-mika", to: chat.id, sharingEverything: false); store.show(chat.id) }
+            case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.others(in: "g-kart").prefix(2).map(\.id), picks: true); store.beginStarting(in: "g-kart")
             case "groups-browse", "groups-browse-empty": store.browse("g-kart")
             case "groups-page": store.showInfo(ofGroup: "g-kart")
             case "groups-general": store.show("kart")
             case "groups-looking": if let open = try? await source.openChats(in: "g-kart").first(where: { $0.id == "trailer" }) { store.visit(open, in: Sample.kartGroup) }
             case "groups-info", "groups-info-general", "groups-info-direct":
                 store.show(["groups-info": "tracks", "groups-info-general": "kart"][scene] ?? "robin"); try? await Task.sleep(for: .milliseconds(300)); store.showsInfo = true
-            case "groups-invite", "groups-invite-unlisted": store.show(scene == "groups-invite" ? "sound" : "tracks"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
+            case "groups-invite", "groups-invite-unlisted": store.show(scene == "groups-invite" ? "sound" : "tracks"); try? await Task.sleep(for: .milliseconds(300)); store.add(to: scene == "groups-invite" ? "sound" : "tracks")
             case "groups-everyone": store.show("kart"); store.keep.drafts["kart"] = "Build 48 is out. @e"
             case let scene where scene.hasPrefix("asked"):
                 await source.configureAccount(username: "sam"); await source.setInvitations(open: scene == "asked-note" ? nil : true, asks: scene == "asked-note")
                 if ["asked", "asked-first"].contains(scene) { for asking in (scene == "asked" ? Sample.invitations : [Sample.invitations[0]]).reversed() { await source.ask(asking) } }
                 await store.refreshAccount(); await store.refreshInvitations()
-                if scene == "asked-invite" { store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .invite }
+                if scene == "asked-invite" { store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.add(to: "g-kart") }
             case let scene where scene.hasPrefix("groups-agents"):
                 await source.own(Sample.mine.map { var a = $0; if a.here == true { a.here = nil; a.device = "Sam’s Mac" }; return a }); await source.tell("Finch", listening: false); await store.load(); await store.refreshAgents()
                 let bringing = ["groups-agents-bring": "kart", "groups-agents-bring-unlisted": "tracks", "groups-agents-add": "tracks"][scene]
                 store.show(bringing ?? (scene == "groups-agents-mention" ? "tracks" : "kart"))
                 if scene == "groups-agents-mention" { store.keep.drafts["tracks"] = "@w"; store.writing = "tracks" }
                 try? await Task.sleep(for: .milliseconds(300))
-                if bringing != nil { store.adding = scene == "groups-agents-add" ? .both : .agent; break }
+                if let bringing { store.add(to: bringing == "kart" ? "g-kart" : bringing, agents: scene != "groups-agents-add"); break }
                 if scene == "groups-agents-new" {
-                    store.keep.newChats["g-kart"] = NewChat(title: "Windmill", people: store.others(in: "g-kart").filter { ["Lee", "Wren"].contains($0.name) }.map(\.id)); store.beginStarting(in: "g-kart"); break
+                    store.keep.newChats["g-kart"] = NewChat(title: "Windmill", people: store.others(in: "g-kart").filter { ["Lee", "Wren"].contains($0.name) }.map(\.id), picks: true); store.beginStarting(in: "g-kart"); break
                 }
                 if scene == "groups-agents-mention" { break }
                 if scene == "groups-agents-info" { _ = await store.bring(Sample.mine[1], to: "kart"); store.showsInfo = true; break }
@@ -193,8 +200,8 @@ enum Scenes {
                 while store.shared["kart"] == nil { try? await Task.sleep(for: .milliseconds(20)) }
                 try? await Task.sleep(for: .milliseconds(600)); store.sharedPage = ["shared": .pictures, "shared-files": .files, "shared-links": .links][scene]
             case "grouping-info": store.show("kart"); store.showsInfo = true
-            case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
-            case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
+            case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.add(to: store.selected!)
+            case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.add(to: store.selected!)
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "agents-answer", "agents-answer-draft":
