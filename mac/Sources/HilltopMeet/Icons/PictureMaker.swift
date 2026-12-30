@@ -41,8 +41,7 @@ struct PictureMaker: View {
                     PlainField(label: type.isAccessibilitySize ? "" : Self.question, text: $words, axis: .vertical).accessibilityLabel(Self.question).lineLimit(1...4).focused($writing).onSubmit(create)
                         #if os(iOS)
                         .submitLabel(.go)
-                        // Return starts a new line in a field that grows, and here it means Create.
-                        .onChange(of: words) { old, new in if writing, new.count == old.count + 1, new.filter(\.isNewline).count > old.filter(\.isNewline).count { words = old; create() } }
+                        .onChange(of: words) { old, new in if writing, let before = Self.beforeReturn(old, new) { words = before; create() } }
                         #endif
                     #if os(macOS)
                     createButton
@@ -94,6 +93,12 @@ struct PictureMaker: View {
         Image(decorative: one.image, scale: 1).resizable().interpolation(.high).scaledToFill().frame(width: size, height: size).modifier(PictureEdge(shape: shape, size: size))
     }
 
+    /// Return starts a new line in a field that grows, and here it means Create. The last letters or a correction can come together with it. Lines you paste stay.
+    static func beforeReturn(_ old: String, _ new: String) -> String? {
+        guard new.filter(\.isNewline).count == old.filter(\.isNewline).count + 1 else { return nil }
+        if new.last?.isNewline == true { return String(new.dropLast()) }
+        return new.count == old.count + 1 ? old : nil
+    }
     private func create() {
         guard !words.trimmed.isEmpty else { return }
         problem = nil; writing = false; asking = true

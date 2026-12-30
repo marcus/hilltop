@@ -75,4 +75,11 @@ import XCTest
         XCTAssertEqual(now.members.first { $0.name == "Wren" }?.picture, ""); XCTAssertNil(now.members.first { $0.name == "Wren" }?.icon)
         XCTAssertNotNil(now.members.first { $0.name == "Finch" }?.icon)
     }
+
+    func testReturnCreatesAPictureAndPastedLinesStay() {
+        for (old, new, words) in [("a red kite", "a red kite\n", "a red kite"), ("a red ki", "a red kite\n", "a red kite"), ("a red kiet", "a red kite\n", "a red kite"), ("a red kite", "a red\n kite", "a red kite"),
+                                  ("a red kite", "a red kites", nil), ("", "a red kite\nover a hill", nil), ("a red kite\nover", "a red kite\nover a", nil)] as [(String, String, String?)] {
+            XCTAssertEqual(PictureMaker.beforeReturn(old, new), words, new)
+        }
+    }
 }
