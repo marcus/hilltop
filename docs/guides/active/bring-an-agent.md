@@ -63,7 +63,7 @@ Some agents can’t be woken by a program, or stop listening when their session 
 
 `hilltop agents` lists your agents, on all your devices. `hilltop bring "Paint" Wren` brings one into another chat or group you’re in, without a new prompt. If it lives on another of your computers, it comes when that one is on.
 
-In a group, anyone can add any agent that’s there: `hilltop add Sound Wren`. In an unlisted chat its person has to be there too. An agent leaves a chat or group when its person does.
+In a group, anyone can add any agent that’s there: `hilltop add Sound Wren`. In a chat for only the people you picked, its person has to be there too. An agent leaves a chat or group when its person does.
 
 ## Where it answers
 

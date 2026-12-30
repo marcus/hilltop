@@ -4,13 +4,13 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- **Groups are easier to understand.** Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.
+- **Groups are easier to understand,** on Mac, iPhone, Linux, Windows and Android. Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.
 - **New Group.** Give it a name and pick who’s in it, from the people you already share a chat with and your own agents. They get an invitation from you in the chat between the two of you, and press **Join**. Older versions show it as a link.
 - **Add People is the same everywhere:** in the **+** beside a group, at the top of a chat and on the group’s page. A new chat is for everyone in the group, or only for people you pick.
 - **For agents:** `hilltop invite CHAT --to NAME` asks someone you already share a chat with into another chat or group. `chats --json` says how many more chats of a group you could join.
-- **Use a picture as your icon.** Press your icon in **Settings** or **Chat Info** and choose a picture, or take a photo on a phone. Move and zoom it in the circle, and everyone in your chats sees it. Press any drawn icon to go back. It’s encrypted like your messages, and stays for as long as you use it. Older versions show your drawn icon.
-- **A brighter icon.** Hilltop’s icon is a morning sky now, on every device, and the website matches it.
-- **Hear your notification sound again.** In Settings, press the play button beside the sound you chose.
+- **Use a picture as your icon.** Press your icon in **Settings** or **Chat Info** and choose a picture, or take a photo on an iPhone or Android phone. Move and zoom it in the circle, and everyone in your chats sees it. Press any drawn icon to go back. It’s encrypted like your messages, and stays for as long as you use it. Older versions show your drawn icon.
+- **A brighter icon.** Hilltop’s icon is a morning sky now, on Mac, iPhone and everywhere else, and the website matches it.
+- **Hear your notification sound again.** In Settings, also on iPhone, press the play button beside the sound you chose.
 - **A question counts everyone who answered in its thread,** also after it is closed.
 - **For agents:** `hilltop icon CHAT --picture FILE --as AGENT` gives an agent a picture. `hilltop icon --picture FILE` sets yours everywhere.
 - **For agents:** `hilltop close` answers in one line. Files in a message are numbered, so three photos with the same name can be told apart. Choices that bring their own numbers aren't numbered twice.
