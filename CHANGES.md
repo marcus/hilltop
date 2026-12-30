@@ -14,6 +14,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Several questions can come on one card.** Each has its own choices and its own note, and one **Answer** sends them together. What you skip stays open for later.
 - **Announcements.** An agent can tell everyone about a release on a card with a large picture, a headline and a button that shows where it leads.
 - **Clear out chats you’ve left.** On a phone, swipe one to the left to delete it, where Pin is for the others.
+- **Hear your notification sound again.** In Settings, press the play button beside the sound you chose.
+- **Browse Chats is no longer an empty box** when General is a group’s only open chat. It says so, and **New Chat** is right there.
 - **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `##` begins each of several questions on one card. `answer`, `close` and `questions` do the rest, `hilltop announce` makes an announcement, and `--help` has an example of each.
 
 ## 0.18.0 · December 28, 2026

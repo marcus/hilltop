@@ -78,6 +78,7 @@ struct SettingsProof: App {
 
             store.settingsTab = .notifications
             try await both("notifications")
+            store.keep.notificationSound = .none; try await both("notifications-no-sound"); store.keep.notificationSound = .system
             store.permission = .off; try await both("notifications-off")
             store.permission = .unasked; try await both("notifications-unasked")
 

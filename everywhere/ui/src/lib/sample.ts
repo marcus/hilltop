@@ -223,10 +223,12 @@ export function runSample(args: string[], input = ''): unknown {
     case 'shared': return { items: [], kinds: [] }
     case 'links': return clone(s.links[pos[0]!] ?? [])
     case 'wake': return clone(s.attention[pos[0]!] ?? { mode: 'people' })
-    case 'browse':
-      return clone([...s.chats, ...s.elsewhere].filter(c => c.group === pos[0] && c.listed).map<OpenChat>(c => ({
+    case 'browse': {
+      const general = s.groups.find(g => g.id === pos[0])?.general
+      return clone([...s.chats, ...s.elsewhere].filter(c => c.group === pos[0] && c.listed && c.id !== general).map<OpenChat>(c => ({
         id: c.id, title: c.title, members: c.members.map(authorOf), count: c.members.length, last_at: c.last_at, joined: s.chats.some(o => o.id === c.id) || undefined,
       })))
+    }
     case 'bring': {
       const c = chat(pos[0]!), a = s.mine.find(o => o.id === pos[1] || o.name.toLowerCase() === pos[1]?.toLowerCase())
       if (!c || !a) throw new SampleError('no_agent', 'Agent not found.')

@@ -12,9 +12,15 @@ import XCTest
         tap(app.buttons["Glass"])
         tap(app.buttons["Close Settings"])
         tap(app.buttons["Settings"])
+        // Playing it again is a button of its own, on a row that opens a menu.
+        let play = app.buttons["Play Glass"], below = app.staticTexts["Set notifications for each chat in Chat Info."], place = below.frame
+        tap(play); XCTAssertFalse(app.buttons["Bell"].waitForExistence(timeout: 2), "Play opened the menu")
+        XCTAssertGreaterThanOrEqual(min(play.frame.width, play.frame.height), 44)
         tap(app.buttons["Sound, Glass"])
         tap(app.buttons["None"])
         appears(app.buttons["Sound, None"], "notifications without sound")
+        XCTAssertFalse(app.buttons["Play None"].exists, "there is nothing to play")
+        XCTAssertEqual(below.frame, place, "the row stays as tall as it was")
     }
 
     /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
