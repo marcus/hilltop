@@ -6,10 +6,12 @@ struct PictureMaker: View {
     struct Made: Identifiable { let id = UUID(); let image: CGImage }
     /// Apple's own symbol for it.
     static let symbol = "apple.image.playground"
+    private static let question = "What should it show?"
 
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     let shape: IconShape
     let use: (URL) -> Void
     @State var words = ""
@@ -32,9 +34,11 @@ struct PictureMaker: View {
                 preview
                 if made.count > 1 { others }
             }.frame(maxWidth: .infinity)
+            // One line has no room for very large words.
+            if type.isAccessibilitySize { SheetHeading(Self.question) }
             FormLine("") {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    PlainField(label: "What should it show?", text: $words, axis: .vertical).lineLimit(1...4).focused($writing).onSubmit(create)
+                    PlainField(label: type.isAccessibilitySize ? "" : Self.question, text: $words, axis: .vertical).accessibilityLabel(Self.question).lineLimit(1...4).focused($writing).onSubmit(create)
                         #if os(iOS)
                         .submitLabel(.go)
                         // Return starts a new line in a field that grows, and here it means Create.
@@ -56,7 +60,7 @@ struct PictureMaker: View {
 
     private var createButton: some View {
         Button(action: create) {
-            Text(made.isEmpty ? "Create" : "Create Another")
+            Text(made.isEmpty ? "Create" : "Create Another").multilineTextAlignment(.center)
                 #if os(iOS)
                 .frame(maxWidth: .infinity)
                 #endif

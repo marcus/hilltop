@@ -85,6 +85,7 @@ import SwiftUI
         try await shoot(IconPicker(choices: .letters(s.group("g-synth")!)) { _ in } choose: { _ in }.modifier(Themed()), "choices-group" + name, to: out, size: NSSize(width: 260, height: makes ? 236 : 196))
         try await shoot(IconPicker(choices: .drawn(current: "bird-3")) { _ in } choose: { _ in }.modifier(Themed()), "choices-yours" + name, to: out, size: NSSize(width: 344, height: 300))
     }
+    try await shoot(PictureCrop(chosen: .file(try file()), shape: .group) { _ in }.modifier(Themed()), "crop-group", to: out, size: NSSize(width: 360, height: 470))
     let made = (0..<4).compactMap { _ in PretendPlayground.next().map { PictureMaker.Made(image: $0) } }, words = "a red kite over a hill"
     func maker(_ shape: IconShape, _ words: String, _ n: Int) -> some View { onWindow(PictureMaker(shape: shape, use: { _ in }, words: words, made: Array(made.prefix(n)))) }
     try await shoot(maker(.group, "", 0), "maker-start", to: out, size: NSSize(width: 420, height: 400)); try await shoot(maker(.group, words, 1), "maker-one", to: out, size: NSSize(width: 420, height: 400))
