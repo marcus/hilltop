@@ -44,6 +44,7 @@ struct MessageRow: View {
                     }
                     #endif
                     if let store, message.question == nil, let news = message.announcement { AnnouncementCard(store: store, chat: chat, message: message, news: news).modifier(ComesIn(.words, coming)).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
+                    if let store, message.question == nil, message.announcement == nil, let invitation = message.invitation { InvitationCard(store: store, chat: chat, message: message, invitation: invitation).modifier(ComesIn(.words, coming)).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     if !message.text.isEmpty, !editing, !hasCard { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
                     Group {
                         if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
@@ -141,7 +142,7 @@ struct MessageRow: View {
             parts.append("replying to " + (chat.replyAuthorName(for: r) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
-        parts.append(message.deleted == true ? Message.gone : message.question?.introduced ?? message.announcement?.introduced ?? MessageBlock.spoken(message.text))
+        parts.append(message.deleted == true ? Message.gone : message.introduced(in: chat) ?? MessageBlock.spoken(message.text))
         for file in message.files ?? [] where file.placed != true || !hasCard { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let page = message.preview { parts.append(page.spoken) }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }

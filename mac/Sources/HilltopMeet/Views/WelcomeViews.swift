@@ -147,18 +147,16 @@ private struct LinkUsed: View {
     }
 }
 
+/// The first screen of all, before there is any chat.
 struct StartView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
-    private enum Field { case name, title }
-    @FocusState private var focus: Field?
-    @State private var asksName = false
-    @State private var asksTitle = false
+    @FocusState private var naming: Bool
 
     var body: some View {
-        Welcome(title: store.isNew ? "Welcome to Hilltop" : "New Chat", problem: store.problem) {
-            if store.isNew, let notice = store.removalNotice {
+        Welcome(title: "Welcome to Hilltop", problem: store.problem) {
+            if let notice = store.removalNotice {
                 Text(notice)
                     .font(theme.type.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
@@ -166,19 +164,12 @@ struct StartView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 4)
             }
-            if store.isNew { ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) } }
-            if asksName {
-                EntryField(label: "Your name", text: $store.keep.name, icon: store.usualIcon(), picture: store.profile.picture)
-                    .focused($focus, equals: .name).onSubmit(start)
-            }
-            if asksTitle {
-                EntryField(label: "Chat name (optional)", text: $store.keep.newTitle)
-                    .focused($focus, equals: .title).onSubmit(start)
-            }
+            ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) }
+            EntryField(label: "Your name", text: $store.keep.name, icon: store.usualIcon(), picture: store.profile.picture).focused($naming).onSubmit(start)
             Proceed(title: "Start Chat", ready: !store.isStarting && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
                 .buttonStyle(.plain).font(theme.type.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
-            if store.isNew && !store.isSignedIn {
+            if !store.isSignedIn {
                 Button("I Already Use Hilltop") {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
@@ -186,15 +177,7 @@ struct StartView: View {
                 .buttonStyle(.plain).font(theme.type.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if !store.isNew { ToolButton("Close", symbol: "xmark") { store.starting = false }.keyboardShortcut(.cancelAction).padding(14) }
-        }
-        .onAppear {
-            // Settle the fields once. Keep any draft from an earlier version editable.
-            asksName = store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isNew
-            asksTitle = !store.isNew || !store.keep.newTitle.isEmpty
-            focus = asksName ? .name : .title
-        }
+        .onAppear { naming = true }
     }
     private func start() { Task { await store.start() } }
 }

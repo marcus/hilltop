@@ -13,11 +13,23 @@ public struct ChatGroup: Codable, Identifiable, Equatable, Sendable {
     public var general: Chat.ID?
     public var pinnedAt: Int64?
     public var changed: Int64?
+    /// Nobody named it, so its title is the names of those in it.
+    public var automaticTitle: Bool?
+    /// When you came to be in it, for its place in the list.
+    public var since: Int64?
+    /// How many more of its chats you could join.
+    public var joinable: Int?
+    /// It is one chat by itself, which is all the command knows of. What you do to it is done to that chat.
+    var alone: Bool?
 
     public var isActive: Bool { state == "active" }
     public var isPinned: Bool { pinnedAt != nil }
+    var isAlone: Bool { alone == true }
+    var savedTitle: String { automaticTitle == true ? "" : title }
     /// A group is kept the way a chat is, with everyone in it. This is that chat, for all that shows people.
-    var room: Chat { Chat(id: id, title: title, state: state, note: note, members: members, unread: 0, pending: 0, head: 0) }
+    var room: Chat { Chat(id: id, title: title, automaticTitle: automaticTitle, state: state, note: note, members: members, unread: 0, pending: 0, head: 0, group: id, since: since) }
+    /// “4 people, 2 agents”
+    var counted: String { members.counted }
     /// Who can be picked for a chat.
     var others: [Member] { members.filter { !$0.isMe }.peopleFirst }
 }
@@ -44,27 +56,47 @@ struct NewChat: Codable, Equatable, Sendable {
     var title = ""
     /// By `Member.id`, in the order they were picked.
     var people: [Member.ID] = []
-    /// Nil until someone chooses. Then it follows whom it is addressed to.
-    var chosen: Bool?
-    /// A chat without a name becomes a group with one.
+    /// It is only for them. Otherwise everyone in the group can find it.
+    var picks: Bool?
+    /// A group nobody has named gets its name along with its second chat.
     var group = ""
 
-    private var isNamed: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    /// Anyone in the group can find it. Once you pick people, it is for them, until you say otherwise.
-    /// An agent alone doesn't change that when its person isn't picked too, since an unlisted chat couldn't have it.
-    func isOpen(among all: [Member] = []) -> Bool { chosen ?? (people.isEmpty || !all.stranded(people).isEmpty) }
-    /// An open chat needs a name to be found by, and an unlisted one somebody to talk to.
-    func isReady(among all: [Member] = []) -> Bool { isOpen(among: all) ? isNamed : !people.isEmpty }
-    /// After a change to one that was or is now unlisted. An agent goes with its person.
-    func settled(from old: NewChat, among all: [Member]) -> NewChat {
-        guard chosen != true, chosen == false || !old.isOpen(among: all) else { return self }
+    var isPicked: Bool { picks == true }
+    var isReady: Bool { !title.trimmed.isEmpty && (!isPicked || !people.isEmpty) }
+    /// Someone's agent can only be in a chat for a few together with its person, so it goes when they do.
+    func settled(among all: [Member]) -> NewChat {
+        guard isPicked else { return self }
         var new = self
         let gone = Set(all.stranded(people).map(\.id))
         new.people.removeAll { gone.contains($0) }
         return new
     }
-    var isGroupNamed: Bool { !group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var isEmpty: Bool { self == NewChat() }
+}
+
+/// The same for a new group: its name, and who is asked.
+struct NewGroup: Codable, Equatable, Sendable {
+    var title = ""
+    /// People by their contact, and your own agents by their ID.
+    var people: [String] = [], agents: [MyAgent.ID] = []
+    var username = ""
+}
+
+/// Someone you share a chat with, as they are in the newest of them.
+struct Known: Identifiable, Equatable {
+    let member: Member, room: Chat
+    var id: String { member.contact ?? member.id }
+}
+
+extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
+
+extension [Member] {
+    /// “4 people, 2 agents”
+    var counted: String {
+        let agents = count { $0.kind == .agent }, people = count { $0.kind == .person }
+        return people == 1 ? "1 person" + Self.and(agents) : "\(people) people" + Self.and(agents)
+    }
+    private static func and(_ agents: Int) -> String { agents == 0 ? "" : agents == 1 ? ", 1 agent" : ", \(agents) agents" }
 }
 
 /// What a group can do. A chat's own commands take a group where they mean the same.

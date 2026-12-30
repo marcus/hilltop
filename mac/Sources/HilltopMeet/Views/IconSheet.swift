@@ -27,17 +27,12 @@ public struct IconSheet: View {
     }
 }
 
-/// What the invite button opens, on its own. Popovers don't appear in offscreen renders. Not part of the app.
+/// Adding people to the open chat, on its own. Sheets don't appear in offscreen renders. Not part of the app.
 public struct AddSheet: View {
-    let store: ChatStore
-    let showing: ChatStore.AddPopover
-    public init(store: ChatStore, showing: ChatStore.AddPopover = .both) { self.store = store; self.showing = showing }
+    let store: ChatStore, agents: Bool
+    public init(store: ChatStore, agents: Bool = false) { self.store = store; self.agents = agents }
     public var body: some View {
-        if let chat = store.selected {
-            AddPopover(store: store, chat: chat, showing: showing).modifier(Themed())
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)).compositingGroup()
-                .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
-        }
+        if let chat = store.selected { AddPeopleSheet(store: store, adding: .init(place: store.group(of: chat)?.id ?? chat.id, agents: agents)).modifier(Themed()) }
     }
 }
 #endif

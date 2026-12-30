@@ -1,109 +1,97 @@
 import SwiftUI
 
-/// A new chat in a group: what it's called, and who it's for. It opens like a new message.
-public struct NewChatSheet: View {
+/// A new chat in a group: what it's called, and whether it's for everyone there or for a few.
+struct NewChatSheet: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
-    /// The group, or the chat that becomes one.
-    let place: String
-    @FocusState private var naming: Bool
-    public init(store: ChatStore, place: String) { self.store = store; self.place = place }
+    let group: ChatGroup
+    @State private var pointed: Bool?
+    @FocusState private var focus: Field?
+    private enum Field { case name, group, kinds }
 
     private var new: Binding<NewChat> {
-        Binding { store.keep.newChats[place] ?? NewChat() } set: { let now = $0.settled(from: store.keep.newChats[place] ?? NewChat(), among: everyone); store.keep.newChats[place] = now.isEmpty ? nil : now }
+        Binding { store.keep.newChats[group.id] ?? NewChat() } set: { let now = $0.settled(among: group.members); store.keep.newChats[group.id] = now.isEmpty ? nil : now }
     }
-    private var everyone: [Member] { store.everyone(in: place) }
-    private var isOpen: Bool { new.wrappedValue.isOpen(among: everyone) }
-    private var ready: Bool { new.wrappedValue.isReady(among: everyone) && (!store.needsGroupName(place) || new.wrappedValue.isGroupNamed) && !store.isStarting }
-    private var room: Chat? { store.group(place)?.room ?? store.chat(place) }
-    private var heading: String { store.group(place) == nil ? "Add a Chat" : "New Chat" }
-    /// What everyone who can find an open chat is in.
-    private var name: String { store.needsGroupName(place) ? (new.wrappedValue.isGroupNamed ? new.wrappedValue.group : "the group") : room?.title ?? "" }
+    /// Nobody has named the group, so that is asked too.
+    private var unnamed: Bool { group.automaticTitle == true }
+    private var name: String { !unnamed ? group.title : new.wrappedValue.group.trimmed.isEmpty ? "the group" : new.wrappedValue.group.trimmed }
+    private var ready: Bool { new.wrappedValue.isReady && (!unnamed || !new.wrappedValue.group.trimmed.isEmpty) && !store.isStarting }
 
-    public var body: some View {
-        #if os(macOS)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(heading).font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                ToolButton("Close", symbol: "xmark") { store.startingIn = nil }.keyboardShortcut(.cancelAction)
-            }.padding(.bottom, 8)
-            lines
-            HStack(spacing: 12) {
-                kinds.fixedSize()
-                Spacer(minLength: 0)
-                Button("Start Chat", action: start).buttonStyle(ActionButton()).keyboardShortcut(.defaultAction).disabled(!ready)
-            }.padding(.top, 16)
-        }
-        .padding(20).frame(width: theme.type.sheetWidth).background(Color(theme.page))
-        .onAppear { naming = true }
-        #else
-        NavigationStack {
-            ScrollView { VStack(alignment: .leading, spacing: 0) { lines }.padding(.horizontal, 20).padding(.bottom, 24) }
-                .scrollDismissesKeyboard(.interactively).background(Color(theme.page))
-                .navigationTitle(heading).navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", role: .close) { store.startingIn = nil }.tint(Color(theme.ink)) }
-                    ToolbarItem(placement: .confirmationAction) { Button("Start Chat", action: start).fontWeight(.semibold).buttonStyle(.glassProminent).tint(Color(theme.button)).disabled(!ready) }
-                }
-        }
-        .onAppear { naming = true }
-        #endif
-    }
-
-    @ViewBuilder private var lines: some View {
-        FormLine("In") { whereTo }
-        FormLine("Name") { PlainField(label: isOpen ? "" : "Optional", text: new.title).accessibilityLabel("Chat name").focused($naming).onSubmit { if ready { start() } } }
-        #if os(iOS)
-        kinds.padding(.vertical, 12)
-        Color(theme.divider).frame(height: 1)
-        #endif
-        if let room {
-            PeoplePicker(people: store.others(in: place), room: room, picked: new.people,
-                         placeholder: !isOpen ? (new.wrappedValue.people.isEmpty ? "Who is it for?" : "") : new.wrappedValue.people.isEmpty ? "Anyone in \(name)" : "and anyone in \(name)",
-                         refusal: refusal, rows: Self.rows) { if ready { start() } }
-        }
-        if let problem = store.problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
-    }
-    #if os(macOS)
-    private static let rows: Int? = 5
-    #else
-    private static let rows: Int? = nil
-    #endif
-
-    /// The group it goes in. A chat without a name becomes a group with one, asked for here.
-    @ViewBuilder private var whereTo: some View {
-        if store.group(place) != nil {
-            Menu {
-                Picker("In", selection: Binding { place } set: { store.beginStarting(in: $0) }) {
-                    ForEach(store.orderedGroups.filter(\.isActive)) { Text($0.title).tag($0.id) }
-                }.pickerStyle(.inline).labelsHidden()
-                Divider()
-                Button("With New People") { store.startApart() }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(name).font(theme.type.button).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(theme.type.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                }.foregroundStyle(Color(theme.ink)).contentShape(Rectangle())
+    var body: some View {
+        SmallSheet(title: "New Chat", action: "Start Chat", ready: ready, act: start, close: { store.startingIn = nil }, problem: store.problem) {
+            VStack(spacing: 0) {
+                FormLine("In") { whereTo }
+                FormLine("Name") { PlainField(label: "", text: new.title).accessibilityLabel("Chat name").focused($focus, equals: .name).onSubmit(start) }
             }
-            #if os(macOS)
-            .menuStyle(.button).menuIndicator(.hidden)
-            #endif
-            .buttonStyle(.plain).fixedSize(horizontal: false, vertical: true).accessibilityLabel("In").accessibilityValue(name)
-        } else if store.needsGroupName(place) {
-            PlainField(label: "Group name", text: new.group)
-        } else { Text(name).foregroundStyle(Color(theme.ink)).lineLimit(1).accessibilityLabel("In \(name)") }
+            VStack(alignment: .leading, spacing: 4) {
+                SheetHeading("Who’s it for?")
+                kinds
+            }
+            if new.wrappedValue.isPicked {
+                TickRows(rows: Tick.members(group.others, in: group.room) { group.members.isStranded($0, new.wrappedValue.people) ? ChatStore.only(with: $0) : nil }, label: "Only people you pick",
+                         picked: Binding { new.wrappedValue.people.map { "m/" + $0 } } set: { new.wrappedValue.people = Tick.ids("m", in: $0) })
+            }
+        } beside: {}
+        .onAppear { focus = unnamed ? .group : .name }
+    }
+
+    @ViewBuilder private var whereTo: some View {
+        let groups = store.orderedGroups.filter(\.isActive)
+        HStack(spacing: 8) {
+            LetterTile(name == "the group" ? group.title : name, size: 24, color: LetterTile.color(of: group.id)).accessibilityHidden(true)
+            if unnamed { PlainField(label: "Group name", text: new.group).focused($focus, equals: .group) }
+            if groups.count > 1 {
+                Menu {
+                    Picker("In", selection: Binding(get: { group.id }, set: go)) { ForEach(groups) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden()
+                } label: {
+                    HStack(spacing: 5) {
+                        if !unnamed { Text(name).font(theme.type.button).lineLimit(1) }
+                        Image(systemName: "chevron.up.chevron.down").font(theme.type.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
+                    }.foregroundStyle(Color(theme.ink)).contentShape(Rectangle())
+                }
+                #if os(macOS)
+                .menuStyle(.button).menuIndicator(.hidden)
+                #endif
+                .buttonStyle(.plain).fixedSize(horizontal: false, vertical: true).accessibilityLabel(unnamed ? "Another Group" : "In").accessibilityValue(name)
+            } else if !unnamed { Text(name).font(theme.type.button).foregroundStyle(Color(theme.ink)).lineLimit(1).accessibilityLabel("In \(name)") }
+        }
+    }
+    /// What was filled in comes along, but for who it was for.
+    private func go(to id: ChatGroup.ID) {
+        let title = new.wrappedValue.title
+        if id != group.id, !title.isEmpty, (store.keep.newChats[id]?.title ?? "").isEmpty { store.keep.newChats[id, default: NewChat()].title = title }
+        store.beginStarting(in: id)
     }
 
     private var kinds: some View {
-        Picker("Who can find it", selection: Binding { isOpen } set: { new.wrappedValue.chosen = $0 }) {
-            Text("Open").tag(true); Text("Unlisted").tag(false)
+        VStack(spacing: 0) {
+            kind(false, "Everyone in \(name)", "Anyone there can find it and join", "number")
+            kind(true, "Only people you pick", "Nobody else sees that it exists", "lock")
         }
-        .pickerStyle(.segmented).labelsHidden()
+        .padding(.horizontal, -8)
+        #if os(macOS)
+        .focusable(interactions: .edit).focused($focus, equals: .kinds).focusEffectDisabled()
+        .onKeyPress(.downArrow) { new.wrappedValue.picks = true; return .handled }.onKeyPress(.upArrow) { new.wrappedValue.picks = nil; return .handled }
+        #endif
+        .accessibilityElement(children: .contain).accessibilityLabel("Who’s it for?")
     }
-    /// An unlisted chat can't have an agent without its person. While you haven't chosen, picking one keeps the chat open.
-    private func refusal(_ m: Member) -> String? {
-        !isOpen && everyone.isStranded(m, new.wrappedValue.people) ? ChatStore.only(with: m) : nil
+    private func kind(_ picks: Bool, _ title: String, _ about: String, _ symbol: String) -> some View {
+        let on = new.wrappedValue.isPicked == picks
+        return Button { new.wrappedValue.picks = picks ? true : nil } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).foregroundStyle(Color(theme.secondary)).frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(theme.type.control).foregroundStyle(Color(theme.ink))
+                    Text(about).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+                }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                TickMark(on: on)
+            }
+            .font(theme.type.control).padding(.horizontal, 8).padding(.vertical, 6).frame(minHeight: 48)
+            .background(pointed == picks || focus == .kinds && on ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { pointed = $0 ? picks : pointed == picks ? nil : pointed }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(title). \(about)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
-    private func start() { Task { await store.startChat(in: place) } }
+    private func start() { if ready { Task { await store.startChat(in: group.id) } } }
 }

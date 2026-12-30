@@ -25,6 +25,9 @@ public struct Theme: Sendable {
     var type: Font.Type { Font.self }
     #endif
 
+    /// Behind the letters of a group, which are white in light and dark.
+    static let tiles: [UInt32] = [0xC44A1C, 0x7350D8, 0x0B7D70, 0x2F6FBF, 0xB93A78, 0x966000, 0x2E7D43, 0x4C5BC4]
+
     /// Words and symbols on a blue button, in both.
     let onButton: UInt32 = 0xFFFFFF
     let destructiveButton: UInt32 = 0xB3261E
@@ -335,9 +338,6 @@ struct ToolButton<Icon: View>: View {
 #if os(macOS)
 /// Circular Liquid Glass toolbar button for the top row of the sidebar and chat.
 struct HeaderButton<Icon: View>: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.offscreen) private var offscreen
-    @Environment(\.accessibilityReduceTransparency) private var solid
     let label: String, icon: Icon, active: Bool, action: () -> Void
     init(_ label: String, icon: Icon, active: Bool = false, action: @escaping () -> Void) {
         self.label = label; self.icon = icon; self.active = active; self.action = action
@@ -347,24 +347,36 @@ struct HeaderButton<Icon: View>: View {
     }
 
     var body: some View {
-        let button = Button(action: action) {
-            icon.font(theme.type.toolSymbol.weight(.medium))
-                .foregroundStyle(Color(active ? theme.accent : theme.ink))
-                .frame(width: 36, height: 36)
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressFeedback())
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(active ? .isSelected : [])
+        Button(action: action) { HeaderSymbol(icon: icon, active: active) }
+            .buttonStyle(PressFeedback())
+            .help(label)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(active ? .isSelected : [])
+            .modifier(HeaderCircle(active: active))
+    }
+}
 
+/// What such a button shows, for one that opens a menu too.
+struct HeaderSymbol<Icon: View>: View {
+    @Environment(\.theme) private var theme
+    let icon: Icon, active: Bool
+    var body: some View {
+        icon.font(theme.type.toolSymbol.weight(.medium)).foregroundStyle(Color(active ? theme.accent : theme.ink)).frame(width: 36, height: 36).contentShape(Circle())
+    }
+}
+struct HeaderCircle: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.offscreen) private var offscreen
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    let active: Bool
+    func body(content: Content) -> some View {
         if #available(macOS 26, *), !offscreen, !solid {
-            button.glassEffect(
+            content.glassEffect(
                 active ? .regular.tint(Color(theme.accent).opacity(0.18)).interactive() : .regular.interactive(),
                 in: Circle()
             )
         } else {
-            button
+            content
                 .background(Color(active ? theme.selection : theme.control), in: Circle())
                 .overlay {
                     Circle().strokeBorder(Color(active ? theme.accent : theme.outline).opacity(active ? 0.55 : 0.35), lineWidth: 0.75)

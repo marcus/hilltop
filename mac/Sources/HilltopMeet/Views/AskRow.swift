@@ -42,25 +42,21 @@ struct AskRow<Tile: View>: View {
     }
 }
 
-/// The first letters of a name, for a group that isn't in the list yet and one in the collapsed sidebar.
+/// The first letters of a name. A group has a color of its own, the same for everyone in it.
 struct LetterTile: View {
     @Environment(\.theme) private var theme
-    let letters: String
-    var size: CGFloat = 40, selected = false
-    init(_ title: String, size: CGFloat = 40, selected: Bool = false) { letters = Self.letters(title); self.size = size; self.selected = selected }
+    let letters: String, size: CGFloat, color: UInt32?
+    init(_ title: String, size: CGFloat = 40, color: UInt32? = nil) { letters = Self.letters(title); self.size = size; self.color = color }
+    init(_ group: ChatGroup, size: CGFloat = 40) { self.init(group.title, size: size, color: Self.color(of: group.id)) }
     var body: some View {
-        Text(letters).font(font).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.ink)).lineLimit(1).minimumScaleFactor(0.6)
-            .frame(width: size, height: size).background(Color(selected ? theme.page : theme.control), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-    }
-    private var font: Font {
-        #if os(macOS)
-        theme.type.chatTitle
-        #else
-        .heading
-        #endif
+        // Its size is that of the tile, so it doesn't grow with the text.
+        Text(letters).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color(color == nil ? theme.ink : theme.onButton)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 2)
+            .frame(width: size, height: size).background(Color(color ?? theme.control), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
     }
     /// “Tiny Kart” is TK.
     static func letters(_ title: String) -> String { title.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined() }
+    /// By its ID, so a new name doesn't change it.
+    static func color(of id: ChatGroup.ID) -> UInt32 { Theme.tiles[id.utf16.reduce(0) { $0 + Int($1) } % Theme.tiles.count] }
 }
 
 /// Someone who asks you in: which group, and who.
@@ -84,57 +80,6 @@ struct AskAboutInvitations: View {
     var body: some View {
         AskRow(title: "Open to Invitations?", text: "People who know @\(store.account.username ?? "") could invite you to a group.", problem: store.accountProblem, yes: "Turn On", no: "No Thanks",
                accept: { Task { await store.setOpenToInvitations(true) } }, decline: { Task { await store.setOpenToInvitations(false) } }) { LetterTile("@", size: InvitationRow.tile) }
-    }
-}
-
-/// Asks someone by username, beside the link. Only there once you have a username yourself.
-struct InviteByUsername: View {
-    @Environment(\.theme) private var theme
-    let store: ChatStore, chat: Chat.ID, everything: Bool
-    @State private var typed = ""
-    @State private var asked: String?
-    @State private var problem: String?
-    @State private var working = false
-    @FocusState private var focused: Bool
-    #if os(macOS)
-    private static let height: CGFloat = 32
-    #else
-    private static let height: CGFloat = 48
-    #endif
-
-    private var username: String { ChatStore.username(typed) }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
-                Text("@").foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
-                PlainField(label: "username", text: $typed).focused($focused).autocorrectionDisabled().onSubmit(send).accessibilityLabel("Invite by Username")
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never).keyboardType(.asciiCapable).submitLabel(.send)
-                    #endif
-                if !username.isEmpty {
-                    Button(action: send) { Text("Invite").font(theme.type.button).foregroundStyle(Color(theme.accent)).padding(.leading, 8).frame(minHeight: Self.height).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).disabled(working)
-                }
-            }
-            .font(theme.type.control).padding(.horizontal, 14).frame(minHeight: Self.height)
-            .modifier(FieldSurface(focused: focused)).onTapGesture { focused = true }
-            if let words = problem ?? asked.map({ "Invitation sent to @\($0)." }) {
-                Text(words).font(theme.type.secondaryText).foregroundStyle(Color(problem == nil ? theme.secondary : theme.alert)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14)
-            }
-        }
-        .onChange(of: typed) { _, now in if !now.isEmpty { problem = nil; asked = nil } }
-    }
-
-    private func send() {
-        let name = username
-        guard !name.isEmpty, !working else { return }
-        working = true
-        Task {
-            problem = await store.invite(username: name, to: chat, sharingEverything: everything)
-            working = false
-            if problem == nil { asked = name; typed = ""; focused = true }
-            AccessibilityNotification.Announcement(problem ?? "Invitation sent to \(name)").post()
-        }
     }
 }
 

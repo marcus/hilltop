@@ -358,21 +358,25 @@ private struct ChatHeader: View {
     }
 
     @ViewBuilder private var titleButton: some View {
-        let pill = Button { store.showsInfo.toggle() } label: {
-            HStack(spacing: 5) {
-                Text(chat.title).font(theme.type.chatTitle).foregroundStyle(Color(theme.ink)).layoutPriority(1)
-                if let group = store.group(of: chat) { Text(group.title).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
-                if chat.isActive && chat.automaticTitle == true && !chat.isDirect {
+        // To the page of its group, with everyone and all its chats. The chat with one person has only its own.
+        let group = chat.isDirect ? nil : store.group(of: chat), only = group.flatMap(store.only(in:)) != nil
+        let isOpen = store.showsInfo && (group == nil || store.showsGroup)
+        let pill = Button { if isOpen { store.showsInfo = false } else if let group { store.showInfo(ofGroup: group.id) } else { store.showsInfo = true; store.showsGroup = false } } label: {
+            HStack(spacing: 6) {
+                if let group { LetterTile(group, size: 22).padding(.trailing, 2) }
+                Text(only ? group?.title ?? "" : chat.title).font(theme.type.chatTitle).foregroundStyle(Color(theme.ink)).layoutPriority(1)
+                if !only, let title = store.groupTitle(beside: chat) { Text(title).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                if chat.isActive && chat.automaticTitle == true && group == nil && !chat.isDirect {
                     Image(systemName: "pencil").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, group == nil ? 12 : 8).padding(.trailing, 12)
             .frame(height: 36)
             .contentShape(Capsule())
         }
         .buttonStyle(PressFeedback())
         .accessibilityAddTraits(.isHeader)
-        .help(chat.isActive && !chat.isDirect ? "Name this chat in Chat Info" : "Chat Info")
+        .help(group != nil ? "People and Chats" : chat.isActive && !chat.isDirect ? "Name this chat in Chat Info" : "Chat Info")
 
         let rim = Capsule().strokeBorder(
             Color(theme.outline).opacity(bordered ? (colorScheme == .dark ? 0.55 : 0.35) : 0),
@@ -393,21 +397,15 @@ private struct ChatHeader: View {
         }
     }
 
-    /// The empty chat has a button for each kind, with its own popover.
-    private var addsHere: Bool { store.selection == chat.id && (store.adding == .both || store.adding != nil && !store.isEmpty(chat)) }
-
     @ViewBuilder private var actions: some View {
         let row = HStack(spacing: 8) {
             if chat.isActive {
-                HeaderButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
-                    // The chat you came from closes its own, not the one here.
-                    .popover(isPresented: Binding { addsHere } set: { if !$0, addsHere { store.adding = nil } }, arrowEdge: .bottom) {
-                        AddPopover(store: store, chat: chat, showing: store.adding ?? .both).modifier(Themed())
-                    }
+                HeaderButton("Add People", icon: ChatSymbol.invite) { store.add(to: chat) }
             }
-            // Where Invite is once you're in it.
+            // Where Add People is once you're in it.
             if chat.isOpen { Button("Join") { Task { await store.joinOpen() } }.buttonStyle(ActionButton(height: 36)) }
-            HeaderButton("Chat Info", icon: ChatSymbol.info, active: store.showsInfo) { store.showsInfo.toggle() }
+            let isOpen = store.showsInfo && !store.showsGroup
+            HeaderButton("Chat Info", icon: ChatSymbol.info, active: isOpen) { if isOpen { store.showsInfo = false } else { store.showsInfo = true; store.showsGroup = false } }
         }
         if #available(macOS 26, *), !offscreen, !solid {
             GlassEffectContainer(spacing: 8) { row }
@@ -456,21 +454,19 @@ private struct JustYou: View {
             // The birds stay where they are.
             .opacity(chat.isJustYou ? 1 : 0)
         }.padding(.bottom, 20)
+            .task(id: chat.changed) { store.refreshInvited(to: chat) }
     }
 
     @ViewBuilder private var actions: some View {
-        button("Invite Someone", .invite)
-        button("Bring an Agent", .agent)
+        button("Add People", agents: false)
+        button("Bring an Agent", agents: true)
     }
 
-    private func button(_ title: String, _ kind: ChatStore.AddPopover) -> some View {
-        Button { store.adding = kind } label: {
+    private func button(_ title: String, agents: Bool) -> some View {
+        Button { store.add(to: chat, agents: agents) } label: {
             Text(title).font(theme.type.button).frame(minWidth: 112)
         }
-        .controlSize(.large).modifier(FloatingButton(primary: kind == .invite))
-            .popover(isPresented: Binding { store.adding == kind } set: { if !$0, store.adding == kind { store.adding = nil } }, arrowEdge: .bottom) {
-                AddPopover(store: store, chat: chat, showing: kind).modifier(Themed())
-            }
+        .controlSize(.large).modifier(FloatingButton(primary: !agents))
     }
 }
 

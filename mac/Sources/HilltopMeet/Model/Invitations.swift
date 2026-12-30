@@ -3,6 +3,8 @@ import Foundation
 public protocol InvitationSource: Sendable {
     /// Asks the person with this username into a group, or into a chat by itself.
     func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) async throws
+    /// Asks someone you know, by their contact, with a message in the chat between you.
+    func invite(person contact: String, to chat: Chat.ID, sharingEverything: Bool) async throws
     func invitations() async throws -> [PersonalInvitation]
     /// Joins, and gives the chat you're in then. Without a name you go by the one you have everywhere.
     func accept(_ invitation: PersonalInvitation.ID, name: String?) async throws -> Chat
@@ -15,6 +17,9 @@ public protocol InvitationSource: Sendable {
 extension CommandSource {
     public func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) async throws {
         let _: Ignored = try await run(["invite", chat, "--username", username, "--history", sharingEverything ? "all" : "now"])
+    }
+    public func invite(person contact: String, to chat: Chat.ID, sharingEverything: Bool) async throws {
+        let _: Ignored = try await run(["invite", chat, "--to", contact, "--history", sharingEverything ? "all" : "now"])
     }
     public func invitations() async throws -> [PersonalInvitation] { let found: [PersonalInvitation] = try await run(["invitations"]); return found.map(\.printable) }
     public func accept(_ invitation: PersonalInvitation.ID, name: String?) async throws -> Chat { let chat: Chat = try await run(["accept", invitation] + (name.map { ["--name", $0] } ?? [])); return chat.printable }
@@ -96,9 +101,16 @@ extension ChatStore {
         do { account = try await source.setOpenToInvitations(on) } catch { account = was; accountProblem = ChatProblem.of(error).message }
     }
 
-    /// Asks someone by username. Gives back what went wrong, or nil once it is sent.
-    func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) async -> String? {
-        do { try await source.invite(username: username, to: chat, sharingEverything: sharingEverything); refreshLinks(for: chat); return nil } catch { return ChatProblem.of(error).message }
+    /// Joins the group a message asks you into. Gives back what went wrong.
+    func join(asked m: Message) async -> String? {
+        guard let invitation = m.invitation else { return nil }
+        do {
+            let chat = try await source.join(invitation.url, name: profile.name.isEmpty ? keep.name : profile.name, icon: usualIcon())
+            await arrive(in: await withOwnIcon(chat))
+            // Its button leads there from now on.
+            await reload(m.chat)
+            return nil
+        } catch { return ChatProblem.of(error).message }
     }
     /// As people write them: “ @sam ”.
     static func username(_ typed: String) -> String { String(typed.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "@" }) }

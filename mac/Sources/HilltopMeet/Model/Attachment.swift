@@ -62,7 +62,7 @@ extension Message {
 
     /// What it says in one line, or what it carries when it says nothing.
     var gist: String {
-        deleted == true ? Self.gone : question?.title ?? announcement?.title ?? MessageBlock.gist(text, summary: summary)
+        deleted == true ? Self.gone : question?.title ?? announcement?.title ?? (invitation == nil ? MessageBlock.gist(text, summary: summary) : "Join \(askedInto)")
     }
 
     /// The same words the command uses, for a message it hasn't seen yet.

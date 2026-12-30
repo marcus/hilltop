@@ -24,7 +24,6 @@ public struct MainWindow: View {
                 .animation(motion.quick, value: store.joining != nil)
                 .animation(motion.quick, value: store.arrivalMode != nil)
                 .animation(motion.quick, value: store.isNew)
-                .animation(motion.quick, value: store.starting)
                 .modifier(AsksToDelete(store: store))
                 .sheet(isPresented: $store.pendingPairingSheet) {
                     SignInSheet(store: store, startsWithPairing: true) {
@@ -33,9 +32,11 @@ public struct MainWindow: View {
                     }
                     .modifier(Themed())
                 }
-                .sheet(isPresented: Binding { store.startingIn != nil || store.browsingIn != nil } set: { if !$0 { store.startingIn = nil; store.browsingIn = nil } }) {
+                .sheet(isPresented: Binding { store.starting || store.startingIn != nil || store.browsingIn != nil || store.adding != nil } set: { if !$0 { store.starting = false; store.startingIn = nil; store.browsingIn = nil; store.adding = nil } }) {
                     Group {
-                        if let place = store.startingIn { NewChatSheet(store: store, place: place).id(place) } else if let group = store.browsingIn { BrowseChats(store: store, group: group) }
+                        if store.starting { NewGroupSheet(store: store) } else if let group = store.group(store.startingIn) { NewChatSheet(store: store, group: group).id(group.id) }
+                        else if let group = store.group(store.browsingIn) { BrowseChats(store: store, group: group) }
+                        else if let adding = store.adding { AddPeopleSheet(store: store, adding: adding).id(adding.place) }
                     }.modifier(Themed()).environment(\.textStep, store.keep.textStep)
                 }
         }
@@ -64,7 +65,7 @@ public struct MainWindow: View {
         private var chats: some View {
             HStack(spacing: 0) {
                 Sidebar(store: store)
-                if store.starting { StartView(store: store) } else if let chat = store.selected {
+                if let chat = store.selected {
                     ChatView(store: store, chat: chat)
                         // At once. Fading would draw and measure the chat you left too.
                         .id(chat.id).transition(.identity)
@@ -96,12 +97,13 @@ public struct ChatCommands: Commands {
     @Bindable var store: ChatStore
     public init(store: ChatStore) { self.store = store }
     @Environment(\.openWindow) private var openWindow
-    private var chat: Chat? { store.joining == nil && !store.starting ? store.selected : nil }
+    private var chat: Chat? { store.joining == nil ? store.selected : nil }
     private var active: Bool { chat?.isActive == true }
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Chat") { openWindow(id: "main"); store.beginStarting() }.keyboardShortcut("n").disabled(store.phase != .ready)
+            Button("New Group") { openWindow(id: "main"); store.beginGroup() }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store.phase != .ready || store.isNew)
             Button("Join with a Link…") { openWindow(id: "main"); store.beginJoining() }.keyboardShortcut("o").disabled(store.phase != .ready)
         }
         CommandGroup(replacing: .saveItem) {
@@ -141,9 +143,9 @@ public struct ChatCommands: Commands {
                 .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(!store.hasNewReplies)
             Button("Close Thread") { store.closeThread() }.disabled(chat == nil || store.thread == nil)
             Divider()
-            Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
-            Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
-            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i", modifiers: [.command, .option]).disabled(chat == nil)
+            Button("Add People…") { add() }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
+            Button("Bring an Agent…") { add(agents: true) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
+            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle(); store.showsGroup = false }.keyboardShortcut("i", modifiers: [.command, .option]).disabled(chat == nil)
             Divider()
             Toggle(AgentsWait.title, isOn: Binding { chat?.agentsPaused == true && chat?.hasAgents == true } set: { on in if let chat { store.setPaused(chat.id, on) } })
                 .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.hasAgents != true)
@@ -154,7 +156,6 @@ public struct ChatCommands: Commands {
             Button("Previous Chat") { store.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Button("Next Chat") { store.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Divider()
-            Button("Add a Chat…") { if let chat { openWindow(id: "main"); store.beginStarting(in: chat.id) } }.disabled(chat.map(store.canAddChat(to:)) != true)
             Button("Browse Chats…") { if let group { openWindow(id: "main"); store.browse(group.id) } }.keyboardShortcut("b", modifiers: [.command, .option]).disabled(group?.isActive != true)
             Button("Group Info") { if let group { openWindow(id: "main"); store.showInfo(ofGroup: group.id) } }.disabled(group == nil)
             Divider()
@@ -164,10 +165,10 @@ public struct ChatCommands: Commands {
     private var group: ChatGroup? { chat.flatMap(store.group(of:)) }
     private var canSearch: Bool { store.phase == .ready && !store.isNew && store.joining == nil }
     private func search() { openWindow(id: "main"); store.beginSearch() }
-    private func add(_ kind: ChatStore.AddPopover) {
+    private func add(agents: Bool = false) {
         guard let chat else { return }
         openWindow(id: "main")
-        store.adding = kind
+        store.add(to: chat, agents: agents)
     }
 }
 #endif

@@ -99,6 +99,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var question: Question?
     /// Another card in place of them.
     public var announcement: Announcement?
+    /// Someone you know asks you into a group, or you ask them. The words say the same with a link.
+    public var invitation: GroupInvitation?
     /// Its words have changed since it was sent. These are the latest.
     public var edited: Bool?
     /// Taken back since. It has no words any more, and is here only for its replies.
@@ -130,7 +132,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, question, announcement, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
+        case id, chat, pos, at, kind, from, text, question, announcement, invitation, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
     }
 
     public var date: Date { Date(milliseconds: at) }
@@ -207,12 +209,17 @@ public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
     public var forAgent: String?
     /// Whom it was sent to, when that was by username.
     public var forUsername: String?
+    /// The same, when it was someone you know already.
+    public var forPerson: Person?
+    public struct Person: Codable, Equatable, Sendable { public var name, contact: String, icon: String? }
+    /// Whom it is for by name, if it was sent to someone.
+    var sentTo: String? { forPerson?.name ?? forUsername.flatMap { $0.isEmpty ? nil : "@" + $0 } }
 
     public var isDeviceLink: Bool { history == "seat" }
 
     public var audienceLabel: String {
         if isDeviceLink { return "For another device" }
-        if let forUsername, !forUsername.isEmpty { return "For @\(forUsername)" }
+        if let sentTo { return "For \(sentTo)" }
         return (forAgent ?? "").isEmpty ? "For a friend" : "For an agent"
     }
 
@@ -273,6 +280,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var listed: Bool?
     /// Two people, and no name of its own.
     public var direct: Bool?
+    /// When you came to be in it.
+    public var since: Int64?
 
     /// The `state` of an open chat you look inside without being in it.
     static let open = "open"

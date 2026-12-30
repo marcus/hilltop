@@ -41,10 +41,10 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var alsoToChat: Set<String> = []
     public var icon: String?
     public var name = ""
-    public var newTitle = ""
-    /// The same for a new chat in a group, or in a chat that would become one.
+    /// A new group, and a new chat in each group, until they are started.
+    var newGroup = NewGroup()
     var newChats: [String: NewChat] = [:]
-    /// Groups that show only what is unread.
+    /// Groups that hide their chats, but for what is unread.
     var folded: Set<ChatGroup.ID> = []
     /// The group you were in last, for the next new chat.
     var lastGroup: ChatGroup.ID?
@@ -68,7 +68,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         notificationSound = read(.notificationSound) ?? .system
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
         newChats = read(.newChats) ?? [:]; folded = read(.folded) ?? []; lastGroup = read(.lastGroup)
-        name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
+        name = read(.name) ?? ""; newGroup = read(.newGroup) ?? NewGroup()
     }
 
     public static func load(_ file: URL?) -> Keepsake {

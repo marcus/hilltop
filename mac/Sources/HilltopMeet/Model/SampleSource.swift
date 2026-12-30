@@ -72,19 +72,22 @@ public actor SampleSource: ShareSource {
 
     func id(_ prefix: String) -> String { next += 1; return "\(prefix)\(next)" }
     func index(_ chat: Chat.ID) throws -> Int {
-        guard let i = list.firstIndex(where: { $0.id == chat }) else { throw ChatProblem(code: "no_chat", message: "There is no chat by that name.") }
+        guard let i = list.firstIndex(where: { $0.id == first(of: chat) }) else { throw ChatProblem(code: "no_chat", message: "There is no chat by that name.") }
         return i
     }
+    /// A group is known by the chat it began with, too.
+    func first(of place: String) -> Chat.ID { circles.first { $0.id == place }?.general ?? list.first { ChatGroup.of($0.id) == place }?.id ?? place }
     func check() throws { if let failure { throw failure } }
     func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
     func changed(_ i: Int) -> Chat { list[i].changed = (list[i].changed ?? 0) + 1; emit(.changed(list[i])); return list[i] }
 
-    func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, preview: LinkPreview? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil) -> Message {
+    func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, preview: LinkPreview? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil, invitation: GroupInvitation? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
         let named = list[i].members.filter { text.contains("@" + $0.name) }.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon, mine: $0.mine) }
-        let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, mentions: kind == "message" && !named.isEmpty ? named : nil,
+        var m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, mentions: kind == "message" && !named.isEmpty ? named : nil,
                         replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
                         files: files, preview: preview, summary: files.flatMap(Message.summary), opened: opened)
+        if let invitation { m.invitation = invitation }
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m ; list[i] = list[i].dropping { $0.id == from?.id && $1.isAnswered(by: m) } ?? list[i] }
         emit(.message(m))
@@ -419,8 +422,12 @@ public actor SampleSource: ShareSource {
     public func look(at link: String) throws -> Invitation {
         try check()
         if usedLinks.contains(link) { throw ChatProblem(code: "link_used", message: "This link has already been used. Ask for a new one.") }
-        guard let found = offered[link] else { throw ChatProblem(code: "link_unknown", message: "This link does not work. Ask for a new one.") }
+        guard let found = offered[link] ?? askedBy(link) else { throw ChatProblem(code: "link_unknown", message: "This link does not work. Ask for a new one.") }
         return found
+    }
+    /// From a message that asks you in.
+    private func askedBy(_ link: String) -> Invitation? {
+        talk.values.joined().first { $0.invitation?.url == link }.flatMap { m in m.invitation.map { Invitation(title: $0.title, inviter: m.from?.name ?? "", inviterIcon: m.from?.icon, chat: $0.chat ?? $0.group + "-1") } }
     }
     public func join(_ link: String, name: String, icon: String) throws -> Chat {
         let invitation = try look(at: link)
@@ -450,6 +457,7 @@ public actor SampleSource: ShareSource {
         list[i].members.append(Member(seat: id("s"), name: name, icon: icon, kind: .person, mine: true, invitedBy: invitation.inviter))
         offered[link] = nil
         _ = post(i, kind: "joined", from: nil, text: "\(name) joined, invited by \(invitation.inviter)")
+        for (chat, said) in talk { for k in said.indices where said[k].invitation?.url == link { talk[chat]![k].invitation!.chat = invitation.chat } }
         return changed(i)
     }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) throws -> Chat {
@@ -494,11 +502,11 @@ public actor SampleSource: ShareSource {
         let key = id("l")
         let link = InviteLink(id: key, url: "https://chat.example.org/join#\(key)", history: sharingEverything ? "all" : "now", state: "open",
                               expires: Date().milliseconds + 14 * 86_400_000, madeBy: me.name, mine: true)
-        open[chat, default: []].append(link)
+        open[first(of: chat), default: []].append(link)
         return link
     }
-    public func links(in chat: Chat.ID) -> [InviteLink] { open[chat] ?? [] }
-    public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) { open[chat]?.removeAll { $0.id == link } }
+    public func links(in chat: Chat.ID) -> [InviteLink] { open[first(of: chat)] ?? [] }
+    public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) { open[first(of: chat)]?.removeAll { $0.id == link } }
     public func agentPrompt(for chat: Chat.ID) throws -> String {
         "You are invited to the Hilltop chat “\(list[try index(chat)].title)”."
     }
@@ -793,6 +801,7 @@ public enum Sample {
             let icon = IconCatalog.pick(for: kind, id: next.name, usual: next.owner == nil ? usual(next.name) : nil, taken: room.compactMap(\.icon))
             room.append(Member(seat: next.owner ?? next.name, agent: next.owner == nil ? nil : next.name, name: next.name, icon: icon, kind: kind,
                                owner: next.owner, mine: mine, invitedBy: next.name == "Robin" ? nil : "Robin", readTo: 8, canRemove: false))
+            if kind == .person { room[room.count - 1].contact = "p-" + next.name.lowercased() }
         }
     }
     private static func usual(_ name: String) -> String { IconCatalog.pick(for: .person, id: name, taken: []) }
@@ -844,7 +853,7 @@ public enum Sample {
     private static func simple(_ title: String, _ others: [(String, String?)], _ from: String, _ text: String, _ time: Date, unread: Int = 0) -> Chat {
         let members = joined(others.map { (name: $0.0, owner: $0.1) } + [("Sam", nil)])
         let last = Message(id: title, chat: title, pos: 1, at: time.milliseconds, kind: "message", from: author(from, members), text: text)
-        return Chat(id: title, title: title, state: "active", members: members, last: last, unread: unread, pending: 0, head: 1, lastAt: time.milliseconds)
+        return Chat(id: title, title: title, automaticTitle: others.count == 1 && title == others[0].0 ? true : nil, state: "active", members: members, last: last, unread: unread, pending: 0, head: 1, lastAt: time.milliseconds)
     }
     static let others: [Chat] = [
         simple("Sketchpad app", [("Noor", nil), ("Sorrel", "Noor")], "Noor", "Undo works across layers now. Can you try it?", at(9, 12), unread: 2),

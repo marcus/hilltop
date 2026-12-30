@@ -125,11 +125,11 @@ private actor Held: CommandRunner {
     @Test func invitesByUsername() async {
         let (store, source, _) = await signedIn()
         #expect(ChatStore.username(" @Lee ") == "Lee")
-        #expect(await store.invite(username: "Juniper", to: "kart", sharingEverything: false) == nil)
+        #expect(await store.bring(.init(username: "Juniper"), to: "kart", sharingEverything: false).problem == nil)
         #expect(await source.sentTo == ["juniper"])
-        for _ in 0..<100 where store.links["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(store.links["kart"]?.last?.audienceLabel == "For @juniper")
-        #expect(await store.invite(username: "nobody", to: "kart", sharingEverything: false) == "Nobody with that username can be invited.")
+        for _ in 0..<100 where store.links["g-kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(store.links["g-kart"]?.last?.audienceLabel == "For @juniper")
+        #expect(await store.bring(.init(username: "nobody"), to: "kart", sharingEverything: false).problem == "Nobody with that username can be invited.")
         #expect(store.problem == nil)
     }
 
@@ -190,6 +190,9 @@ private actor Held: CommandRunner {
         let sent = Commands(#"{"username":"lee","state":"sent"}"#)
         try await CommandSource(runner: sent).invite(username: "lee", to: "g1", sharingEverything: false)
         #expect(await sent.asked == [["--json", "invite", "g1", "--username", "lee", "--history", "now"]])
+        let asked = Commands(#"{"id":"l1","history":"now","state":"open","mine":true,"for_person":{"name":"Lee","contact":"c-lee"}}"#)
+        try await CommandSource(runner: asked).invite(person: "c-lee", to: "g1", sharingEverything: true)
+        #expect(await asked.asked == [["--json", "invite", "g1", "--to", "c-lee", "--history", "all"]])
         let heard = Commands(#"{"type":"invitation","invitation":{"id":"i1","group_title":"Comic Reader","from":"Juniper","username":"juniper"}}"# + "\n"
             + #"{"type":"invitation","invitation":{"id":"i1","state":"gone"}}"# + "\n" + #"{"type":"account","account":{"signed_in":true,"username":"sam","ask_invitations":true}}"#)
         var said: [String] = []

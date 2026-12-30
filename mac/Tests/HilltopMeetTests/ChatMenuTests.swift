@@ -85,30 +85,28 @@ import XCTest
         XCTAssertEqual(store.chats.count, count); XCTAssertTrue(store.chats.allSatisfy(\.isActive)); XCTAssertNil(store.problem)
     }
 
-    func testChatInfoAndInviteGoToTheChat() async {
+    func testChatInfoAndAddPeopleGoToTheChat() async {
         for onList in [false, true] {
             let store = await ready(onList: onList)
-            store.adding = .both
+            store.add(to: "kart")
             store.showInfo(of: "Mika")
             XCTAssertEqual(store.selection, "Mika"); XCTAssertTrue(store.showsInfo); XCTAssertNil(store.adding)
             store.showInfo(of: "Mika")
             XCTAssertTrue(store.showsInfo, "it opens Chat Info, and never closes it")
             store.showsInfo = false
 
-            store.invite(to: "Maps API")
-            XCTAssertEqual(store.selection, "Maps API"); XCTAssertEqual(store.adding, .both); XCTAssertFalse(store.showsInfo)
-            store.adding = nil
-            store.invite(to: "Maps API")
-            XCTAssertEqual(store.adding, .both, "also when the chat is open already")
+            // Adding people stays where you are, and says to what.
+            store.add(to: store.chat("Maps API")!)
+            XCTAssertEqual(store.selection, "Mika"); XCTAssertEqual(store.adding, .init(place: ChatGroup.of("Maps API")))
         }
     }
 
-    func testChatInfoAndInviteComeBackFromStartingAChat() async {
+    func testChatInfoAndAddPeopleComeBackFromStartingAGroup() async {
         let store = await ready()
-        store.beginStarting(); store.showInfo(of: "kart")
+        store.beginGroup(); store.showInfo(of: "kart")
         XCTAssertFalse(store.starting); XCTAssertTrue(store.showsInfo)
-        store.beginStarting(); store.invite(to: "kart")
-        XCTAssertFalse(store.starting); XCTAssertEqual(store.adding, .both)
+        store.beginGroup(); store.add(to: store.chat("kart")!)
+        XCTAssertFalse(store.starting); XCTAssertNotNil(store.adding)
     }
 
     func testChatInfoTakesThePlaceOfAThread() async {
@@ -125,8 +123,7 @@ import XCTest
     func testNobodyIsInvitedToAChatYouLeft() async {
         let store = await ready()
         await store.leave("Mika")
-        store.invite(to: "Mika")
-        XCTAssertEqual(store.selection, "kart"); XCTAssertNil(store.adding)
+        XCTAssertNil(AddPeopleSheet(store: store, adding: .init(place: "Mika")))
         store.showInfo(of: "Mika")
         XCTAssertEqual(store.selection, "Mika"); XCTAssertTrue(store.showsInfo)
     }

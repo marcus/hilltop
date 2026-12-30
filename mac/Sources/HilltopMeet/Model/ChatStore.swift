@@ -5,7 +5,8 @@ import Observation
 @MainActor @Observable
 public final class ChatStore {
     public enum Phase: Equatable { case loading, ready, failed(String) }
-    public enum AddPopover: Equatable { case both, invite, agent }
+    /// Adding someone to a chat, or to a whole group. `agents` is when it is only about those.
+    public struct Adding: Equatable { public var place: String, agents = false }
 
     /// Opening a link, from the moment it arrives until you're in.
     public struct Joining: Equatable {
@@ -26,14 +27,16 @@ public final class ChatStore {
     public internal(set) var looking: Chat?
     /// The open chats of a group, as they were when you last asked.
     var openChats: [ChatGroup.ID: [OpenChat]] = [:]
-    /// The group whose open chats you're looking through.
+    /// The group whose chats you're looking through.
     public var browsingIn: ChatGroup.ID? { didSet { if browsingIn == nil { uncovered(by: oldValue) } } }
-    /// The group you're starting a chat in, or the chat that becomes one.
-    public var startingIn: String? { didSet { if startingIn == nil { uncovered(by: oldValue) } } }
+    /// The group you're starting a chat in.
+    public var startingIn: ChatGroup.ID? { didSet { if startingIn == nil { uncovered(by: oldValue) } } }
     /// A group's page over the list, on an iPhone.
     public var groupPage: ChatGroup.ID? { didSet { if groupPage == nil { uncovered(by: oldValue) } } }
     /// Chat Info shows the page of the chat's group.
     public var showsGroup = false
+    /// It leads back there, because that is where it was opened.
+    @ObservationIgnored var fromChatInfo = false
     // These four are kept by chat, and by `place` for a thread.
     public internal(set) var messages: [String: [Message]] = [:]
     public private(set) var hasEarlier: [String: Bool] = [:]
@@ -125,7 +128,7 @@ public final class ChatStore {
     /// A new page that covers a chat belongs in `isAway` and here.
     func move(_ step: () -> Void = {}) {
         isMoving = true; pendingNotice = nil
-        joining = nil; starting = false; startingIn = nil; browsingIn = nil; groupPage = nil
+        joining = nil; starting = false; startingIn = nil; browsingIn = nil; groupPage = nil; adding = nil
         step()
         isMoving = false
         looked(); markRead(); markThreadRead()
@@ -139,7 +142,7 @@ public final class ChatStore {
     public var joining: Joining? { didSet { if joining == nil { uncovered(by: oldValue) } } }
     /// Moving through the list with the arrow keys, which keeps the keyboard there instead of in the message box.
     public var browsing = false
-    /// Naming a new chat.
+    /// Naming a new group.
     public var starting = false { didSet { if !starting, oldValue { uncovered(by: true) } } }
     public internal(set) var isStarting = false
     /// One panel at a time, so this closes a thread.
@@ -149,7 +152,7 @@ public final class ChatStore {
     @ObservationIgnored var readingShared: Set<Chat.ID> = []
     /// The page of it that Chat Info shows. Nil is Chat Info itself.
     public var sharedPage: SharedKind?
-    public var adding: AddPopover?
+    public var adding: Adding?
     /// Those asking you to join, the latest first.
     public internal(set) var invitations: [PersonalInvitation] = [] { didSet { asks += 1 } }
     @ObservationIgnored var asks = 0
@@ -391,7 +394,7 @@ public final class ChatStore {
             guard shouldNotify(id) else { return }
             var wake = wake
             // “General” alone could be any of them.
-            if let chat = chat(id), let group = group(of: chat) { wake.title = chat.isDirect ? chat.title : "\(chat.title), \(group.title)" }
+            if let chat = chat(id) { wake.title = [chat.title, chat.isDirect ? nil : groupTitle(beside: chat)].compactMap { $0 }.joined(separator: ", ") }
             if let notice = Notice(id, wake) { notifier?.show(notice) }
         case .connection(let server, let online):
             if online { offlineServers.remove(server); files.tryAgain() } else { offlineServers.insert(server) }
@@ -467,7 +470,7 @@ public final class ChatStore {
         keep.nameDrafts = [:]
         keep.name = ""
         keep.myName = nil
-        keep.newTitle = ""; keep.newChats = [:]; keep.folded = []; keep.lastGroup = nil
+        keep.newGroup = NewGroup(); keep.newChats = [:]; keep.folded = []; keep.lastGroup = nil
         phase = .ready
         saveNow()
     }
@@ -495,7 +498,7 @@ public final class ChatStore {
     /// Takes your name and icon from the command, which may have changed them while the app was closed or beside it.
     private func meet(_ fresh: Profile) {
         // A name being typed to join or start with stays as it is.
-        let first = phase != .ready, changed = fresh.name != profile.name && joining == nil && !starting
+        let first = phase != .ready, changed = fresh.name != profile.name && joining == nil
         if !fresh.name.isEmpty, first || changed || keep.name.isEmpty { keep.name = fresh.name }
         profile = fresh
     }
@@ -812,7 +815,7 @@ public final class ChatStore {
         if let id = looking?.id, id != selection { looking = nil; drop(id) }
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
         starting = false; showsGroup = false
-        keep.selection = id; if let group = selected?.group { keep.lastGroup = group }
+        keep.selection = id; if let group = selected.flatMap(group(of:)) { keep.lastGroup = group.id }
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
         if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention(); refreshShared() }
         if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
@@ -880,17 +883,13 @@ public final class ChatStore {
         open(notified: at.chat, thread: at.thread)
     }
     func show(_ id: Chat.ID, browsing: Bool = false) { move { self.browsing = browsing; selection = id }; unmark(id) }
-    /// Opens a chat from the list with its Chat Info, or with the ways to add someone.
+    /// Opens a chat from the list with its Chat Info.
     func showInfo(of id: Chat.ID) {
         guard chat(id) != nil else { return }
-        show(id); adding = nil; showsInfo = true; showsGroup = false
+        show(id); showsInfo = true; showsGroup = false
     }
     /// Only you, and nothing said.
     func isEmpty(_ chat: Chat) -> Bool { chat.isJustYou && !(messages[chat.id] ?? []).contains(where: \.isTalk) }
-    func invite(to id: Chat.ID, _ kind: AddPopover = .both) {
-        guard chats.contains(where: { $0.id == id && $0.isActive }) else { return }
-        show(id); adding = kind
-    }
 
     /// Opens the chat above or below in the list.
     public func step(_ by: Int, browsing: Bool = false) {
@@ -1058,23 +1057,18 @@ public final class ChatStore {
         return icon
     }
 
-    /// In the group you're in, or were in last. Someone without one starts a chat by itself.
-    public func beginStarting() { if let group = usualGroup { beginStarting(in: group.id) } else { startApart() } }
-    /// With people who aren't in a group with you.
-    func startApart() { move { starting = true }; problem = nil }
     /// Asks for the link.
     func beginJoining() { move { joining = Joining(link: "") } }
 
+    /// The first chat of all.
     public func start() async {
-        let title = keep.newTitle.trimmingCharacters(in: .whitespacesAndNewlines), name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !isStarting else { return }
         isStarting = true; problem = nil; removalNotice = nil
         defer { isStarting = false }
         do {
             try await introduce(name)
-            let chat = try await source.start(title, name: name, icon: usualIcon())
-            keep.newTitle = ""
-            enter(chat)
+            enter(try await source.start("", name: name, icon: usualIcon()))
         } catch { problem = ChatProblem.of(error).message }
     }
 
@@ -1230,14 +1224,14 @@ public final class ChatStore {
 
     // MARK: People and the chat itself
 
-    public func setIcon(_ icon: String) async {
-        guard let chat = selected else { return }
+    public func setIcon(_ icon: String, in id: Chat.ID? = nil) async {
+        guard let id = id ?? selection else { return }
         keep.icon = icon
-        await change { try await self.source.setIcon(icon, in: chat.id, agent: nil) }
+        await change { try await self.source.setIcon(icon, in: id, agent: nil) }
     }
-    func setPicture(_ file: URL) async {
-        guard let chat = selected else { return }
-        await change { try await self.source.setPicture(file, in: chat.id, agent: nil) }
+    func setPicture(_ file: URL, in id: Chat.ID? = nil) async {
+        guard let id = id ?? selection else { return }
+        await change { try await self.source.setPicture(file, in: id, agent: nil) }
         try? FileManager.default.removeItem(at: file)
     }
     /// The names on their way. Leaving the field and closing Chat Info can both ask for the same one.
@@ -1277,10 +1271,10 @@ public final class ChatStore {
         }
         await change { try await self.source.leave(chat.id) }
     }
-    public func remove(_ member: Member) async {
-        guard let chat = selected else { return }
+    public func remove(_ member: Member, from id: Chat.ID? = nil) async {
+        guard let id = id ?? selection else { return }
         await change { [source] in
-            member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
+            member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: id) : try await source.remove(seat: member.seat, from: id)
         }
     }
     /// The open chat just took the place of one that was deleted. The second press of a double-click on Delete Chat isn't meant for what is beside Send, or Send itself.

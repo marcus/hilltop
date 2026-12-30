@@ -127,6 +127,8 @@ struct PhoneMessage: View {
                 QuestionCard(store: store, chat: chat, message: message, question: question) { AnyView(PhoneAnswerField(writing: $0)) }.modifier(ComesIn(.words, coming)).isSpot(block: nil)
             } else if let store, let news = message.announcement {
                 AnnouncementCard(store: store, chat: chat, message: message, news: news).modifier(ComesIn(.words, coming)).isSpot(block: nil)
+            } else if let store, let invitation = message.invitation {
+                InvitationCard(store: store, chat: chat, message: message, invitation: invitation).modifier(ComesIn(.words, coming)).isSpot(block: nil)
             } else if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
             Group {
                 if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil) }
@@ -163,7 +165,7 @@ struct PhoneMessage: View {
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
-        parts += [message.deleted == true ? Message.gone : message.question?.introduced ?? message.announcement?.introduced ?? MessageBlock.spoken(message.text)] + (message.files ?? []).filter { !hasCard || $0.placed != true }.map(spoken) + [message.preview?.spoken ?? ""]
+        parts += [message.deleted == true ? Message.gone : message.introduced(in: chat) ?? MessageBlock.spoken(message.text)] + (message.files ?? []).filter { !hasCard || $0.placed != true }.map(spoken) + [message.preview?.spoken ?? ""]
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         if let unseen { parts.append(unseen) }

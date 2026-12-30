@@ -9,7 +9,7 @@ import SwiftUI
     func window(_ s: ChatStore, _ name: String, _ size: NSSize = NSSize(width: 980, height: 680)) async throws {
         try await Task.sleep(for: .milliseconds(100)); try await shoot(MainWindow(store: s), name, to: out, size: size)
     }
-    func sheet(_ view: some View, _ name: String, _ height: CGFloat) async throws { try await shoot(view.modifier(Themed()), name, to: out, size: NSSize(width: 420, height: height)) }
+    func sheet(_ view: some View, _ name: String, _ height: CGFloat) async throws { try await shoot(onWindow(view), name, to: out, size: NSSize(width: 420, height: height)) }
 
     // The list.
     var s = await fresh()
@@ -18,7 +18,7 @@ import SwiftUI
     try await shoot(MainWindow(store: s).dynamicTypeSize(.accessibility2), "list-large-text", to: out)
     s.keep.folded = [kart]; s.show("presets"); try await window(s, "list-folded")
     s.keep.folded = []; s.keep.sidebarCollapsed = true; s.show("tracks"); try await window(s, "list-collapsed")
-    try await shoot(GroupTileChats(store: s, group: Sample.kartGroup) {} askToLeave: {}.modifier(Themed()), "list-collapsed-chats", to: out, size: NSSize(width: 240, height: 250))
+    try await shoot(onWindow(GroupTileChats(store: s, group: s.group(kart)!) {} askToLeave: {}), "list-collapsed-chats", to: out, size: NSSize(width: 240, height: 320))
     s.keep.sidebarCollapsed = false; s.setPinned("sound", true); s.setPinned("Mika", true); try await window(s, "list-pinned")
     s.search = "robin"; try await window(s, "search")
     let many = await store(Sample.manyGroups())
@@ -28,34 +28,44 @@ import SwiftUI
     // Chat Info and the group's page.
     s = await fresh()
     s.showsInfo = true; try await window(s, "info-general")
-    s.showInfo(ofGroup: kart); _ = await s.makeLink(sharingEverything: false, in: kart); try await window(s, "group-page"); try await window(s, "group-page-minimum", small)
+    s.showInfo(ofGroup: kart); _ = await s.makeLink(sharingEverything: false, in: kart); try await window(s, "group-page"); try await window(s, "group-page-tall", tall); try await window(s, "group-page-minimum", small)
     s.showInfo(of: "tracks"); try await window(s, "info-unlisted")
     s.showInfo(of: "robin"); try await window(s, "info-direct")
-    s.showInfo(of: "Mika"); try await window(s, "info-by-itself")
+    // One chat is all there is to these.
+    s.show("Sketchpad app"); s.showsInfo = false; try await window(s, "one-chat")
+    s.showInfo(ofGroup: ChatGroup.of("Sketchpad app")); try await window(s, "one-chat-page"); s.showInfo(of: "Sketchpad app"); try await window(s, "one-chat-info")
+    // Somebody asked you into a group, in the chat with the two of you.
+    s.showsInfo = false; s.show("Mika"); try await window(s, "invitation-card")
     // An open chat from outside.
-    s.showsInfo = false; await s.refreshOpenChats(kart)
+    await s.refreshOpenChats(kart)
     if let trailer = s.openChats[kart]?.first(where: { $0.id == "trailer" }) { s.visit(trailer, in: Sample.kartGroup) }
     try await window(s, "looking-inside")
     s.show("kart"); s.keep.drafts["kart"] = "Build 48 is out."; try await window(s, "general")
     await s.leave(group: kart); try await window(s, "group-left")
 
     // The sheets.
-    s = await fresh()
-    try await sheet(NewChatSheet(store: s, place: kart), "new", 390)
-    s.keep.newChats[kart] = NewChat(title: "Skid marks", people: s.others(in: kart).prefix(2).map(\.id)); try await sheet(NewChatSheet(store: s, place: kart), "new-people", 390)
-    s.keep.newChats[kart]?.chosen = true; try await sheet(NewChatSheet(store: s, place: kart), "new-people-open", 390)
-    s.keep.newChats[kart] = NewChat(people: [s.others(in: kart)[0].id]); try await sheet(NewChatSheet(store: s, place: kart), "new-direct", 390)
-    try await sheet(NewChatSheet(store: s, place: "Mika"), "add-a-chat", 330)
-    await s.refreshOpenChats(kart); try await sheet(BrowseChats(store: s, group: kart), "browse", 420)
-    await many.refreshOpenChats("g0"); try await sheet(BrowseChats(store: many, group: "g0"), "browse-joined", 420)
-    let bare = await store(Sample.groups(onlyGeneral: true)); await bare.refreshOpenChats(kart)
-    try await sheet(BrowseChats(store: bare, group: kart), "browse-empty", 420)
-    try await shoot(BrowseChats(store: bare, group: kart).modifier(Themed()).dynamicTypeSize(.accessibility2), "browse-empty-large-text", to: out, size: NSSize(width: 600, height: 420))
-    for id in ["sound", "tracks", "kart"] {
-        s.show(id); try await Task.sleep(for: .milliseconds(100))
-        try await shoot(AddPopover(store: s, chat: s.selected!, showing: .both).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), "invite-\(id)", to: out, size: NSSize(width: 288, height: 480))
-    }
+    s = await fresh(); let group = s.group(kart)!
+    func newChat(_ name: String, _ height: CGFloat = 520) async throws { try await sheet(NewChatSheet(store: s, group: group), name, height) }
+    try await newChat("new-chat", 420)
+    s.keep.newChats[kart] = NewChat(title: "Skid marks", people: s.others(in: kart).prefix(2).map(\.id), picks: true); try await newChat("new-chat-picked")
+    s.keep.newChats[kart] = NewChat(people: [s.others(in: kart)[0].id], picks: true); try await newChat("new-chat-direct")
+    try await sheet(NewGroupSheet(store: s), "new-group", 520)
+    s.keep.newGroup = NewGroup(title: "Climbing on Saturday", people: s.known.prefix(2).map(\.id)); try await sheet(NewGroupSheet(store: s), "new-group-picked", 520)
+    s.keep.newGroup = NewGroup(); s.starting = false
+    await s.refreshOpenChats(kart); try await sheet(BrowseChats(store: s, group: group), "browse", 520)
+    await many.refreshOpenChats("g0"); try await sheet(BrowseChats(store: many, group: many.group("g0")!), "browse-joined", 420)
+    try await shoot(BrowseChats(store: s, group: group).modifier(Themed()).dynamicTypeSize(.accessibility2), "browse-large-text", to: out, size: NSSize(width: 600, height: 620))
+    try await sheet(AddPeopleSheet(store: s, adding: .init(place: kart)), "add-group", 480)
+    for id in ["sound", "tracks", "Sketchpad app"] { try await sheet(AddPeopleSheet(store: s, adding: .init(place: s.isWhole(s.chat(id)!) ? s.group(of: s.chat(id)!)!.id : id)), "add-\(id)", 480) }
 
+    // Nobody yet: the first group, just started.
+    let new = await store(Sample.source(fresh: true)); try await window(new, "just-you")
+    new.keep.newGroup = NewGroup(title: "Climbing"); try await sheet(NewGroupSheet(store: new), "new-group-nobody", 330)
+}
+
+/// A sheet as high as it wants to be.
+@MainActor private func onWindow(_ view: some View) -> some View {
+    view.frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed())
 }
 
 /// The agents of a group: picked beside people, brought by you, and not here yet. And a deleted message.
@@ -63,23 +73,20 @@ import SwiftUI
     let kart = "g-kart", source = Sample.groups(); await source.own(Sample.mine)
     let s = await store(source); await s.refreshAgents()
     func window(_ name: String) async throws { try await Task.sleep(for: .milliseconds(150)); try await shoot(MainWindow(store: s), name, to: out, size: NSSize(width: 980, height: 680)) }
-    func popover(_ name: String, _ chat: Chat.ID, _ showing: ChatStore.AddPopover, _ height: CGFloat) async throws {
-        s.show(chat); try await Task.sleep(for: .milliseconds(150))
-        try await shoot(AddPopover(store: s, chat: s.selected!, showing: showing).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), name, to: out, size: NSSize(width: 288, height: height))
-    }
+    func add(_ name: String, _ place: String, agents: Bool = true, _ height: CGFloat = 420) async throws { try await shoot(onWindow(AddPeopleSheet(store: s, adding: .init(place: place, agents: agents))), name, to: out, size: NSSize(width: 420, height: height)) }
     func named(_ names: String...) -> [Member.ID] { names.compactMap { n in s.others(in: kart).first { $0.name == n }?.id } }
 
-    s.keep.newChats[kart] = NewChat(title: "Windmill", people: named("Lee", "Wren"))
-    try await shoot(NewChatSheet(store: s, place: kart).modifier(Themed()), "agents-new", to: out, size: NSSize(width: 420, height: 460))
-    s.keep.newChats[kart] = NewChat(title: "Windmill", people: named("Robin", "Finch"))
-    try await shoot(NewChatSheet(store: s, place: kart).modifier(Themed()), "agents-new-both", to: out, size: NSSize(width: 420, height: 460))
-    try await popover("agents-add-unlisted", "tracks", .both, 460)
-    try await popover("agents-bring-general", "kart", .agent, 320)
-    try await popover("agents-bring-unlisted", "tracks", .agent, 320)
-    try await popover("agents-bring-by-itself", "Mika", .agent, 320)
-    await source.own([]); await s.refreshAgents(); try await popover("agents-bring-none", "kart", .agent, 200)
+    s.keep.newChats[kart] = NewChat(title: "Windmill", people: named("Lee", "Wren"), picks: true)
+    try await shoot(onWindow(NewChatSheet(store: s, group: s.group(kart)!)), "agents-new", to: out, size: NSSize(width: 420, height: 560))
+    s.keep.newChats[kart] = NewChat(title: "Windmill", people: named("Robin", "Finch"), picks: true)
+    try await shoot(onWindow(NewChatSheet(store: s, group: s.group(kart)!)), "agents-new-both", to: out, size: NSSize(width: 420, height: 460))
+    try await add("agents-add-unlisted", "tracks", agents: false)
+    try await add("agents-bring-general", kart)
+    try await add("agents-bring-unlisted", "tracks")
+    try await add("agents-bring-by-itself", "Mika")
+    await source.own([]); await s.refreshAgents(); try await add("agents-bring-none", kart, 260)
     await source.own(Sample.mine + ["Pip", "Finch", "Marlow", "A very long name for an agent"].map { MyAgent(id: $0, name: $0, device: "Laptop upstairs", listening: true) }); await s.refreshAgents()
-    try await popover("agents-bring-many", "kart", .agent, 420)
+    try await add("agents-bring-many", kart)
     await source.own(Sample.mine); await s.refreshAgents()
 
     s.show("tracks"); s.keep.drafts["tracks"] = "@w"; try await window("agents-mention"); s.keep.drafts["tracks"] = nil
@@ -101,10 +108,10 @@ import SwiftUI
     let source = Sample.groups(); await source.configureAccount(username: "sam", email: "sam@example.org"); await source.setInvitations(open: true)
     let s = await store(source); await s.refreshAccount()
     func window(_ name: String, _ size: NSSize = NSSize(width: 980, height: 680)) async throws { try await Task.sleep(for: .milliseconds(150)); try await shoot(MainWindow(store: s), name, to: out, size: size) }
-    for (name, chat, showing) in [("invite-general", "kart", ChatStore.AddPopover.both), ("invite-alone", "Mika", .invite)] {
-        s.show(chat); try await Task.sleep(for: .milliseconds(150))
-        try await shoot(AddPopover(store: s, chat: s.selected!, showing: showing).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), name, to: out, size: NSSize(width: 288, height: 340))
+    for (name, place) in [("invite-general", "g-kart"), ("invite-alone", "Mika")] {
+        try await shoot(onWindow(AddPeopleSheet(store: s, adding: .init(place: place))), name, to: out, size: NSSize(width: 420, height: 520))
     }
+    try await shoot(onWindow(NewGroupSheet(store: s)), "new-group", to: out, size: NSSize(width: 420, height: 560))
     s.show("kart")
     for asking in Sample.invitations.reversed() { await source.ask(asking) }
     await s.refreshInvitations(); try await window("asked"); try await window("asked-minimum", NSSize(width: 760, height: 520))

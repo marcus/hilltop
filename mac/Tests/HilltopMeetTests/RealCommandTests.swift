@@ -279,7 +279,7 @@ import XCTest
 
     func testSearchReadsWhatTheCommandFound() async throws {
         let robin = try await person("Robin")
-        robin.keep.newTitle = "Tiny Kart"; await robin.start()
+        robin.keep.newGroup = NewGroup(title: "Tiny Kart"); await robin.startGroup()
         let chat = try XCTUnwrap(robin.selection)
         try run("Robin", ["send", chat, "The **drift** grip is 0.7"])
         let found = try await robin.source.search("dri gri")
@@ -496,12 +496,58 @@ import XCTest
         XCTAssertTrue(robin.isNew)
     }
 
+    /// Start a group with a friend, ask someone you know, see who is in it, find a chat and join it, and take someone out.
+    func testAGroupFromStartToEnd() async throws {
+        let sam = try await person("Sam"), robin = try await person("Robin")
+        defer { sam.stop(); robin.stop() }
+        sam.keep.newGroup = NewGroup(title: "Tiny Kart"); await sam.startGroup()
+        let kart = try XCTUnwrap(sam.selection), made = await sam.makeLink(sharingEverything: false, in: ChatGroup.of(kart))
+        await robin.open(link: try XCTUnwrap(made?.url)); await robin.join()
+        await wait("they know each other") { sam.known.map(\.member.name) == ["Robin"] && robin.known.map(\.member.name) == ["Sam"] }
+
+        // A second group. Robin is asked, in the chat between the two, and isn't in it before joining.
+        sam.beginGroup(); sam.keep.newGroup = NewGroup(title: "Comic Reader", people: sam.known.map(\.id)); await sam.startGroup()
+        XCTAssertNil(sam.problem)
+        let comic = try XCTUnwrap(sam.selected)
+        XCTAssertEqual(comic.members.count, 1); XCTAssertEqual(sam.group(of: comic)?.title, "Comic Reader")
+        await wait("Robin is listed as invited") { sam.invited(to: comic) == ["Robin"] }
+        func card() -> Message? { robin.messages.values.lazy.flatMap { $0 }.first { $0.invitation != nil } }
+        // Only the two of them are in Tiny Kart, so that is the chat between them.
+        robin.show(kart)
+        await wait("Robin sees the card") { card() != nil }
+        let asked = try XCTUnwrap(card())
+        XCTAssertEqual(asked.invitation?.title, "Comic Reader"); XCTAssertNil(asked.invitation?.chat)
+        let refused = await robin.join(asked: asked)
+        XCTAssertNil(refused); XCTAssertEqual(robin.selection, comic.id)
+        await wait("Sam sees Robin arrive") { sam.chat(comic.id)?.members.count == 2 }
+        await wait("the card opens it now") { card()?.invitation?.chat == comic.id }
+        sam.refreshInvited(to: try XCTUnwrap(sam.chat(comic.id)))
+        await wait("nobody is invited any more") { sam.chat(comic.id).map(sam.invited(to:)) == [] }
+
+        // Another chat, which Robin finds and joins.
+        let group = ChatGroup.of(comic.id)
+        sam.beginStarting(in: group); sam.keep.newChats[group] = NewChat(title: "Covers"); await sam.startChat(in: group)
+        XCTAssertNil(sam.problem)
+        await wait("Robin can find it", seconds: 20) { robin.group(group).map { robin.joinable(in: $0) } == 1 }
+        await robin.refreshOpenChats(group)
+        let covers = try XCTUnwrap(robin.group(group).map(robin.listed(in:))?.first { $0.title == "Covers" }?.open)
+        let joined = await robin.join(covers)
+        XCTAssertTrue(joined, robin.problem ?? ""); XCTAssertEqual(robin.selected?.title, "Covers")
+
+        // Sam takes Robin out of the group, and out of all its chats.
+        await sam.refreshGroups()
+        await sam.remove(try XCTUnwrap(sam.group(group)?.others.first), fromGroup: group)
+        XCTAssertNil(sam.problem)
+        await wait("Robin is out") { robin.group(group)?.isActive == false && robin.group(ChatGroup.of(kart))?.isActive == true }
+        XCTAssertEqual(sam.group(group)?.members.map(\.name), ["Sam"])
+    }
+
     /// Leaving without a connection reaches the others once there is one, even after the app was closed.
     func testLeavingOfflineReachesTheOthers() async throws {
         let robin = try await person("Robin"), sam = try await person("Sam")
         defer { robin.stop() }
-        robin.keep.newTitle = "Tiny Kart"
-        await robin.start()
+        robin.keep.newGroup = NewGroup(title: "Tiny Kart")
+        await robin.startGroup()
         let made = await robin.makeLink(sharingEverything: false)
         await sam.open(link: try XCTUnwrap(made?.url))
         await sam.join()
@@ -526,8 +572,8 @@ import XCTest
     func testAddADeviceWithoutAnAccountMakesOneRobin() async throws {
         let sam = try await person("Sam"), mac = try await person("Robin"), phone = try await person("RobinPhone")
         defer { sam.stop(); mac.stop(); phone.stop() }
-        sam.keep.newTitle = "Tiny Kart"
-        await sam.start()
+        sam.keep.newGroup = NewGroup(title: "Tiny Kart")
+        await sam.startGroup()
         let chat = try XCTUnwrap(sam.selection)
         let invite = await sam.makeLink(sharingEverything: true)
         await mac.open(link: try XCTUnwrap(invite?.url))
@@ -584,8 +630,8 @@ import XCTest
     func testDeviceLinkAndDuplicateNamesEndToEnd() async throws {
         let robin = try await person("Robin"), sam1 = try await person("Sam")
         defer { robin.stop(); sam1.stop() }
-        robin.keep.newTitle = "Tiny Kart"
-        await robin.start()
+        robin.keep.newGroup = NewGroup(title: "Tiny Kart")
+        await robin.startGroup()
         let chat = try XCTUnwrap(robin.selection)
 
         // Invite first Sam.

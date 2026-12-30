@@ -18,20 +18,14 @@ import Testing
         #expect(all.stranded([id("Finch")], beside: all.filter { $0.name == "Robin" }).isEmpty)
     }
 
-    @Test func pickingAnAgentNeverOpensAnUnlistedChat() {
-        // By itself, Finch can only be in an open one.
-        #expect(NewChat(people: [id("Finch")]).isOpen(among: all) && !NewChat(people: [id("Wren")]).isOpen(among: all))
-        let both = NewChat(people: [id("Robin"), id("Finch")])
-        #expect(!both.isOpen(among: all))
-        // Taking Robin out takes Finch out too, and the chat isn't open with Finch in it all of a sudden.
-        var less = both; less.people = [id("Finch")]
-        #expect(less.settled(from: both, among: all).people.isEmpty)
-        // The same when someone chooses Unlisted.
-        var open = NewChat(title: "Sound", people: [id("Finch"), id("Lee")]); let was = open
-        open.chosen = false
-        #expect(was.isOpen(among: all) && open.settled(from: was, among: all).people == [id("Lee")])
-        var opened = both; opened.chosen = true
-        #expect(opened.settled(from: both, among: all).people == both.people)
+    @Test func someonesAgentGoesWithItsPerson() {
+        let both = NewChat(people: [id("Robin"), id("Finch")], picks: true)
+        #expect(both.settled(among: all).people == both.people)
+        var less = both; less.people = [id("Finch"), id("Lee")]
+        #expect(less.settled(among: all).people == [id("Lee")])
+        // In a chat for everyone it can be without.
+        less.picks = nil
+        #expect(less.settled(among: all) == less)
     }
 
     @Test func namingAnAgentThatIsntHereAddsIt() async throws {

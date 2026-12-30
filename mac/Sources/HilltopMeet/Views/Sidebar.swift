@@ -28,11 +28,10 @@ struct Sidebar: View {
     var body: some View {
         // The day, and not the time, so a row is drawn again only when its chat changes.
         // Folded to icons, a group is one of them, and its chats are in what it opens.
-        let lines = store.lines.filter { if collapsed, case .inGroup = $0 { false } else { true } }, chats = lines.compactMap(\.chat), today = Calendar.current.startOfDay(for: store.now())
-        // With no pin symbol on the icons, a line sets the pinned ones apart.
-        let firstUnpinned = collapsed && chats.first?.isPinned == true ? lines.first { $0.chat?.isPinned != true }?.id : nil
-        // Those by themselves keep a little away from the last group.
-        let firstLoose = collapsed ? nil : zip(lines, lines.dropFirst()).first { before, line in if case .chat = line { if case .chat = before { false } else { true } } else { false } }?.1.id
+        let lines = store.lines.filter { !collapsed || $0.isTile }, today = Calendar.current.startOfDay(for: store.now())
+        // With no pin symbol and no heading on the icons, a line sets the pinned ones apart, and the people.
+        let kinds = lines.map { if case .chat = $0 { 0 } else if case .person = $0 { 2 } else { 1 } }
+        let apart = collapsed ? Set(zip(lines, zip(kinds, [kinds.first ?? 0] + kinds)).filter { $1.0 != $1.1 }.map(\.0.id)) : []
         VStack(spacing: 0) {
             // The window's own buttons sit at the left of this row, and fill it when only the icons show.
             if collapsed {
@@ -69,28 +68,34 @@ struct Sidebar: View {
                             }
                             if store.asksAboutInvitations, !collapsed { AskAboutInvitations(store: store).padding(.horizontal, 12).padding(.vertical, 8) }
                         }
-                        if finds, !chats.isEmpty { heading("Chats") }
+                        if finds, !lines.isEmpty { heading("Chats") }
                         ForEach(lines) { line in
-                            if line.id == firstUnpinned { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
+                            if apart.contains(line.id) { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
                             switch line {
-                            case .group(let group, let isFolded):
-                                if collapsed { GroupTile(store: store, group: group) { leaving = group } } else {
-                                    GroupHeading(store: store, group: group, isFolded: isFolded) { leaving = group }.padding(.top, line.id == lines.first?.id ? 0 : 12)
-                                }
-                            case .inGroup(let chat, _), .chat(let chat, _):
+                            case .group(let group, let only):
+                                Group {
+                                    if collapsed { GroupTile(store: store, group: group, only: only) { leaving = group } } else {
+                                        GroupLine(store: store, group: group, only: only, selected: only != nil && only?.id == store.selection) { leaving = group }
+                                            .overlay { if only != nil, only?.id == store.selection, listFocused { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(theme.accent), lineWidth: 2) } }
+                                            .padding(.top, line.id == lines.first?.id ? 0 : 6)
+                                    }
+                                }.id(only.map { Pick.chat($0.id) } ?? .chat(line.id))
+                            case .inGroup(let chat, _), .chat(let chat, _), .person(let chat, _):
                                 row(line, chat, today)
                                     .onTapGesture { open(chat) }
                                     .accessibilityAction { open(chat) }
                                     .contextMenu { ChatChoices(store: store, chat: chat) }
-                                    .padding(.top, line.id == firstLoose ? 12 : 0)
                                     .id(Pick.chat(chat.id))
+                            case .folded(let group, let count): MoreChats(words: MoreChats.hidden(count)) { store.toggle(group) }.help("Show Chats")
+                            case .joinable(let group, let count): MoreChats(words: MoreChats.joinable(count)) { store.browse(group.id) }.help("Browse Chats")
+                            case .people: heading("People").padding(.top, lines.first?.id == line.id ? 0 : 8)
                             }
                         }
                         if finds {
                             if let found = store.found?.messages, !found.isEmpty {
                                 heading("Messages")
                                 ForEach(found) { m in
-                                    FoundRow(found: m, chat: store.chat(m.chat), group: store.chat(m.chat).flatMap(store.group(of:))?.title, now: today).padding(.horizontal, 12).padding(.vertical, 8)
+                                    FoundRow(found: m, chat: store.chat(m.chat), group: store.chat(m.chat).flatMap(store.groupTitle(beside:)), now: today).padding(.horizontal, 12).padding(.vertical, 8)
                                         .background(store.pick == .message(m.id) ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                         .onTapGesture { store.openFound(message: m) }
                                         .accessibilityAction { store.openFound(message: m) }
@@ -112,7 +117,7 @@ struct Sidebar: View {
                     case .up: store.step(-1, browsing: true)
                     case .down: store.step(1, browsing: true)
                     // As in a list in the Finder. The open chat stays in sight.
-                    case .left, .right: if let group = store.selected.flatMap(store.group(of:)), store.keep.folded.contains(group.id) == (way == .right) { store.toggle(group) }
+                    case .left, .right: if let group = store.selected.flatMap(store.group(of:)), store.only(in: group) == nil, store.keep.folded.contains(group.id) == (way == .right) { store.toggle(group) }
                     @unknown default: break
                     }
                 }
@@ -155,27 +160,37 @@ struct Sidebar: View {
         let layout = collapsed ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         let pair = layout {
             HeaderButton(collapsed ? "Expand Sidebar" : "Collapse Sidebar", symbol: "sidebar.left") { store.keep.sidebarCollapsed.toggle() }
-            HeaderButton("New Chat", symbol: "square.and.pencil") { store.beginStarting() }
+            if let group = store.usualGroup { compose(group) } else { HeaderButton("New Group", symbol: "square.and.pencil") { store.beginGroup() } }
         }
         if #available(macOS 26, *), !offscreen, !solid { GlassEffectContainer(spacing: 8) { pair } } else { pair }
     }
 
+    /// Something new: a group, or a chat among people who are together already.
+    private func compose(_ group: ChatGroup) -> some View {
+        Menu {
+            Button { store.beginGroup() } label: { Text("New Group"); Text("People and the chats they share") }
+            Button { store.beginStarting(in: group.id) } label: { Text("New Chat in \(group.title)"); Text("With people who are already there") }
+        } label: { HeaderSymbol(icon: Image(systemName: "square.and.pencil"), active: false) }
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(PressFeedback()).fixedSize()
+            .help("New Group or Chat").accessibilityLabel("New Group or Chat").modifier(HeaderCircle(active: false))
+    }
+
     private func row(_ line: ChatLine, _ chat: Chat, _ today: Date) -> some View {
         // While you search, the one Return goes to is marked, and not the one that is open.
-        let selected = finds || store.picked != nil ? store.pick == .chat(chat.id) : chat.id == store.selection && !store.starting, unread = chat.isUnread
+        let selected = finds || store.picked != nil ? store.pick == .chat(chat.id) : chat.id == store.selection, unread = chat.isUnread
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Group {
             let behind = Color(selected ? theme.selection : theme.sidebar)
-            if collapsed { ChatTile(chat: chat, behind: behind) } else if case .inGroup = line { GroupedChatRow(chat: chat, behind: behind) } else {
-                ChatRow(chat: chat, group: store.group(of: chat)?.title, selected: selected, today: today, line: store.who(in: chat))
+            if collapsed { ChatTile(chat: chat, behind: behind) } else if case .inGroup = line { GroupedChatRow(chat: chat, behind: behind) } else if case .person(_, let group) = line { GroupedChatRow(chat: chat, behind: behind, isPerson: true, group: group?.title) } else {
+                ChatRow(chat: chat, group: store.groupTitle(beside: chat), selected: selected, today: today, line: store.who(in: chat))
             }
         }
         .background(selected ? Color(theme.selection) : .clear, in: shape)
         .overlay { if selected && listFocused { shape.strokeBorder(Color(theme.accent), lineWidth: 2) } }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([chat.title, store.group(of: chat)?.title].compactMap { $0 }.joined(separator: ", ") + ". \(store.who(in: chat) ?? chat.line)")
-        .accessibilityValue([chat.isUnlisted ? "Unlisted" : nil, chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([chat.title, store.groupTitle(beside: chat)].compactMap { $0 }.joined(separator: ", ") + ". \(store.who(in: chat) ?? chat.line)")
+        .accessibilityValue([chat.spokenLock, chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -196,17 +211,17 @@ private struct ChatTile: View {
     }
 }
 
-/// A group in the collapsed sidebar: the first letters of its name, and a dot when one of its chats has something new. Its chats open beside it.
+/// A group in the collapsed sidebar: the first letters of its name, and a dot when one of its chats has something new. Its chats open beside it, or the only one at once.
 private struct GroupTile: View {
     @Environment(\.theme) private var theme
-    let store: ChatStore, group: ChatGroup
+    let store: ChatStore, group: ChatGroup, only: Chat?
     let askToLeave: () -> Void
     @State private var open = false
 
     var body: some View {
-        let chats = store.chats(in: group), selected = chats.contains { $0.id == store.selection } && !store.starting, behind = Color(selected ? theme.selection : theme.sidebar)
-        Button { open.toggle() } label: {
-            LetterTile(group.title, selected: selected)
+        let chats = store.rooms(in: group), selected = chats.contains { $0.id == store.selection }, behind = Color(selected ? theme.selection : theme.sidebar)
+        Button { if let only { store.openFromList(only.id) } else { open.toggle() } } label: {
+            LetterTile(group)
                 .opacity(group.isActive ? 1 : 0.55)
                 .frame(width: 56, height: 56)
                 .overlay(alignment: .topTrailing) {
@@ -214,7 +229,7 @@ private struct GroupTile: View {
                 }
                 .background(selected ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(group.title).accessibilityLabel(group.title)
+        .buttonStyle(.plain).help(only?.asks == nil ? group.title : "\(group.title)\n\(only?.line ?? "")").accessibilityLabel(group.title)
         .accessibilityValue(chats.contains(where: \.isUnread) ? "Unread" : "").accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { GroupChoices(store: store, group: group, askToLeave: askToLeave) }
         .popover(isPresented: $open, arrowEdge: .trailing) {
@@ -249,14 +264,19 @@ struct GroupTileChats: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(group.title).font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.ink)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
+                    // To its people and all its chats.
+                    Button { close(); store.showInfo(ofGroup: group.id) } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(group.title).font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
+                            Text(group.counted).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+                        }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint("Shows its people and chats")
                     Menu { GroupChoices(store: store, group: group, askToLeave: askToLeave) } label: {
                         Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
                     }
                     .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize().accessibilityLabel("Options for \(group.title)")
-                }.padding(.leading, 12)
-                ForEach(store.chats(in: group)) { chat in
+                }.padding(.leading, 12).padding(.bottom, 4)
+                ForEach(store.rooms(in: group)) { chat in
                     let selected = chat.id == store.selection
                     Button { close(); store.openFromList(chat.id) } label: {
                         GroupedChatRow(chat: chat, behind: .clear)
@@ -264,8 +284,10 @@ struct GroupTileChats: View {
                     }
                     .buttonStyle(.plain).onHover { pointed = $0 ? chat.id : pointed == chat.id ? nil : pointed }
                     .contextMenu { ChatChoices(store: store, chat: chat) }
-                    .accessibilityLabel(chat.title).accessibilityValue(chat.isUnread ? "Unread" : "").accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityLabel(chat.title).accessibilityValue([chat.spokenLock, chat.isUnread ? "Unread" : nil].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(selected ? .isSelected : [])
                 }
+                let more = store.joinable(in: group)
+                if more > 0 { MoreChats(words: MoreChats.joinable(more)) { close(); store.browse(group.id) }.help("Browse Chats") }
             }.padding(8)
         }
         .scrollBounceBehavior(.basedOnSize).frame(width: 240 * theme.type.chrome).frame(maxHeight: 480).fixedSize(horizontal: false, vertical: true)
@@ -273,7 +295,7 @@ struct GroupTileChats: View {
 }
 #endif
 
-/// What you can do to a chat from the list. Only Chat Info and Invite go to it.
+/// What you can do to a chat from the list. Only Chat Info and Add People go to it.
 struct ChatChoices: View {
     @Environment(\.theme) private var theme
     let store: ChatStore, chat: Chat
@@ -296,9 +318,8 @@ struct ChatChoices: View {
         }
         Button("Chat Info", systemImage: "info.circle") { store.showInfo(of: chat.id) }
         if chat.isActive {
-            Button("Invite", systemImage: "person.badge.plus") { store.invite(to: chat.id) }
+            Button("Add People", systemImage: "person.badge.plus") { store.add(to: chat) }
         }
-        if store.canAddChat(to: chat) { Button("Add a Chat", systemImage: "plus.message") { store.beginStarting(in: chat.id) } }
         // General goes with its group.
         if !store.isGeneral(chat) { Divider(); leave }
     }

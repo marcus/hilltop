@@ -246,30 +246,25 @@ import SwiftUI
     try await shoot(MainWindow(store: joining), "2-join", to: out)
     let fresh = await store(Sample.source(fresh: true))
     if valley {
-        fresh.beginStarting()
-        try await shoot(MainWindow(store: fresh), "13-new-chat", to: out)
         for (label, size) in [("wide", NSSize(width: 1600, height: 600)),
                               ("narrow", NSSize(width: 760, height: 920)),
                               ("minimum", NSSize(width: 760, height: 520)),
                               ("fullscreen", NSSize(width: 1728, height: 1117))] {
             try await shoot(MainWindow(store: first), "1-first-launch-" + label, to: out, size: size)
             try await shoot(MainWindow(store: joining), "2-join-" + label, to: out, size: size)
-            try await shoot(MainWindow(store: fresh), "13-new-chat-" + label, to: out, size: size)
         }
         exit(0)
     }
     try await shoot(MainWindow(store: fresh), "3-just-you", to: out)
-    let detail = NSSize(width: 420, height: 260)
-    try await shoot(AddSheet(store: fresh, showing: .agent), "11-bring-an-agent", to: out, size: detail)
-    try await shoot(AddSheet(store: fresh, showing: .agent).environment(\.dynamicTypeSize, .accessibility3), "11-bring-an-agent-large-text", to: out, size: detail)
+    let detail = NSSize(width: 420, height: 320)
+    try await shoot(AddSheet(store: fresh, agents: true), "11-bring-an-agent", to: out, size: detail)
+    try await shoot(AddSheet(store: fresh, agents: true).environment(\.dynamicTypeSize, .accessibility3), "11-bring-an-agent-large-text", to: out, size: detail)
     let away = Sample.source(fresh: true), alone = await store(away)
     await alone.run(); try await Task.sleep(for: .milliseconds(50))
     await away.emitSampleEvent(.connection(server: "https://chat.example.org", online: false)); try await Task.sleep(for: .milliseconds(150))
-    try await shoot(AddSheet(store: alone, showing: .agent), "11-bring-an-agent-offline", to: out, size: detail)
+    try await shoot(AddSheet(store: alone, agents: true), "11-bring-an-agent-offline", to: out, size: detail)
     alone.stop()
-    try await shoot(AddSheet(store: fresh, showing: .invite), "12-invite-someone", to: out, size: detail)
-    fresh.beginStarting()
-    try await shoot(MainWindow(store: fresh), "13-new-chat", to: out)
+    try await shoot(AddSheet(store: fresh), "12-add-people", to: out, size: detail)
     let busy = await store(Sample.source())
     busy.keep.drafts["kart"] = "I can draw the skid marks tonight."
     try await shoot(MainWindow(store: busy), "4-busy-chat", to: out)
@@ -282,7 +277,7 @@ import SwiftUI
     busy.showsInfo = false; busy.keep.drafts["kart"] = nil; busy.reply(to: "k1")
     try await shoot(MainWindow(store: busy), "6-thread", to: out)
     busy.closeThread()
-    try await shoot(AddSheet(store: busy), "9-invite-and-bring", to: out)
+    try await shoot(AddSheet(store: busy), "9-add-people", to: out)
     await busy.leave()
     try await shoot(MainWindow(store: busy), "7-left", to: out)
     try await shoot(IconSheet(), "8-icons", to: out)

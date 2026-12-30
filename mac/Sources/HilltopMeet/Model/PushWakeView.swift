@@ -77,8 +77,8 @@ struct PushWakeView: Decodable {
             let inChat: Bool?
             let text: String
             let summary: String?
-            let question, announcement: Card?
-            var gist: String { (question ?? announcement)?.title.printable() ?? MessageBlock.gist(text.printable(lines: true), summary: summary?.printable()) }
+            let question, announcement, invitation: Card?
+            var gist: String { (question ?? announcement)?.title.printable() ?? invitation.map { "Join \($0.title.isEmpty ? "a chat" : $0.title.printable())" } ?? MessageBlock.gist(text.printable(lines: true), summary: summary?.printable()) }
         }
         let title: String
         let groupTitle: String?

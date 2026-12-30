@@ -9,15 +9,22 @@ import Testing
         return store
     }
     private func names(_ store: ChatStore) -> [String] {
-        store.lines.map { switch $0 { case .group(let g, _): g.title; case .inGroup(let c, _): "  " + c.title; case .chat(let c, let g): c.title + (g.map { " (\($0.title))" } ?? "") } }
+        store.lines.map { switch $0 {
+        case .group(let g, let only): g.title + (only == nil ? "" : " =")
+        case .inGroup(let c, _): "  " + c.title
+        case .folded(_, let n): "  +\(n)"
+        case .joinable(_, let n): "  \(n) to join"
+        case .people: "People"
+        case .chat(let c, let g), .person(let c, let g): c.title + (g.map { " (\($0.title))" } ?? "")
+        } }
     }
     /// The store takes news one at a time, and the made-up source gives it at once.
     private func tell(_ store: ChatStore, _ id: Chat.ID, from source: SampleSource) async { if let chat = await source.list.first(where: { $0.id == id }) { await store.apply(.changed(chat)) } }
 
-    @Test func groupsComeBetweenPinnedChatsAndTheOthers() async throws {
+    @Test func groupsComeBetweenPinnedChatsAndPeople() async throws {
         let source = Sample.groups()
         var store = await loaded(source)
-        #expect(names(store) == ["Tiny Kart", "  General", "  Friday build", "  Menu screens", "  Sound", "  Track ideas", "  Robin", "Pocket Synth", "  General", "  Presets", "Sketchpad app", "Mika"])
+        #expect(names(store) == ["Sketchpad app =", "Tiny Kart", "  General", "  Friday build", "  Menu screens", "  Sound", "  Track ideas", "  2 to join", "Pocket Synth", "  General", "  Presets", "People", "Mika", "Robin"])
         // Whatever is said, everything in a group keeps its place.
         let before = names(store)
         try await source.say("Hello?", as: Sample.kartGroup.others[0], in: "menu"); await tell(store, "menu", from: source)
@@ -26,30 +33,60 @@ import Testing
         store = await loaded(source)
         #expect(names(store).prefix(4) == ["Sound (Tiny Kart)", "Pocket Synth", "  General", "  Presets"])
         #expect(!names(store).contains("  Sound"))
+        // A pinned one with one chat is a pinned group, and not a pinned chat.
+        _ = try await source.pin("Sketchpad app", true); store = await loaded(source)
+        #expect(names(store).prefix(3) == ["Sound (Tiny Kart)", "Pocket Synth", "  General"] && names(store)[4] == "Sketchpad app =")
+    }
+
+    @Test func aChatByItselfIsAGroupOnceItHasANameOrThreePeople() async throws {
+        let store = await loaded(Sample.source())
+        #expect(store.groups.isEmpty && names(store).allSatisfy { $0.hasSuffix(" =") || ["People", "Mika"].contains($0) })
+        let kart = try #require(store.chat("kart")), group = try #require(store.group(of: kart))
+        #expect(group.id == "gkart" && group.isAlone && store.only(in: group)?.id == "kart" && store.isGeneral(kart) && store.isWhole(kart))
+        // Its name is said once.
+        let mika = try #require(store.chat("Mika"))
+        #expect(store.groupTitle(beside: kart) == nil && store.groupTitle(beside: mika) == nil && store.group(of: mika) == nil)
+        var few = kart; few.automaticTitle = true; few.members = Array(kart.members.filter { $0.kind == .person }.prefix(2)); #expect(!few.isAlone)
+        few.title = "Tiny Kart"; few.automaticTitle = nil; #expect(few.isAlone)
+        var three = kart; three.automaticTitle = true; three.members = Sample.kartGroup.members; #expect(three.isAlone && three.asGroup.savedTitle.isEmpty)
+    }
+
+    @Test func whatYouDoToAGroupWithOneChatHappensToTheChat() async throws {
+        let source = Sample.source(), store = await loaded(source)
+        await store.rename(group: "gkart", to: "Small Kart")
+        #expect(store.chat("kart")?.title == "Small Kart" && store.group("gkart")?.title == "Small Kart" && store.problem == nil)
+        store.showInfo(ofGroup: "gkart")
+        #expect(store.showsGroup && store.selection == "kart")
+        #expect(store.listed(in: try #require(store.group("gkart"))).map(\.title) == ["General"])
+        await store.leave(group: "gkart")
+        #expect(store.chat("kart")?.isActive == false && store.groups.isEmpty)
+        await store.forget(group: "gkart")
+        #expect(store.chat("kart") == nil)
     }
 
     @Test func aFoldedGroupShowsWhatIsNewAndWhatIsOpen() async {
         let store = await loaded(Sample.groups())
         store.show("menu"); store.toggle(Sample.kartGroup)
-        #expect(names(store).prefix(5) == ["Tiny Kart", "  Menu screens", "  Sound", "  Robin", "Pocket Synth"])
+        #expect(names(store).prefix(5) == ["Sketchpad app =", "Tiny Kart", "  Menu screens", "  Sound", "  +3"])
         store.show("presets")
         #expect(!names(store).contains("  Menu screens"))
         // The arrow keys go by what is on screen.
-        #expect(store.visibleChats.map(\.id).prefix(2) == ["sound", "robin"])
+        #expect(store.visibleChats.map(\.id).prefix(3) == ["Sketchpad app", "sound", "synth"])
     }
 
-    @Test func aChatByItselfBecomesAGroupInItsPlace() async {
-        let source = Sample.source(), store = await loaded(source)
-        #expect(store.groups.isEmpty)
+    @Test func aSecondChatGoesUnderItsGroup() async {
+        let source = Sample.source(), store = await loaded(source), before = names(store)
         store.show("kart")
         let said = store.messages["kart"]
         store.keep.drafts["kart"] = "Half a thought"
-        store.beginStarting(in: "kart")
-        #expect(!store.starting && store.startingIn == "kart")
-        store.keep.newChats["kart"] = NewChat(title: "Sound")
-        await store.startChat(in: "kart")
+        store.beginStarting(in: "gkart")
+        #expect(!store.starting && store.startingIn == "gkart")
+        store.keep.newChats["gkart"] = NewChat(title: "Sound")
+        await store.startChat(in: "gkart")
         #expect(store.problem == nil && store.startingIn == nil)
-        #expect(names(store).prefix(3) == ["Tiny Kart", "  General", "  Sound"])
+        // It stays where it is, and what it said until now is in General.
+        let at = before.firstIndex(of: "Tiny Kart =")!
+        #expect(names(store).dropFirst(at).prefix(3) == ["Tiny Kart", "  General", "  Sound"])
         #expect(store.selected?.title == "Sound" && store.selected?.listed == true)
         #expect(store.keep.drafts["kart"] == "Half a thought" && store.keep.newChats.isEmpty)
         // Nothing said before is gone, and General says what was started.
@@ -58,38 +95,119 @@ import Testing
         #expect(store.messages["kart"]?.last?.opened?.title == "Sound")
     }
 
-    @Test func withoutAGroupNothingIsAskedAboutOne() async {
-        let store = await loaded(Sample.source())
-        store.beginStarting()
-        #expect(store.starting && store.startingIn == nil)
-        let alone = await loaded(SampleSource(name: "Sam", chats: [Sample.editor]))
-        #expect(!alone.canAddChat(to: alone.chats[0]))
-        #expect(names(alone) == [alone.chats[0].title])
-    }
-
-    @Test func pickingPeopleMakesItForThem() {
-        var new = NewChat()
-        #expect(new.isOpen() && !new.isReady())
-        new.title = "Sound"
-        #expect(new.isOpen() && new.isReady())
-        new.people = ["robin/"]
-        #expect(!new.isOpen() && new.isReady())
-        new.title = ""
-        #expect(new.isReady())
-        // An open one is found by its name.
-        new.chosen = true
-        #expect(new.isOpen() && !new.isReady())
-    }
-
-    @Test func onePersonAndNoNameIsTheDirectChatThereIs() async {
+    @Test func aNewChatIsInTheGroupYouAreIn() async {
         let store = await loaded(Sample.groups())
-        let robin = store.others(in: "g-kart").first { $0.name == "Robin" }!, lee = store.others(in: "g-kart").first { $0.name == "Lee" }!
-        #expect(store.others(in: "g-kart").map(\.name) == ["Robin", "Lee", "Kit", "Wren", "Finch"])
-        store.keep.newChats["g-kart"] = NewChat(people: [robin.id]); await store.startChat(in: "g-kart")
+        store.show("presets"); store.beginStarting()
+        #expect(store.startingIn == "g-synth" && !store.starting)
+        // Without a group, there is only a group to start.
+        let none = await loaded(SampleSource(name: "Sam", chats: [Sample.others[1]]))
+        #expect(none.usualGroup == nil)
+        none.beginStarting()
+        #expect(none.starting && none.startingIn == nil)
+        // The first screen of all starts one already.
+        let new = await loaded(SampleSource(name: "Sam")); new.beginGroup()
+        #expect(!new.starting)
+    }
+
+    @Test func aNewChatHasANameAndIsForEveryoneOrForThoseYouPick() {
+        var new = NewChat()
+        #expect(!new.isReady && !new.isPicked)
+        new.title = " "; #expect(!new.isReady)
+        new.title = "Sound"; #expect(new.isReady)
+        new.picks = true; #expect(!new.isReady, "nobody is picked")
+        new.people = ["robin/"]; #expect(new.isReady)
+    }
+
+    // MARK: Starting a group, and adding people
+
+    @Test func everyoneYouShareAChatWithIsKnownOnce() async throws {
+        let store = await loaded(Sample.groups())
+        #expect(store.known.map(\.member.name) == ["Juniper", "Kit", "Lee", "Mika", "Noor", "Robin"])
+        await store.leave(group: "g-kart")
+        #expect(store.known.map(\.member.name) == ["Juniper", "Mika", "Noor"], "someone whose groups are over isn't known any more")
+    }
+
+    @Test func aNewGroupAsksThePeopleYouPick() async throws {
+        let source = Sample.groups(), store = await loaded(source); await source.own(Sample.mine); await store.refreshAgents()
+        let mika = try #require(store.known.first { $0.member.name == "Mika" }), scout = store.agents[1]
+        store.beginGroup(); store.keep.newGroup = NewGroup(title: " Climbing ", people: [mika.id, "gone"], agents: [scout.id])
+        await store.startGroup()
+        let chat = try #require(store.selected), group = try #require(store.group(of: chat))
+        #expect(store.problem == nil && !store.starting && store.keep.newGroup == NewGroup())
+        #expect(group.title == "Climbing" && group.isAlone && names(store).contains("Climbing ="))
+        // Your agent is in at once. Mika isn't, until she says so.
+        #expect(group.members.map(\.name) == ["Sam", "Scout"])
+        for _ in 0..<100 where store.invited(to: chat).isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.invited(to: chat) == ["Mika"] && store.alone(in: chat) == "Mika is invited")
+        let card = try #require(await source.messages("Mika", thread: nil, before: nil, limit: 9).last?.invitation)
+        #expect(card.title == "Climbing" && card.group == group.id)
+    }
+
+    @Test func aGroupIsThereAlsoWhenSomeoneCouldNotBeAsked() async throws {
+        let source = Sample.groups(); await source.configureAccount(username: "sam", email: "sam@example.org")
+        let store = await loaded(source); await store.refreshAccount()
+        store.beginGroup(); store.keep.newGroup = NewGroup(title: "Climbing", username: "@nobody")
+        await store.startGroup()
+        #expect(store.selected?.title == "Climbing" && store.showsGroup && store.problem == "Nobody with that username can be invited.")
+    }
+
+    @Test func whoIsInTheGroupIsAddedAndAnyoneElseIsAsked() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        let sound = try #require(store.chat("sound")), kit = try #require(store.missing(from: sound).first { $0.name == "Kit" }), mika = try #require(store.known.first { $0.member.name == "Mika" })
+        let came = await store.bring(.init(members: [kit], people: [mika.id]), to: "sound", sharingEverything: false)
+        #expect(came.problem == nil && came.asked && came.done == [kit.id, mika.id])
+        #expect(store.chat("sound")?.members.contains { $0.name == "Kit" } == true && store.group("g-kart")?.members.contains { $0.name == "Mika" } == false)
+        // Someone who is here can't be asked again, and the others still come.
+        let lee = try #require(store.known.first { $0.member.name == "Lee" }), noor = try #require(store.known.first { $0.member.name == "Noor" })
+        let some = await store.bring(.init(people: [lee.id, noor.id]), to: "kart", sharingEverything: false)
+        #expect(some.done == [noor.id] && some.problem == "Lee is here already.")
+    }
+
+    @Test func aCardLetsYouInAndThenOpens() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.show("Mika"); await store.reload("Mika")
+        func cards() -> [Message] { store.messages["Mika"]?.filter { $0.invitation != nil } ?? [] }
+        #expect(cards().map { $0.invitation!.title } == ["Tiny Kart", "Comic Reader"] && cards().map { $0.invitation!.chat == nil } == [false, true])
+        #expect(await store.join(asked: cards()[1]) == nil)
+        #expect(store.selected?.isActive == true && store.selection != "Mika")
+        store.show("Mika"); await store.reload("Mika")
+        #expect(cards()[1].invitation?.chat != nil)
+    }
+
+    @Test func aCardThatIsOverSaysSo() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.show("Mika"); await store.reload("Mika")
+        let card = try #require(store.messages["Mika"]?.last { $0.invitation != nil })
+        await source.fail(with: ChatProblem(code: "invite_used", message: "This invitation is over. Ask for a new one."))
+        #expect(await store.join(asked: card) == "This invitation is over. Ask for a new one." && store.selection == "Mika")
+    }
+
+    @Test func aGroupListsAllItsChats() async throws {
+        let store = await loaded(Sample.groups()), group = try #require(store.group("g-kart"))
+        await store.refreshOpenChats("g-kart")
+        let rooms = store.listed(in: group)
+        #expect(rooms.map(\.title) == ["General", "Friday build", "Menu screens", "Sound", "Track ideas", "Music", "Trailer"])
+        #expect(rooms.map { $0.open != nil } == [false, false, false, false, false, true, true] && rooms.map(\.isListed) == [true, true, true, true, false, true, true])
+        #expect(await store.join(try #require(rooms.last?.open)) && store.selection == "trailer" && store.selected?.isActive == true)
+        #expect(names(store).contains("  1 to join"))
+    }
+
+    @Test func aMessageToSomeoneGoesWhereYouWriteToThem() async throws {
+        let store = await loaded(Sample.groups()), group = Sample.kartGroup
+        await store.message(group.members.first { $0.name == "Robin" }!, in: group.id)
         #expect(store.selection == "robin")
-        store.keep.newChats["g-kart"] = NewChat(people: [lee.id]); await store.startChat(in: "g-kart")
+        await store.message(group.members.first { $0.name == "Lee" }!, in: group.id)
         #expect(store.selected?.isDirect == true && store.selected?.title == "Lee")
-        #expect(names(store).firstIndex(of: "  Lee")! < names(store).firstIndex(of: "  Robin")!)
+        #expect(names(store).suffix(4) == ["People", "Lee", "Mika", "Robin"])
+    }
+
+    /// WCAG’s contrast of white letters on each color.
+    @Test func lettersOnATileCanBeRead() {
+        for color in Theme.tiles {
+            let parts = [16, 8, 0].map { shift -> Double in let c = Double(color >> UInt32(shift) & 0xFF) / 255; return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            let light = 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+            #expect(1.05 / (light + 0.05) >= 4.5, "\(String(color, radix: 16))")
+        }
     }
 
     @Test func lookingInsideJoinsNothingUntilYouWrite() async throws {
@@ -134,7 +252,7 @@ import Testing
         #expect(store.group("g-kart")?.isActive == false)
         #expect(store.chats.filter { $0.group == "g-kart" }.allSatisfy { !$0.isActive } && store.chats.filter { $0.group != "g-kart" }.allSatisfy(\.isActive))
         await store.forget(group: "g-kart")
-        #expect(names(store) == ["Pocket Synth", "  General", "  Presets", "Sketchpad app", "Mika"])
+        #expect(names(store) == ["Sketchpad app =", "Pocket Synth", "  General", "  Presets", "People", "Mika"])
     }
 
     @Test func removingSaysFromWhere() async {
@@ -177,7 +295,7 @@ import Testing
     @Test func aProfileFromBeforeGroupsOpens() throws {
         var keep = Keepsake(); keep.name = "Sam"
         var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(keep)) as? [String: Any])
-        for key in ["newChats", "folded", "lastGroup"] { old[key] = nil }
+        for key in ["newChats", "newGroup", "folded", "lastGroup"] { old[key] = nil }
         let read = try JSONDecoder().decode(Keepsake.self, from: JSONSerialization.data(withJSONObject: old))
         #expect(read.name == "Sam" && read.folded.isEmpty && read.newChats.isEmpty)
     }
@@ -301,8 +419,8 @@ import Testing
         let source = Sample.groups(), store = await loaded(source)
         await source.offer(Sample.invitation, link: Sample.link)
         store.restsOnList = true
-        let covers: [(String, () -> Void)] = [("New Chat", { store.beginStarting(in: "g-kart") }), ("Browse Chats", { store.browse("g-kart") }), ("a group", { store.showInfo(ofGroup: "g-kart") }), ("a new chat", { store.startApart() })]
-        func isClear() -> Bool { store.startingIn == nil && store.browsingIn == nil && store.groupPage == nil && !store.starting }
+        let covers: [(String, () -> Void)] = [("New Chat", { store.beginStarting(in: "g-kart") }), ("Browse Chats", { store.browse("g-kart") }), ("a group", { store.showInfo(ofGroup: "g-kart") }), ("New Group", { store.beginGroup() }), ("Add People", { store.add(to: "g-kart") })]
+        func isClear() -> Bool { store.startingIn == nil && store.browsingIn == nil && store.groupPage == nil && !store.starting && store.adding == nil }
         for (what, cover) in covers {
             cover(); #expect(!isClear(), "\(what)")
             store.open(notified: "menu"); #expect(isClear() && store.joining == nil && store.selection == "menu", "a notification over \(what)")
@@ -379,6 +497,6 @@ import Testing
         func chat(_ id: String) throws -> Chat { try #require(store.chat(id)) }
         #expect(store.alone(in: try chat("sound")) == "Anyone in Tiny Kart can join")
         #expect(store.alone(in: try chat("tracks")) == "It’s just you here")
-        #expect(try chat("tracks").isUnlisted); #expect(try !chat("robin").isUnlisted); #expect(try !chat("sound").isUnlisted)
+        for (id, words) in [("tracks", "Only its members see it"), ("robin", nil), ("sound", nil)] { #expect(try chat(id).spokenLock == words) }
     }
 }

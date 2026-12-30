@@ -5,20 +5,27 @@ extension SampleSource {
         guard let i = circles.firstIndex(where: { $0.id == id }) else { throw ChatProblem(code: "no_chat", message: "There is no group by that name.") }
         return i
     }
-    private func changed(group i: Int) -> ChatGroup { emit(.group(circles[i])); return circles[i] }
+    private func changed(group i: Int) -> ChatGroup { let now = seen(circles[i]); emit(.group(now)); return now }
+    /// With how many more chats you could join.
+    private func seen(_ group: ChatGroup) -> ChatGroup {
+        var group = group
+        let more = elsewhere.count { $0.group == group.id && $0.listed == true && $0.id != group.general }
+        group.joinable = more == 0 ? nil : more
+        return group
+    }
     /// Someone of the group, as they come into one of its chats.
     private func fresh(_ member: Member, readTo: Int64 = 0) -> Member { var m = member; m.readTo = readTo; m.replying = nil; return m }
 
-    public func groups() -> [ChatGroup] { circles }
+    public func groups() -> [ChatGroup] { circles.map(seen) }
     public func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) throws -> Chat {
         try check()
-        if let i = list.firstIndex(where: { $0.id == place }), list[i].group == nil {
-            let group = ChatGroup(id: id("g"), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: place)
+        if let i = list.firstIndex(where: { $0.id == first(of: place) }), list[i].group == nil {
+            let group = ChatGroup(id: ChatGroup.of(list[i].id), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: list[i].id, since: list[i].since)
             circles.append(group)
             list[i].group = group.id; list[i].listed = true; list[i].title = "General"; list[i].automaticTitle = nil
             emit(.group(group)); _ = changed(i)
         }
-        let group = circles[try groupIndex(list.first { $0.id == place }?.group ?? place)], me = group.members.first(where: \.isMe)!
+        let group = circles[try groupIndex(list.first { $0.id == first(of: place) }?.group ?? place)], me = group.members.first(where: \.isMe)!
         let isDirect = !open && title.isEmpty && people.count == 1 && people[0].kind == .person
         if isDirect, let there = list.first(where: { $0.group == group.id && $0.isDirect && $0.isActive && $0.members.contains { $0.seat == people[0].seat } }) { return there }
         let name = title.isEmpty ? people.map(\.name).formatted(.list(type: .and)) : title
@@ -115,6 +122,21 @@ extension SampleSource {
         var link = InviteLink(id: "u-" + name, history: sharingEverything ? "all" : "now", state: "open", expires: now().addingTimeInterval(14 * 86400).milliseconds, mine: true)
         link.forUsername = name; open[chat, default: []].append(link)
     }
+    public func invite(person contact: String, to chat: Chat.ID, sharingEverything: Bool) throws {
+        try check()
+        let i = try index(chat), group = circles.first { $0.id == list[i].group } ?? list[i].asGroup
+        guard let who = (circles.flatMap(\.members) + list.flatMap(\.members)).first(where: { $0.contact == contact }) else { throw ChatProblem(code: "no_person", message: "You share no chat with them.") }
+        if group.members.contains(where: { $0.contact == contact }) { throw ChatProblem(code: "already_in", message: "\(who.name) is here already.") }
+        var link = InviteLink(id: "p-" + contact, history: sharingEverything ? "all" : "now", state: "open", expires: now().addingTimeInterval(14 * 86400).milliseconds, mine: true)
+        link.forPerson = .init(name: who.name, contact: contact, icon: who.icon)
+        open[first(of: chat), default: []].append(link)
+        // It goes to the chat between the two of you.
+        if let k = list.firstIndex(where: { c in c.others.count == 1 && c.others[0].contact == contact && (c.isDirect || !c.isAlone && c.group == nil) }), let me = list[k].me {
+            _ = post(k, kind: "message", from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: "**Join \(group.title)**",
+                     invitation: GroupInvitation(title: group.title, group: group.id, url: "https://chat.example.org/join#\(link.id)", chat: list[i].id))
+            _ = changed(k)
+        }
+    }
     public func invitations() -> [PersonalInvitation] { accountState.signedIn ? asked : [] }
     public func accept(_ invitation: PersonalInvitation.ID, name: String?) throws -> Chat {
         try check()
@@ -164,8 +186,8 @@ extension Sample {
 
     private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)])
     private static let synthPeople = joined([("Juniper", nil), ("Pip", "Juniper"), ("Sam", nil)])
-    static let kartGroup = ChatGroup(id: "g-kart", title: "Tiny Kart", state: "active", members: kartPeople, general: "kart")
-    static let synthGroup = ChatGroup(id: "g-synth", title: "Pocket Synth", state: "active", members: synthPeople, general: "synth")
+    static let kartGroup = ChatGroup(id: "g-kart", title: "Tiny Kart", state: "active", members: kartPeople, general: "kart", since: 1)
+    static let synthGroup = ChatGroup(id: "g-synth", title: "Pocket Synth", state: "active", members: synthPeople, general: "synth", since: 2)
 
     /// A chat in a group, and what was said in it. Everyone in the group is in it when it names nobody.
     private static func chat(_ id: Chat.ID, _ title: String, in group: ChatGroup, _ names: [String] = [], open: Bool = true, direct: Bool = false, unread: Int = 0, said: [Said]) -> (Chat, [Message]) {
@@ -211,10 +233,16 @@ extension Sample {
             chat("music", "Music", in: kartGroup, ["Robin", "Finch"], said: [
                 ("Robin", "A banjo for the farm track?", at(10, 0, daysAgo: 4)), ("Finch", "I found three loops we may use. All of them are 120 beats a minute.", at(10, 2, daysAgo: 4))]),
         ]
+        // One asks you in, and you ask the other.
+        let mika = others[1], asks = [("Tiny Kart", "g-kart", "Sam", "kart", at(8, 58)), ("Comic Reader", "g-comic", "Mika", nil, at(9, 2))].enumerated().map { i, a in
+            var m = Message(id: "mika-\(i)", chat: mika.id, pos: Int64(i + 2), at: a.4.milliseconds, kind: "message", from: author(a.2, mika.members), text: "**Join \(a.0)**\n\n[Join](https://chat.example.org/join#\(a.1))")
+            m.invitation = GroupInvitation(title: a.0, group: a.1, url: "https://chat.example.org/join#\(a.1)", chat: a.3)
+            return m
+        }
         let loose = Array(others.prefix(2)), generals = [kartGroup, synthGroup].map(\.general)
         func shown(_ all: [(Chat, [Message])]) -> [(Chat, [Message])] { onlyGeneral ? all.filter { $0.0.listed != true || generals.contains($0.0.id) } : all }
         return SampleSource(name: "Sam", chats: [general] + shown(mine).map(\.0) + loose,
-                                  messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + (mine + away).map { ($0.0.id, $0.1) } + loose.map { ($0.id, [$0.last!]) }),
+                                  messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + (mine + away).map { ($0.0.id, $0.1) } + loose.map { ($0.id, [$0.last!] + ($0.id == mika.id ? asks : [])) }),
                                   groups: [kartGroup, synthGroup], elsewhere: shown(away).map(\.0), now: { now })
     }
 
@@ -222,7 +250,7 @@ extension Sample {
     public static func manyGroups() -> SampleSource {
         let names = ["Tiny Kart", "Pocket Synth", "Comic Reader", "Tuesday game jam and the level editor everyone asks for", "Weather Map"]
         let titles = ["General", "Sound", "Track ideas", "Friday build", "Menu screens", "Screenshots", "Things to try before the next big release"]
-        let groups = names.enumerated().map { g, name in ChatGroup(id: "g\(g)", title: name, state: "active", members: kartPeople, general: "g\(g)-0") }
+        let groups = names.enumerated().map { g, name in ChatGroup(id: "g\(g)", title: name, state: "active", members: kartPeople, general: "g\(g)-0", since: Int64(g)) }
         let all = groups.enumerated().flatMap { g, group in
             titles.enumerated().map { n, title in
                 chat("g\(g)-\(n)", title, in: group, n == 2 ? ["Sam", "Lee", "Kit"] : [], open: n != 2, unread: [1, 9, 17, 24].contains(g * 7 + n) ? 1 : 0,

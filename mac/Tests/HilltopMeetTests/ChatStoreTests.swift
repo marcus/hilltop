@@ -12,15 +12,14 @@ import XCTest
         XCTAssertTrue(done(), what)
     }
 
-    func testStartingWithADraftedTitle() async {
+    func testStartingForTheFirstTime() async {
         let store = await ready(SampleSource())
         XCTAssertTrue(store.isNew)
-        store.keep.name = " Sam "; store.keep.newTitle = "Level editor"
+        store.keep.name = " Sam "
         await store.start()
-        XCTAssertEqual(store.selected?.title, "Level editor")
+        XCTAssertEqual(store.selected?.automaticTitle, true)
         XCTAssertEqual(store.selected?.me?.name, "Sam")
         XCTAssertNotNil(IconCatalog.entry(named: store.selected?.me?.icon ?? ""))
-        XCTAssertEqual(store.keep.newTitle, "")
     }
 
     func testStartingWhileTheListIsStillLoadingKeepsTheNewChat() async {
@@ -30,8 +29,8 @@ import XCTest
         await source.hold(.chats)
         let loading = Task { await store.load() }
         for _ in 0..<300 { if await source.isHolding { break }; try? await Task.sleep(for: .milliseconds(10)) }
-        store.keep.name = "Sam"; store.keep.newTitle = "Tiny Kart"
-        await store.start()
+        store.keep.name = "Sam"; store.keep.newGroup = NewGroup(title: "Tiny Kart")
+        await store.startGroup()
         await source.hold(nil)
         await loading.value
         XCTAssertEqual(store.selected?.title, "Tiny Kart")
@@ -421,6 +420,7 @@ actor SlowList: ChatSource {
     func delete(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.delete(message, in: chat) }
     func agents() async throws -> [MyAgent] { await real.agents() }
     func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) async throws { try await real.invite(username: username, to: chat, sharingEverything: sharingEverything) }
+    func invite(person: String, to chat: Chat.ID, sharingEverything: Bool) async throws { try await real.invite(person: person, to: chat, sharingEverything: sharingEverything) }
     func invitations() async throws -> [PersonalInvitation] { let answer = await real.invitations(); await wait(.invitations); return answer }
     func accept(_ invitation: PersonalInvitation.ID, name: String?) async throws -> Chat { try await real.accept(invitation, name: name) }
     func ignore(_ invitation: PersonalInvitation.ID) async throws { try await real.ignore(invitation) }

@@ -6,7 +6,7 @@ extension Message {
     /// What is left of it where it has replies.
     var withoutWords: Message {
         var m = self
-        m.deleted = true; m.text = ""; m.question = nil; m.announcement = nil; m.edited = nil; m.files = nil; m.summary = nil; m.mentions = nil; m.everyone = nil; m.reactions = nil; m.reactionsPending = nil
+        m.deleted = true; m.text = ""; m.question = nil; m.announcement = nil; m.invitation = nil; m.edited = nil; m.files = nil; m.summary = nil; m.mentions = nil; m.everyone = nil; m.reactions = nil; m.reactionsPending = nil
         return m
     }
     /// Taken back, and nothing was said to it.

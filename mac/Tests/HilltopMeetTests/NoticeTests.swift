@@ -23,7 +23,7 @@ import XCTest
         await store.run()
         defer { store.stop() }
         store.keep.name = "Sam"
-        for title in ["Tiny Kart", "Level editor"] { store.keep.newTitle = title; await store.start() }
+        for title in ["Tiny Kart", "Level editor"] { store.keep.newGroup = NewGroup(title: title); await store.startGroup() }
         let kart = try XCTUnwrap(store.chats.first { $0.title == "Tiny Kart" }).id, editor = try XCTUnwrap(store.selection)
         XCTAssertNotEqual(kart, editor)
         try await source.arrive(robin, in: kart)
@@ -49,13 +49,13 @@ import XCTest
         XCTAssertEqual(seen.shown.last?.text, "Robin: Still there?")
 
         // Closing a screen that covered the chat counts as seeing it again.
-        store.beginStarting()
+        store.beginGroup()
         let before = seen.cleared.count
         store.starting = false
         XCTAssertEqual(seen.cleared.count, before + 1)
 
         // Its notification opens it, from wherever you are.
-        store.beginStarting()
+        store.beginGroup()
         store.open(notified: kart)
         XCTAssertEqual(store.selection, kart); XCTAssertFalse(store.starting)
         XCTAssertEqual(seen.cleared.last, kart)
@@ -165,8 +165,8 @@ import XCTest
         let source = SampleSource(name: "Sam"), seen = Recorder(), store = ChatStore(source: source)
         store.notifier = seen
         await store.load()
-        store.keep.name = "Sam"; store.keep.newTitle = "Tiny Kart"
-        await store.start()
+        store.keep.name = "Sam"; store.keep.newGroup = NewGroup(title: "Tiny Kart")
+        await store.startGroup()
         let chat = try XCTUnwrap(store.selection)
         store.keep.drafts[chat] = "Notes to myself"
         await store.send()
