@@ -181,6 +181,9 @@ type StateResponse struct {
 	// Agent is what the server has been told of the caller's seat, as in
 	// JoinRequest. A server from before that leaves it out.
 	Agent *bool `json:"agent,omitempty"`
+	// Icon is the group's, for its first chat or a chat by itself. It is missing
+	// until someone has chosen one.
+	Icon *GroupIcon `json:"icon,omitempty"`
 }
 
 type PutSeat struct {

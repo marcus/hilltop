@@ -57,6 +57,32 @@ type PutAbout struct {
 	About Sealed `json:"about"`
 }
 
+// ForIcon is the purpose of the note that says what a group's icon is.
+const ForIcon = "icon"
+
+// GroupIcon is what a group has in place of its letters. By sealed the note, and
+// may have left since. At is when, by the server's clock, and always goes up.
+// Gone means that the server no longer has the file the note names, as after a
+// restore. Then any member who has it may send it again.
+type GroupIcon struct {
+	Note Sealed `json:"note"`
+	By   string `json:"by"`
+	At   int64  `json:"at"`
+	Gone bool   `json:"gone,omitempty"`
+}
+
+// PutIcon replaces it. File is the one the note names, uploaded by the caller,
+// and the server lets go of the one before. With On, it only takes the place of
+// the icon that has this At, or of none with 0.
+type PutIcon struct {
+	Note Sealed `json:"note"`
+	File string `json:"file,omitempty"`
+	On   *int64 `json:"on,omitempty"`
+}
+type PutIconResponse struct {
+	At int64 `json:"at"`
+}
+
 // GroupChat is one chat of a group, as one of its members may know it. The
 // server names an unlisted one only to those who are in it.
 type GroupChat struct {

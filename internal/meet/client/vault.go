@@ -851,7 +851,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 					continue
 				}
 				if endedState(localState) || vc.Created < localCreated || (vc.Created == localCreated && vc.Seat < localSeat) {
-					for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "pictures"} {
+					for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "pictures", "group_icons"} {
 						tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
 					}
 					tx.Exec(unplaceReplying, id)

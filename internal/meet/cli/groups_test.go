@@ -91,13 +91,18 @@ func TestGroupsFromTheCommand(t *testing.T) {
 
 	// What works on a whole group answers with the group.
 	var g client.GroupView
-	for _, args := range [][]string{{"rename", "Tiny Kart", "Kart Racer"}, {"icon", "Kart Racer", "bird-3"}, {"pin", "Kart Racer"}, {"unpin", sound.Group}, {"remove", "Kart Racer", "Sam"}} {
+	for _, args := range [][]string{{"rename", "Tiny Kart", "Kart Racer"}, {"icon", "Kart Racer", "bird-3"}, {"icon", "Kart Racer", "--group", "--color", "teal"}, {"pin", "Kart Racer"}, {"unpin", sound.Group}, {"remove", "Kart Racer", "Sam"}} {
 		g = client.GroupView{}
 		as(&g, "robin", args...)
 		if g.ID != sound.Group || g.Title != "Kart Racer" || len(g.Chats) != 6 || (args[0] == "pin") != (g.PinnedAt != 0) {
 			t.Errorf("%q answered %+v", args, g)
 		}
 	}
+	if g.Icon == nil || g.Icon.Color != "teal" {
+		t.Errorf("the group's icon is %+v", g.Icon)
+	}
+	says("Usage: icon GROUP --group", "robin", "icon", "Kart Racer", "--group")
+	says("go with icon GROUP --group", "robin", "icon", "Kart Racer", "--letters")
 	if as(&v, "robin", "pin", "General"); v.Title != "General" || v.PinnedAt == 0 || len(g.Members) != 3 {
 		t.Errorf("%+v, and the group has %+v", v, g.Members)
 	}

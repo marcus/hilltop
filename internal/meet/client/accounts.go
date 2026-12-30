@@ -467,7 +467,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 		if err := rememberDevice(tx); err != nil {
 			return err
 		}
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "previews", "pictures", "around", "chats"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "previews", "pictures", "group_icons", "around", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
@@ -1189,7 +1189,7 @@ func (c *Client) oneSeat(ctx context.Context, acc *AccountState, lc *chatRow, va
 		if err := tx.QueryRow(`SELECT 1 FROM chats WHERE id=? AND seat=?`, lc.ID, lc.Seat).Scan(new(int)); err != nil {
 			return err // a listener, which syncs at the same time, was here first
 		}
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "pictures", "agents"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "pictures", "group_icons", "agents"} {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
 		}
 		tx.Exec(unplaceReplying, lc.ID)

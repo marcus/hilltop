@@ -249,7 +249,7 @@ func (o *olderServer) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err == nil && o.on && r.URL.Path == "/v1/health" {
 		b, _ := io.ReadAll(res.Body)
 		res.Body.Close()
-		b = bytes.Replace(b, []byte(`"pictures":1`), []byte(`"other":1`), 1)
+		b = bytes.Replace(b, []byte(`"pictures":1,"icons":1`), []byte(`"other":1`), 1)
 		res.Body, res.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
 	}
 	return res, err

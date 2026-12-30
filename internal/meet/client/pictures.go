@@ -432,7 +432,7 @@ func (c *Client) pictureAgain(tx *sql.Tx, chat string, drop bool) error {
 	return nil
 }
 
-// wanted is a picture on someone's card that isn't here yet.
+// wanted is a picture on someone's card, or a group's, that isn't here yet.
 type wanted struct {
 	chat *chatRow
 	p    *Picture
@@ -458,6 +458,24 @@ func (c *Client) wantedPictures(only string) (out []wanted) {
 
 func (c *Client) eachPicture(where string, do func(chat string, p *Picture)) error {
 	return c.Store.View(func(tx *sql.Tx) error {
+		icons, err := tx.Query(`SELECT chat, said FROM group_icons WHERE instr(said, '"sha256"')>0`)
+		if err != nil {
+			return err
+		}
+		defer icons.Close()
+		for icons.Next() {
+			var chat, raw string
+			var icon groupIcon
+			if err := icons.Scan(&chat, &raw); err != nil {
+				return err
+			}
+			if json.Unmarshal([]byte(raw), &icon); icon.Picture.valid() {
+				do(chat, icon.Picture)
+			}
+		}
+		if err := icons.Err(); err != nil {
+			return err
+		}
 		rows, err := tx.Query(`SELECT chat, card FROM members WHERE instr(card, '"sha256"')>0 ` + where)
 		if err != nil {
 			return err
@@ -497,7 +515,7 @@ func (c *Client) fetchPicture(ctx context.Context, w wanted) error {
 		return err
 	}
 	return c.Store.Update(func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE chats SET changed=changed+1 WHERE id IN (SELECT chat FROM members WHERE instr(card, ?)>0)`, base64.StdEncoding.EncodeToString(w.p.SHA256))
+		_, err := tx.Exec(`UPDATE chats SET changed=changed+1 WHERE id IN (SELECT chat FROM members WHERE instr(card, ?1)>0 UNION SELECT chat FROM group_icons WHERE instr(said, ?1)>0)`, base64.StdEncoding.EncodeToString(w.p.SHA256))
 		return err
 	})
 }
@@ -525,6 +543,16 @@ func (c *Client) dropPictures() {
 	needed := map[string]bool{c.Store.Config("picture"): true}
 	if c.eachPicture("", func(_ string, p *Picture) { needed[p.hash()] = true }) != nil ||
 		c.Store.View(func(tx *sql.Tx) error {
+			coming, err := idsOf(tx, `SELECT coming FROM group_icons WHERE coming<>''`)
+			if err != nil {
+				return err
+			}
+			for _, raw := range coming {
+				var icon groupIcon
+				if json.Unmarshal([]byte(raw), &icon); icon.Picture != nil {
+					needed[icon.Picture.hash()] = true
+				}
+			}
 			chats, err := idsOf(tx, `SELECT DISTINCT chat FROM pictures`)
 			for _, id := range chats {
 				var all []worn

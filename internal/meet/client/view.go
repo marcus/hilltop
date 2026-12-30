@@ -48,6 +48,9 @@ type ChatView struct {
 	GroupTitle string `json:"group_title,omitempty"`
 	Listed     bool   `json:"listed,omitempty"`
 	Direct     bool   `json:"direct,omitempty"`
+	// Icon is on the first chat of a group, and on a chat by itself, once someone
+	// has chosen one in place of its letters.
+	Icon *IconView `json:"icon,omitempty"`
 	// Asks is the newest question that waits for this person's answer.
 	Asks *Asks `json:"asks,omitempty"`
 }
@@ -911,6 +914,9 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		if r.group {
 			v.Group, v.GroupTitle, v.Listed, v.Direct = groupID(ch.first()), r.groupTitle(tx), ch.Open || ch.Group == "", r.direct()
 			v.AutomaticTitle = v.AutomaticTitle && ch.Group != ""
+		}
+		if ch.Group == "" {
+			v.Icon = c.iconView(tx, ch.ID)
 		}
 		for _, m := range r.members() {
 			if m.State == "in" {

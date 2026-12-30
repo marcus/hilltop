@@ -1080,7 +1080,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 					return err
 				}
 				defer forgetFiles(folders)
-				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM pictures WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM pictures WHERE chat=?`, `DELETE FROM group_icons WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
 			}

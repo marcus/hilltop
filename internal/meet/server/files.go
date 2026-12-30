@@ -46,8 +46,8 @@ type FileStore interface {
 
 type fileRef struct{ chat, id string }
 
-// pos is the post that carries a file, onCard for one on a seat's card, and 0
-// until there is either. next counts the pieces held.
+// pos is the post that carries a file, onCard for one on a seat's card, onIcon
+// for a group's icon, and 0 until there is any of them. next counts the pieces held.
 const fileSchema = `
 CREATE TABLE IF NOT EXISTS files(chat TEXT NOT NULL, id TEXT NOT NULL, seat TEXT NOT NULL, size INTEGER NOT NULL, next INTEGER NOT NULL DEFAULT 0,
   pos INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL, PRIMARY KEY(chat, id));
@@ -55,8 +55,11 @@ CREATE INDEX IF NOT EXISTS files_expires ON files(expires);
 `
 
 // A file on a card has no post and never runs out, so nothing makes room by
-// deleting it either.
-const onCard = -1
+// deleting it either. The same goes for a group's icon.
+const (
+	onCard = -1
+	onIcon = -2
+)
 
 // charge is what a file counts for: its sealed size, and never less than
 // smallestFile, so that thousands of empty ones still add up.
@@ -233,7 +236,7 @@ func carry(tx *sql.Tx, chat, seat string, ids []string) (gone []fileRef, err err
 		if ok && f.size > PictureBytes {
 			return nil, refuse(proto.ErrTooLarge)
 		}
-		if !ok || f.seat != seat || f.pos > 0 || f.next != proto.Pieces(f.size) {
+		if !ok || f.seat != seat || f.pos != 0 && f.pos != onCard || f.next != proto.Pieces(f.size) {
 			return nil, refuse(proto.ErrFileGone)
 		}
 		if _, err := tx.Exec(`UPDATE files SET pos=?, expires=? WHERE chat=? AND id=?`, onCard, int64(math.MaxInt64), chat, id); err != nil {
@@ -241,14 +244,19 @@ func carry(tx *sql.Tx, chat, seat string, ids []string) (gone []fileRef, err err
 		}
 	}
 	keep, _ := json.Marshal(append([]string{}, ids...))
-	rows, err := tx.Query(`DELETE FROM files WHERE chat=? AND seat=? AND pos=? AND id NOT IN (SELECT value FROM json_each(?)) RETURNING id`, chat, seat, onCard, string(keep))
+	return dropped(tx, `DELETE FROM files WHERE chat=? AND seat=? AND pos=? AND id NOT IN (SELECT value FROM json_each(?)) RETURNING chat, id`, chat, seat, onCard, string(keep))
+}
+
+// dropped are the files a statement deletes, which returns their chat and ID.
+func dropped(tx *sql.Tx, delete string, args ...any) (gone []fileRef, err error) {
+	rows, err := tx.Query(delete, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		f := fileRef{chat: chat}
-		if err := rows.Scan(&f.id); err != nil {
+		var f fileRef
+		if err := rows.Scan(&f.chat, &f.id); err != nil {
 			return nil, err
 		}
 		gone = append(gone, f)
@@ -277,20 +285,9 @@ func (d *DB) MayFetch(chat, cred, id string, n int, now int64) error {
 }
 
 func (d *DB) DropFiles(now int64) (gone []fileRef, err error) {
-	err = d.tx(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`DELETE FROM files WHERE expires<=? RETURNING chat, id`, now)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var f fileRef
-			if err := rows.Scan(&f.chat, &f.id); err != nil {
-				return err
-			}
-			gone = append(gone, f)
-		}
-		return rows.Err()
+	err = d.tx(func(tx *sql.Tx) (err error) {
+		gone, err = dropped(tx, `DELETE FROM files WHERE expires<=? RETURNING chat, id`, now)
+		return
 	})
 	return
 }

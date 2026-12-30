@@ -494,7 +494,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 	}
 
-	// Pictures of the members come beside everything else too. Only an app shows
+	// Pictures of the members and groups come beside everything else too. Only an app shows
 	// them. One that can't be had is asked for less and less often.
 	type fetched struct {
 		hash string
@@ -682,7 +682,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				var queued int
 				c.Store.View(func(tx *sql.Tx) error {
-					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent')`, ch.Chat).Scan(&queued)
+					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent') + (SELECT COUNT(*) FROM chats WHERE id=?1 AND `+iconBehindSQL+`)`, ch.Chat).Scan(&queued)
 				})
 				if ch.Chats != 0 && ch.Chats != local.GroupRev {
 					ch.Rev = -1 // the state says which chats there are now

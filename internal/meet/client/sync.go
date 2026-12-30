@@ -340,7 +340,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
 	}
-	if rev < 0 || rev != ch.Rev || (ch.Person == "" && c.loadAccount() != nil) {
+	looked := true
+	c.Store.View(func(tx *sql.Tx) error { looked = ch.Group != "" || iconTx(tx, ch.ID).rev >= ch.Rev; return nil })
+	if rev < 0 || rev != ch.Rev || !looked || (ch.Person == "" && c.loadAccount() != nil) {
 		var st proto.StateResponse
 		if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
 			if refusal(err) == proto.ErrDeviceRemoved {
@@ -389,6 +391,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if err := c.Store.Update(func(tx *sql.Tx) error { return enqueueCardSeat(tx, id) }); err != nil {
 			return err
 		}
+	}
+	if err := c.sendIcon(ctx, ch); err != nil {
+		return err
 	}
 	// What arrived can call for an answer, such as passing on a pause or
 	// moving a replying sign past a message that just landed.
@@ -509,6 +514,11 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		var epoch string
 		if err := tx.QueryRow(`SELECT rev, epoch, card_dirty, seat_ver FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch, &cardDirty, &seatVer); err != nil {
 			return err
+		}
+		if epoch == "" || st.Epoch == epoch {
+			if err := c.hearIcon(tx, ch, st, rev); err != nil {
+				return err
+			}
 		}
 		// Whether a person sits at this seat is settled even by an answer that
 		// says nothing new, since this version may be the first to look. An
@@ -1365,6 +1375,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 			}
 		}
 		if err := c.pictureAgain(tx, ch.ID, false); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE group_icons SET rev=-1, again=1 WHERE chat=?`, ch.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, seat_ver=-1, group_rev=CASE WHEN group_rev<>0 THEN -1 ELSE 0 END, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)

@@ -27,13 +27,14 @@ type GroupView struct {
 	Chats    []string `json:"chats"`              // those this installation is in, the first one first
 	Joinable int      `json:"joinable,omitempty"` // how many open ones it isn't in
 	// AutomaticTitle is true for a group nobody has named, which goes by who is in it.
-	AutomaticTitle bool  `json:"automatic_title,omitempty"`
-	Unread         int   `json:"unread"`
-	PinnedAt       int64 `json:"pinned_at,omitempty"`
-	Since          int64 `json:"since"` // when this installation came to be in it
-	Pending        int   `json:"pending"`
-	Changed        int64 `json:"changed"` // goes up like a chat's
-	Offline        bool  `json:"offline,omitempty"`
+	AutomaticTitle bool      `json:"automatic_title,omitempty"`
+	Icon           *IconView `json:"icon,omitempty"` // in place of its letters
+	Unread         int       `json:"unread"`
+	PinnedAt       int64     `json:"pinned_at,omitempty"`
+	Since          int64     `json:"since"` // when this installation came to be in it
+	Pending        int       `json:"pending"`
+	Changed        int64     `json:"changed"` // goes up like a chat's
+	Offline        bool      `json:"offline,omitempty"`
 }
 
 // Open is the state of an open chat that someone reads without being in it.
@@ -213,7 +214,7 @@ func (c *Client) groupView(first string, offline bool) (*GroupView, error) {
 		return nil, err
 	}
 	v := &GroupView{ID: groupID(first), Title: g.GroupTitle, Server: g.Server, State: g.State, Me: g.Me, Agents: g.Agents, Members: g.Members,
-		General: first, Chats: []string{first}, Since: g.Since, Offline: offline}
+		General: first, Chats: []string{first}, Since: g.Since, Icon: g.Icon, Offline: offline}
 	v.Note = strings.NewReplacer("this chat", "this group", "This chat", "This group").Replace(g.Note)
 	var beside []string
 	if err := c.Store.View(func(tx *sql.Tx) (err error) {

@@ -38,6 +38,8 @@ var boolFlags = map[string]bool{
 	"several":        true,
 	"pass":           true,
 	"take-back":      true,
+	"group":          true,
+	"letters":        true,
 }
 
 var valueFlags = map[string]bool{
@@ -78,6 +80,7 @@ var valueFlags = map[string]bool{
 	"words":       true,
 	"choice":      true,
 	"group-title": true,
+	"color":       true,
 }
 
 // topics are what `help TOPIC` says about something that isn't one command.
@@ -362,12 +365,14 @@ chat has. On a device link from device-link, --name is optional and --agent is
 not allowed.`,
 	},
 	"icon": {
-		flags: []string{"picture"},
+		flags: []string{"picture", "group", "color", "letters"},
 		help: `Usage:
   PROG icon ICON
   PROG icon CHAT ICON [--as AGENT]
   PROG icon --picture FILE
   PROG icon CHAT --picture FILE [--as AGENT]
+  PROG icon GROUP --group --picture FILE [--as AGENT]
+  PROG icon GROUP --group --color COLOR | --letters [--as AGENT]
 
 Set your usual icon across chats, or set the icon for one chat, group or agent.
 
@@ -375,7 +380,12 @@ Set your usual icon across chats, or set the icon for one chat, group or agent.
 out square and made small, and nothing else in the file goes along, such as
 where a photo was taken. Everyone in the chat sees it, inside a circle for a
 person and four lobes for an agent, so keep what matters away from the corners.
-Choosing a drawn icon takes it off again.`,
+Choosing a drawn icon takes it off again.
+
+--group is for the group's own icon, or that of a chat by itself, which anyone
+in it may change. It shows in a rounded square. --color goes back to the
+letters, on orange, purple, teal, blue, pink, brown, green or indigo. --letters
+goes back to them on their usual color.`,
 	},
 	"chats": {
 		flags: []string{"by-use"},

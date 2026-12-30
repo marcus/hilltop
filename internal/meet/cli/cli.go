@@ -118,6 +118,8 @@ People and chats
   name [NAME]                  Show or set the person's name in every chat.
   icon [CHAT] ICON             Choose a drawn icon, such as bird-3.
   icon [CHAT] --picture FILE   Use a picture as the icon.
+  icon GROUP --group --picture FILE
+                               The group's own icon, for everyone in it.
   links, revoke, rename, pin, unpin, remove, leave, forget
 
 More
@@ -524,6 +526,26 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(v, func() { printChat(stdout, *v); welcome(stdout, name, *v, a.flags["agent"]) })
 	case "icon":
+		if a.flags["group"] != "" {
+			ways := 0
+			for _, f := range []string{"picture", "color", "letters"} {
+				if a.flags[f] != "" {
+					ways++
+				}
+			}
+			if len(a.pos) != 2 || ways != 1 {
+				return usage("Usage: icon GROUP --group --picture FILE, --color COLOR or --letters.")
+			}
+			return whole(func(ref string) (*client.ChatView, error) {
+				if file := a.flags["picture"]; file != "" {
+					return c.SetGroupPicture(ctx, ref, as, file)
+				}
+				return c.SetGroupColor(ctx, ref, as, a.flags["color"])
+			})
+		}
+		if a.seen["color"] || a.seen["letters"] {
+			return usage("--color and --letters go with icon GROUP --group.")
+		}
 		if file := a.flags["picture"]; a.seen["picture"] {
 			if file == "" || len(a.pos) > 2 {
 				return usage("Usage: icon [CHAT] --picture FILE.")

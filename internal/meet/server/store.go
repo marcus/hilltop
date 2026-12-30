@@ -704,6 +704,10 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			}
 		} else {
 			tx.QueryRow(`SELECT chats, agent FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats, &r.Agent)
+			var err error
+			if r.Icon, err = iconOf(tx, chat); err != nil {
+				return err
+			}
 		}
 		// Seats that ended before this one could see are none of its business.
 		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place, since FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
@@ -1378,7 +1382,7 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			// they are back, which may be before the first sweep has noticed.
 			var hasFiles bool
 			if hasFiles, err = hasColumn(tx, "files", "pos"); err == nil && hasFiles {
-				_, err = tx.Exec(`DELETE FROM files WHERE pos=?`, onCard)
+				_, err = tx.Exec(`DELETE FROM files WHERE pos IN (?,?)`, onCard, onIcon)
 			}
 		}
 		if err == nil {

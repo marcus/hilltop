@@ -24,13 +24,14 @@ type GroupStore interface {
 	StartChat(group, cred string, r proto.StartChat, now int64) (Change, error)
 	GivePlaces(chat, cred string, places []proto.Place, now int64) (Change, error)
 	PutAbout(chat, cred string, about proto.Sealed) (Change, error)
+	PutIcon(chat, cred string, r proto.PutIcon, now int64) (at int64, c Change, err error)
 	GroupChats(group, cred string) (proto.GroupChats, error)
 	// Read is Watch for someone who may also be only looking into an open chat.
 	Read(chat, cred string) (seat string, c Change, err error)
 }
 
 func migrateGroups(db *sql.DB) error {
-	for _, stmt := range []string{
+	for _, stmt := range append([]string{
 		`ALTER TABLE chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`,
@@ -49,7 +50,7 @@ func migrateGroups(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS chats_grp ON chats(grp) WHERE grp<>''`,
 		`CREATE INDEX IF NOT EXISTS log_place ON log(chat, place) WHERE place<>''`,
 		`CREATE INDEX IF NOT EXISTS log_joined ON log(chat, seat) WHERE kind='joined'`,
-	} {
+	}, iconColumns...) {
 		if _, err := db.Exec(stmt); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
 		}
