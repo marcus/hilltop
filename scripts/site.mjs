@@ -78,7 +78,7 @@ if (testflight && !code.includes(`data-opens="${testflight}"`)) {
   console.error('site/testflight.svg is a code for another link. Make it again for ' + testflight)
   process.exit(1)
 }
-const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'valley-clear.webp', 'letter.webp', 'site.css', 'home.js', 'scene.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
+const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'valley-clear.webp', 'letter.webp', 'site.css', 'home.js', 'scene.js', 'chat.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
 const forLinux = released && linux !== '', forWindows = released && windows !== '', forAndroid = released && android !== ''

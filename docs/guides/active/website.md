@@ -83,4 +83,6 @@ The homepage shows one big button, for the device someone is on, and the others 
 
 The letter is a picture of its own over `valley-clear.webp`, and `scene.js` flies it along the `#air` path. It goes when someone downloads or copies something, and anyone can carry it to a door. With less motion it stays where it is and only the windows light up. The join page keeps `valley.webp`, with the letter painted in.
 
+The example chat is made of ordinary HTML with the app’s colors. It’s close to the app and needs no update when the app changes. `chat.js` plays it once when it comes into view, and `then` lists what happens and when. Without scripts or with less motion, the whole chat is there from the start.
+
 The Clearing mark was designed for Hilltop. The valley illustration was generated for this site with GPT Image 2.6. Interface glyphs come from Roc, under the same MIT license as Hilltop.

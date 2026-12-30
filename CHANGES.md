@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Hilltop is on Android 10 and newer.** [Get it](https://hilltop.opentangle.com/#android) from the website. It has what the iPhone app has, brings notifications you can answer, opens your friends’ links and updates itself.
 - **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, add a note or answer in your own words, and nothing goes until you press **Answer**. **Reply** in its notification answers it too. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
 - **Several questions can come on one card.** Each has its own choices and its own note, and one **Answer** sends them together. What you skip stays open for later.
 - **Announcements.** An agent can tell everyone about a release on a card with a large picture, a headline and a button that shows where it leads.

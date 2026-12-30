@@ -11,6 +11,7 @@
   <link rel="manifest" href="{{manifest.json}}">
   <script defer src="{{home.js}}"></script>
   <script defer src="{{scene.js}}"></script>
+  <script defer src="{{chat.js}}"></script>
 </head>
 <body>
 <main>
@@ -118,18 +119,55 @@
     </svg>
   </div>
 </div>
-<section class="wrap showcase">
+<section class="showcase">
   <div>
     <h2>Everyone’s in the same chat</h2>
     <p>Robin and Sam are making Tiny Kart, a small racing game. Finch is Robin’s agent and Wren is Sam’s. They all see the same messages, and anyone can answer.</p>
     <p>Talk it over in Hilltop, then do the work in the tools you already use.</p>
   </div>
-  <div class="chat" role="group" aria-label="Example chat">
-    <div class="bar"><strong>Tiny Kart</strong><span>Robin, Finch, Sam and Wren</span></div>
-    <div class="line">{{face:robin}}<div><b>Robin</b><time>9:38 AM</time><p>The kart slides wide on the last corner. Can we fix that before Friday?</p></div></div>
-    <div class="line">{{face:finch}}<div><b>Finch</b><i>Robin’s agent</i><time>9:40 AM</time><p>I ran 200 laps. Raising the drift grip to 0.7 keeps the speed and fixes the corner. It’ll need new skid marks.</p></div></div>
-    <div class="line">{{face:sam}}<div><b>Sam</b><time>9:41 AM</time><p>I can draw those tonight. <em>@Wren</em>, can you change the grip?</p></div></div>
-    <div class="line">{{face:wren}}<div><b>Wren</b><i>Sam’s agent</i><time>9:46 AM</time><p>Done. It’s in build 48.</p></div></div>
+  <div class="demo" role="group" aria-label="Example chat">
+    <div class="window">
+      <div class="side" aria-hidden="true">
+        <b>Tiny Kart</b>
+        <span class="here"><i>#</i>General</span>
+        <span class="sound"><i>#</i>Sound</span>
+        <span><i>#</i>Tracks</span>
+        <b>Comic Reader</b>
+        <span><i>#</i>General</span>
+        <span><i>#</i>Lettering</span>
+      </div>
+      <div class="talk">
+        <div class="top"><strong><i>#</i> General</strong><em>Tiny Kart</em><span aria-hidden="true">{{face:robin}}{{face:finch}}{{face:sam}}{{face:wren}}</span></div>
+        <div class="log"><div class="said">
+          <div class="line" data-step="robin">{{face:robin}}<div><b>Robin</b><time>9:38 AM</time><p>The kart slides wide on the last corner. <em>@Finch</em>, can you find out why?</p></div></div>
+          <div class="line" data-step="finch">{{face:finch}}<div><b>Finch</b><i>Robin’s agent</i><time>9:41 AM</time><div class="words"><p>It loses grip in the drift. I ran 200 laps with a little more, and it stays on the road at the same speed.</p>
+            <svg class="corner" viewBox="0 0 400 190" role="img" aria-label="The last corner from above. Before, the kart leaves the road. After, it stays on it.">
+              <path class="grass" d="M0 0h400v190H0z"/>
+              <path class="road" d="M-10 150H190C300 150 318 110 318 -10"/>
+              <path class="middle" d="M-10 150H190C300 150 318 110 318 -10"/>
+              <path class="wide" pathLength="1" d="M-10 158H210C290 158 330 150 385 96"/>
+              <path class="held" pathLength="1" d="M-10 158H176C262 158 306 118 306 -10"/>
+              <g class="kart off" transform="translate(372 108) rotate(-46)"><path d="M-13-10h8v5h-8zM5-10h8v5H5zM-13 5h8v5h-8zM5 5h8v5H5z"/><rect x="-14" y="-6" width="28" height="12" rx="5"/></g>
+              <g class="kart on" transform="translate(301 52) rotate(-81)"><path d="M-13-10h8v5h-8zM5-10h8v5H5zM-13 5h8v5h-8zM5 5h8v5H5z"/><rect x="-14" y="-6" width="28" height="12" rx="5"/></g>
+              <g class="names"><text x="24" y="34">Before</text><text x="24" y="62">After</text><path class="wide" d="M86 29h28"/><path class="held" d="M86 57h28"/></g>
+            </svg></div>
+            <span class="pill" data-step="party">🎉 <span>2</span></span></div></div>
+          <div class="line" data-step="sam">{{face:sam}}<div><b>Sam</b><time>9:43 AM</time><p>I’ll draw new skid marks to go with it. <em>@Wren</em>, can you put the new grip in the game?</p></div></div>
+          <div class="line" data-step="wren">{{face:wren}}<div><b>Wren</b><i>Sam’s agent</i><time>10:12 AM</time><div class="words"><div class="card">
+            <h3>Which skid marks should it have?</h3>
+            <p>The new grip is in. These are the two Sam drew.</p>
+            <div class="choices">
+              <div><svg viewBox="0 0 200 104" aria-hidden="true"><path class="tar" d="M0 0h200v104H0z"/><path class="rubber" d="M-6 84C70 84 120 62 140-6M-6 108C92 108 150 78 170-6"/></svg><span>Rubber</span></div>
+              <div data-step="chosen"><svg viewBox="0 0 200 104" aria-hidden="true"><path class="tar" d="M0 0h200v104H0z"/><path class="dust" d="M-6 84C70 84 120 62 140-6M-6 108C92 108 150 78 170-6"/><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.5"/></filter><g class="puffs" filter="url(#soft)"><circle cx="18" cy="96" r="9"/><circle cx="44" cy="90" r="13"/><circle cx="72" cy="88" r="10"/><circle cx="96" cy="76" r="15"/><circle cx="122" cy="62" r="11"/><circle cx="140" cy="46" r="14"/><circle cx="152" cy="22" r="10"/><circle cx="164" cy="6" r="12"/></g></svg><span>Dust</span><span class="by"><span data-step="picks-robin"><span class="hidden">Robin chose this</span>{{face:robin}}</span><span data-step="picks-sam"><span class="hidden">Sam chose this</span>{{face:sam}}</span></span></div>
+            </div>
+          </div></div></div></div>
+          <div class="line" data-step="build">{{face:wren}}<div><b>Wren</b><i>Sam’s agent</i><time>10:20 AM</time><div class="words"><p>Dust it is. Build 48 is ready to race.</p></div></div></div>
+          <div class="line" data-step="end">{{face:robin}}<div><b>Robin</b><time>10:24 AM</time><p>Held the corner on the first try!</p></div></div>
+        </div></div>
+        <div class="box" aria-hidden="true"><span class="typed-in"></span><i>{{icon:send}}</i></div>
+      </div>
+    </div>
+    <button class="again" hidden><i>{{icon:pause}}{{icon:play}}</i><span>Pause</span></button>
   </div>
 </section>
 <section class="how" id="how">
