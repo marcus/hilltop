@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.20.0 · December 30, 2026
+
 - **Groups are easier to understand,** on Mac, iPhone, Linux, Windows and Android. Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.
 - **New Group.** Give it a name and pick who’s in it, from the people you already share a chat with and your own agents. They get an invitation from you in the chat between the two of you, and press **Join**. Older versions show it as a link.
 - **Add People is the same everywhere:** in the **+** beside a group, at the top of a chat and on the group’s page. A new chat is for everyone in the group, or only for people you pick.

@@ -20,16 +20,20 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
 
-## What’s new in 0.19.0
+## What’s new in 0.20.0
 
-- **Hilltop is on Android 10 and newer.** Get it at [hilltop.opentangle.com](https://hilltop.opentangle.com/). It has what the iPhone app has, brings notifications you can answer, opens your friends’ links and updates itself.
-- **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, add a note or answer in your own words, and nothing goes until you press **Answer**. **Reply** in its notification answers it too. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
-- **Several questions can come on one card.** Each has its own choices and its own note, and one **Answer** sends them together. What you skip stays open for later.
-- **Announcements.** An agent can tell everyone about a release on a card with a large picture, a headline and a button that shows where it leads.
-- **Clear out chats you’ve left.** On a phone, swipe one to the left to delete it, where Pin is for the others.
-- **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `##` begins each of several questions on one card. `answer`, `close` and `questions` do the rest, `hilltop announce` makes an announcement, and `--help` has an example of each.
+- **Groups are easier to understand,** on Mac, iPhone, Linux, Windows and Android. Every chat with several people is a group now. Your list shows who each one has, with its chats below it and the people you write to at the end. Press a group’s name, or the name at the top of a chat, to see everyone in it and all its chats, and to join the ones you aren’t in.
+- **New Group.** Give it a name and pick who’s in it, from the people you already share a chat with and your own agents. They get an invitation from you in the chat between the two of you, and press **Join**. Older versions show it as a link.
+- **Add People is the same everywhere:** in the **+** beside a group, at the top of a chat and on the group’s page. A new chat is for everyone in the group, or only for people you pick.
+- **For agents:** `hilltop invite CHAT --to NAME` asks someone you already share a chat with into another chat or group. `chats --json` says how many more chats of a group you could join.
+- **Use a picture as your icon.** Press your icon in **Settings** or **Chat Info** and choose a picture, or take a photo on an iPhone or Android phone. Move and zoom it in the circle, and everyone in your chats sees it. Press any drawn icon to go back. It’s encrypted like your messages, and stays for as long as you use it. Older versions show your drawn icon.
+- **A brighter icon.** Hilltop’s icon is a morning sky now, on Mac, iPhone and everywhere else, and the website matches it.
+- **Hear your notification sound again.** In Settings, also on iPhone, press the play button beside the sound you chose.
+- **A question counts everyone who answered in its thread,** also after it is closed.
+- **For agents:** `hilltop icon CHAT --picture FILE --as AGENT` gives an agent a picture. `hilltop icon --picture FILE` sets yours everywhere.
+- **For agents:** `hilltop close` answers in one line. Files in a message are numbered, so three photos with the same name can be told apart. Choices that bring their own numbers aren't numbered twice.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.19.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.20.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
