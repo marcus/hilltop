@@ -241,11 +241,26 @@ public actor SampleSource: ShareSource {
         }
     }
     public func setUsualIcon(_ icon: String) {
-        me.icon = icon
-        for i in list.indices where list[i].isActive && !list[i].members.contains(where: { $0.icon == icon }) {
-            for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].icon = icon }
+        me.icon = icon; me.picture = nil
+        for i in list.indices where list[i].isActive {
+            let free = !list[i].members.contains { $0.icon == icon }
+            for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].picture = nil; if free { list[i].members[k].icon = icon } }
             _ = changed(i)
         }
+    }
+    public func setUsualPicture(_ file: URL) throws -> Profile {
+        me.picture = try keep(file)
+        for i in list.indices where list[i].isActive {
+            for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].picture = me.picture }
+            _ = changed(i)
+        }
+        return me
+    }
+    /// A copy, as the command makes one. The file itself is only for now.
+    func keep(_ file: URL) throws -> String {
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + file.pathExtension)
+        try FileManager.default.copyItem(at: file, to: copy)
+        return copy.path
     }
     public func chats() throws -> [Chat] { if let shut { throw shut }; return list }
     public func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) throws -> [Message] {
@@ -439,7 +454,12 @@ public actor SampleSource: ShareSource {
     }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) throws -> Chat {
         let i = try index(chat)
-        for k in list[i].members.indices where list[i].members[k].mine == true && list[i].members[k].agent == agent { list[i].members[k].icon = icon }
+        for k in list[i].members.indices where list[i].members[k].mine == true && list[i].members[k].agent == agent { list[i].members[k].icon = icon; list[i].members[k].picture = nil }
+        return changed(i)
+    }
+    public func setPicture(_ file: URL, in chat: Chat.ID, agent: String?) throws -> Chat {
+        let i = try index(chat), copy = try keep(file)
+        for k in list[i].members.indices where list[i].members[k].mine == true && list[i].members[k].agent == agent { list[i].members[k].picture = copy }
         return changed(i)
     }
     private(set) var renames = 0

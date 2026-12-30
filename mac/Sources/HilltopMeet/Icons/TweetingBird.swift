@@ -14,7 +14,7 @@ struct TweetingBird: View {
     }
 
     var body: some View {
-        if !motion.reduced, let entry = IconCatalog.entry(named: icon.name), let bird = BirdArt(rawValue: entry.subject) {
+        if !motion.reduced, icon.picture ?? "" == "", let entry = IconCatalog.entry(named: icon.name), let bird = BirdArt(rawValue: entry.subject) {
             animated(bird)
         } else { icon.modifier(LandsOnce(isNew: greets != nil)) }
     }

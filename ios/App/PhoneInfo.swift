@@ -23,7 +23,9 @@ struct PhoneInfo: View {
                     switch page {
                     case .icons(let id):
                         let room = store.group(id)?.room ?? chat
-                        IconGrid(current: room.me?.icon, taken: Set(room.others.compactMap(\.icon))) { icon in Task { if let id { await store.setIcon(icon, inGroup: id) } else { await store.setIcon(icon) } } }
+                        IconGrid(current: room.me?.picture == nil ? room.me?.icon : nil, taken: Set(room.others.compactMap(\.icon))) { file in
+                            Task { if let id { await store.setPicture(file, inGroup: id) } else { await store.setPicture(file) } }
+                        } choose: { icon in Task { if let id { await store.setIcon(icon, inGroup: id) } else { await store.setIcon(icon) } } }
                     case .group(let id): if let group = store.group(id) { InfoPage(store: store, chat: group.room, ofGroup: group) }
                     }
                 }

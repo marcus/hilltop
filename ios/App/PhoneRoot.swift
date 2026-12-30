@@ -256,7 +256,7 @@ private struct ChatList: View {
         .searchable(text: $store.search).searchFocused($searching)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36) }.buttonStyle(.plain).accessibilityLabel("Settings")
+                Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36, picture: store.profile.picture) }.buttonStyle(.plain).accessibilityLabel("Settings")
             }.sharedBackgroundVisibility(.hidden)
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
             ToolbarSpacer(.fixed, placement: .bottomBar)

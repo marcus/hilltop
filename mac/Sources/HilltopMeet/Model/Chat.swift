@@ -11,6 +11,8 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var label: String
     /// A short name that `IconCatalog` knows how to draw.
     public var icon: String?
+    /// Where the picture they have in place of the icon is. Empty while it is on its way.
+    public var picture: String?
     public var kind: Kind
     public var owner: String?
     public var mine: Bool?
@@ -33,10 +35,10 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var isMe: Bool { mine == true && kind == .person }
     public var isMyAgent: Bool { mine == true && kind == .agent }
 
-    public init(seat: String, agent: String? = nil, name: String, label: String? = nil, icon: String? = nil, kind: Kind, owner: String? = nil,
+    public init(seat: String, agent: String? = nil, name: String, label: String? = nil, icon: String? = nil, picture: String? = nil, kind: Kind, owner: String? = nil,
                 mine: Bool = false, state: String = "in", invitedBy: String? = nil, readTo: Int64 = 0, canRemove: Bool = false,
                 deviceId: String? = nil, deviceName: String? = nil, replying: [Replying]? = nil) {
-        self.seat = seat; self.agent = agent; self.name = name; self.icon = icon; self.kind = kind; self.owner = owner
+        self.seat = seat; self.agent = agent; self.name = name; self.icon = icon; self.picture = picture; self.kind = kind; self.owner = owner
         self.label = label ?? owner.map { "\(name) (\($0)’s agent)" } ?? name
         self.mine = mine; self.state = state; self.invitedBy = invitedBy; self.readTo = readTo; self.canRemove = canRemove
         self.deviceId = deviceId; self.deviceName = deviceName; self.replying = replying
@@ -227,6 +229,8 @@ public struct Profile: Codable, Equatable, Sendable {
     public var name: String
     /// Your usual icon, once you've chosen one.
     public var icon: String?
+    /// Where the picture you have in place of it is.
+    public var picture: String?
     public var server: String
 }
 

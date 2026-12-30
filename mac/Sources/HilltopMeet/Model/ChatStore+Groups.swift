@@ -177,6 +177,10 @@ extension ChatStore {
     }
     func setPinned(group id: ChatGroup.ID, _ on: Bool) { Task { await change(id) { try await self.source.pin(group: id, on) } } }
     func setIcon(_ icon: String, inGroup id: ChatGroup.ID) async { keep.icon = icon; await change(id) { try await self.source.setIcon(icon, inGroup: id) } }
+    func setPicture(_ file: URL, inGroup id: ChatGroup.ID) async {
+        await change(id) { try await self.source.setPicture(file, inGroup: id) }
+        try? FileManager.default.removeItem(at: file)
+    }
     func remove(_ member: Member, fromGroup id: ChatGroup.ID) async {
         guard member.isMyAgent, let general = group(id)?.general else { return await change(id) { try await self.source.remove(seat: member.seat, fromGroup: id) } }
         // An agent of yours goes from all its chats together with the first one, and you stay.

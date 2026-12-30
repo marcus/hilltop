@@ -107,7 +107,7 @@ struct PhoneMessage: View {
     }
     private var face: some View {
         // The icon someone has now, or the one they left with.
-        MemberIcon(name: message.from.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: message.from?.agent == nil ? .person : .agent, size: icon)
+        MemberIcon(author: message.from, in: chat, size: icon)
     }
     private var name: some View {
         Text(isMe ? "You" : message.from?.name ?? "Former member").font(.name).foregroundStyle(Color(isMe ? theme.accent : theme.ink))

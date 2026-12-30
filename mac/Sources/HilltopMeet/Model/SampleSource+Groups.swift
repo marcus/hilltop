@@ -68,10 +68,17 @@ extension SampleSource {
     public func rename(group: ChatGroup.ID, to title: String) throws -> ChatGroup { let i = try groupIndex(group); circles[i].title = title; return changed(group: i) }
     public func pin(group: ChatGroup.ID, _ on: Bool) throws -> ChatGroup { let i = try groupIndex(group); circles[i].pinnedAt = on ? now().milliseconds : nil; return changed(group: i) }
     public func setIcon(_ icon: String, inGroup group: ChatGroup.ID) throws -> ChatGroup {
+        try dress(group) { $0.icon = icon; $0.picture = nil }
+    }
+    public func setPicture(_ file: URL, inGroup group: ChatGroup.ID) throws -> ChatGroup {
+        let copy = try keep(file)
+        return try dress(group) { $0.picture = copy }
+    }
+    private func dress(_ group: ChatGroup.ID, _ change: (inout Member) -> Void) throws -> ChatGroup {
         let i = try groupIndex(group)
-        for k in circles[i].members.indices where circles[i].members[k].isMe { circles[i].members[k].icon = icon }
+        for k in circles[i].members.indices where circles[i].members[k].isMe { change(&circles[i].members[k]) }
         for c in list.indices where list[c].group == group {
-            for k in list[c].members.indices where list[c].members[k].isMe { list[c].members[k].icon = icon }
+            for k in list[c].members.indices where list[c].members[k].isMe { change(&list[c].members[k]) }
             _ = changed(c)
         }
         return changed(group: i)

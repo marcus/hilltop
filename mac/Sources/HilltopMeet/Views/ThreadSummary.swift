@@ -78,8 +78,9 @@ private struct ThreadFaces: View {
 }
 
 extension MemberIcon {
-    /// The icon someone has now, or the one they left with.
-    init(author: Author?, in chat: Chat, size: CGFloat) {
-        self.init(name: author.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: author?.agent == nil ? .person : .agent, size: size)
+    /// What someone has now, or the icon they left with.
+    init(author: Author?, in chat: Chat?, size: CGFloat) {
+        self.init(name: author.flatMap { chat?.icons[$0.id] ?? $0.icon } ?? "", kind: author?.agent == nil ? .person : .agent, size: size,
+                  picture: author.flatMap { one in chat?.members.first { $0.id == one.id }?.picture })
     }
 }

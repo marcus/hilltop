@@ -1,0 +1,212 @@
+import ImageIO
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The square of a picture that shows in the circle.
+struct Crop: Equatable {
+    static let closest = 4.0
+    let picture: CGSize
+    private(set) var zoom = 1.0
+    /// In the picture's own pixels.
+    private(set) var center: CGPoint
+
+    init(_ picture: CGSize) { self.picture = picture; center = CGPoint(x: picture.width / 2, y: picture.height / 2) }
+
+    var side: CGFloat { min(picture.width, picture.height) / zoom }
+    var square: CGRect { CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side) }
+
+    /// By so much of the circle's width. The picture always fills it.
+    mutating func move(_ x: CGFloat, _ y: CGFloat) { put(CGPoint(x: center.x - x * side, y: center.y - y * side)) }
+    mutating func zoom(to value: Double) { zoom = min(max(value, 1), Self.closest); put(center) }
+    private mutating func put(_ point: CGPoint) {
+        center = CGPoint(x: min(max(point.x, side / 2), picture.width - side / 2), y: min(max(point.y, side / 2), picture.height - side / 2))
+    }
+}
+
+/// A picture someone chose for their icon, on its way in.
+struct ChosenPicture: Identifiable {
+    let id = UUID()
+    let load: @Sendable () async throws -> CGImage
+
+    /// More than this isn't seen, however close someone looks.
+    private static let most = 2048
+    static func file(_ url: URL) -> ChosenPicture {
+        ChosenPicture {
+            let ours = url.startAccessingSecurityScopedResource()
+            defer { if ours { url.stopAccessingSecurityScopedResource() } }
+            return try read(CGImageSourceCreateWithURL(url as CFURL, nil))
+        }
+    }
+    static func data(_ get: @escaping @Sendable () async throws -> Data?) -> ChosenPicture {
+        ChosenPicture { try read(try await get().flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }) }
+    }
+    private static func read(_ source: CGImageSource?) throws -> CGImage {
+        guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: most] as [CFString: Any] as CFDictionary)
+        else { throw ChatProblem(code: "no_picture", message: "Hilltop can’t use this picture. Try another one.") }
+        return image
+    }
+
+    /// The part in the circle, as a file for the command. That makes the small copy that others get.
+    static func cut(_ image: CGImage, _ crop: Crop) throws -> URL {
+        let side = min(Int(crop.side.rounded(.up)), 1024), scale = CGFloat(side) / crop.side
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        guard let on = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw ChatProblem(code: "no_picture", message: "Hilltop can’t use this picture. Try another one.") }
+        on.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); on.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        on.interpolationQuality = .high
+        // Its origin is at the bottom.
+        on.draw(image, in: CGRect(x: -crop.square.minX * scale, y: (crop.square.maxY - crop.picture.height) * scale, width: crop.picture.width * scale, height: crop.picture.height * scale))
+        guard let cut = on.makeImage(), let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
+        CGImageDestinationAddImage(out, cut, nil)
+        guard CGImageDestinationFinalize(out) else { throw CocoaError(.fileWriteUnknown) }
+        return url
+    }
+}
+
+/// Move and zoom the picture in the circle others will see it in.
+struct PictureCrop: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let chosen: ChosenPicture
+    let use: (URL) -> Void
+    @State private var image: CGImage?
+    @State private var crop = Crop(CGSize(width: 1, height: 1))
+    @State private var problem: String?
+
+    var body: some View {
+        #if os(macOS)
+        VStack(spacing: 16) {
+            Text("Move and Zoom").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
+            stage.frame(width: 320, height: 320).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            slider.frame(width: 240)
+            HStack(spacing: 8) {
+                Button("Cancel") { dismiss() }.buttonStyle(ActionButton(primary: false)).keyboardShortcut(.cancelAction)
+                Button("Use Picture", action: finish).buttonStyle(ActionButton()).keyboardShortcut(.defaultAction).disabled(image == nil)
+            }
+        }
+        .padding(20).background(Color(theme.page)).task { await load() }
+        #else
+        NavigationStack {
+            VStack(spacing: 24) {
+                Spacer(minLength: 0)
+                stage.aspectRatio(1, contentMode: .fit).frame(maxWidth: 520)
+                slider.frame(maxWidth: 320).padding(.horizontal, 32)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(theme.page))
+            .navigationTitle("Move and Zoom").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) }
+                ToolbarItem(placement: .confirmationAction) { Button("Use Picture", action: finish).fontWeight(.semibold).buttonStyle(.glassProminent).tint(Color(theme.button)).disabled(image == nil) }
+            }
+        }
+        .task { await load() }
+        #endif
+    }
+
+    private var stage: some View {
+        ZStack {
+            Color(theme.code)
+            if let image { CropStage(image: image, crop: $crop) }
+            else if let problem { Text(problem).font(theme.type.control).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center).padding(24) }
+            else { Wait(fraction: nil, show: true) }
+        }
+    }
+
+    private var slider: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "minus.magnifyingglass").accessibilityHidden(true)
+            Slider(value: Binding { crop.zoom } set: { crop.zoom(to: $0) }, in: 1...Crop.closest) { Text("Zoom") }.labelsHidden()
+            Image(systemName: "plus.magnifyingglass").accessibilityHidden(true)
+        }
+        .foregroundStyle(Color(theme.secondary)).disabled(image == nil)
+    }
+
+    private func load() async {
+        guard image == nil else { return }
+        do {
+            let load = chosen.load
+            let ready = try await Task.detached(priority: .userInitiated) { try await load() }.value
+            crop = Crop(CGSize(width: ready.width, height: ready.height)); image = ready
+        } catch { problem = (error as? ChatProblem)?.message ?? "Hilltop couldn’t get this picture. Check your connection and try again." }
+    }
+
+    private func finish() {
+        guard let image else { return }
+        do { let file = try ChosenPicture.cut(image, crop); dismiss(); use(file) }
+        catch { self.image = nil; problem = "Hilltop couldn’t save this picture. Check that there is room for it and try again." }
+    }
+}
+
+private struct CropStage: View {
+    @Environment(\.theme) private var theme
+    let image: CGImage
+    @Binding var crop: Crop
+    @State private var moved = CGSize.zero
+    @State private var pinched = 1.0
+    @FocusState private var focused: Bool
+    /// It has the keyboard from the start, and shows that once keys are used.
+    @State private var keyed = false
+
+    var body: some View {
+        GeometryReader { room in
+            let circle = min(room.size.width, room.size.height) - 32, scale = circle / crop.side
+            let picture = Image(decorative: image, scale: 1).resizable().interpolation(.high)
+                .frame(width: crop.picture.width * scale, height: crop.picture.height * scale).background(.white)
+            let x = (crop.picture.width / 2 - crop.center.x) * scale, y = (crop.picture.height / 2 - crop.center.y) * scale
+            ZStack {
+                // What stays outside is still there to move in.
+                picture.overlay { Color(theme.overPicture).opacity(0.6) }.offset(x: x, y: y)
+                picture.offset(x: x, y: y).frame(width: circle, height: circle).clipShape(Circle())
+                Circle().strokeBorder(Color(theme.onPicture), lineWidth: focused && keyed ? 3 : 1).frame(width: circle + 2, height: circle + 2)
+            }
+                .frame(width: room.size.width, height: room.size.height).clipped()
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 1)
+                    .onChanged { now in
+                        crop.move((now.translation.width - moved.width) / circle, (now.translation.height - moved.height) / circle)
+                        moved = now.translation
+                    }
+                    .onEnded { _ in moved = .zero }
+                    .simultaneously(with: MagnifyGesture()
+                        .onChanged { crop.zoom(to: crop.zoom * $0.magnification / pinched); pinched = $0.magnification }
+                        .onEnded { _ in pinched = 1 }))
+        }
+        #if os(macOS)
+        .focusable(interactions: .edit).focused($focused).focusEffectDisabled()
+        .onAppear { focused = true }
+        .onChange(of: focused) { _, now in if !now { keyed = true } }
+        .onMoveCommand { way in
+            keyed = true
+            switch way {
+            case .left: crop.move(-0.05, 0)
+            case .right: crop.move(0.05, 0)
+            case .up: crop.move(0, -0.05)
+            case .down: crop.move(0, 0.05)
+            @unknown default: break
+            }
+        }
+        #endif
+        .accessibilityElement().accessibilityLabel("Picture").accessibilityAddTraits(.isImage)
+        .accessibilityActions {
+            Button("Move Left") { crop.move(-0.1, 0) }; Button("Move Right") { crop.move(0.1, 0) }
+            Button("Move Up") { crop.move(0, -0.1) }; Button("Move Down") { crop.move(0, 0.1) }
+        }
+    }
+}
+
+#if os(macOS)
+/// Asks for a picture and lets you move it into the circle.
+struct ChoosesPicture: ViewModifier {
+    @Binding var isPresented: Bool
+    let use: (URL) -> Void
+    @State private var chosen: ChosenPicture?
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.image]) { if case .success(let url) = $0 { chosen = .file(url) } }
+            .sheet(item: $chosen) { PictureCrop(chosen: $0, use: use).modifier(Themed()) }
+    }
+}
+#endif

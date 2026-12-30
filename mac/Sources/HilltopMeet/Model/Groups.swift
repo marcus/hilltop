@@ -84,6 +84,7 @@ public protocol GroupSource: Sendable {
     func rename(group: ChatGroup.ID, to title: String) async throws -> ChatGroup
     func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup
     func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup
+    func setPicture(_ file: URL, inGroup group: ChatGroup.ID) async throws -> ChatGroup
     /// Leaves all its chats too.
     func leave(group: ChatGroup.ID) async throws -> ChatGroup
     func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup
@@ -110,6 +111,7 @@ extension CommandSource {
     public func rename(group: ChatGroup.ID, to title: String) async throws -> ChatGroup { try await after(["rename", group, "--", title]) }
     public func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup { try await after([on ? "pin" : "unpin", group]) }
     public func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["icon", group, icon]) }
+    public func setPicture(_ file: URL, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["icon", group, "--picture=" + file.path]) }
     public func leave(group: ChatGroup.ID) async throws -> ChatGroup { try await after(["leave", group]) }
     public func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["remove", group, seat]) }
     public func forget(group: ChatGroup.ID) async throws { struct Done: Decodable {}; let _: Done = try await run(["forget", group]) }

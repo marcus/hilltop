@@ -100,12 +100,12 @@ private struct Entry: View {
     @Environment(\.theme) private var theme
     let label: String
     @Binding var text: String
-    var icon: String?
+    var icon: String?, picture: String?
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
-            if let icon { MemberIcon(name: icon, kind: .person, size: 36) }
+            if let icon { MemberIcon(name: icon, kind: .person, size: 36, picture: picture) }
             TextField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary))).foregroundStyle(Color(theme.ink)).focused($focused)
         }
         .padding(.leading, icon == nil ? 20 : 7).padding(.trailing, 16).frame(minHeight: 50)
@@ -146,7 +146,7 @@ private struct Start: View {
             }
             if store.isNew { ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) } }
             if asksName {
-                Entry(label: "Your name", text: $store.keep.name, icon: store.usualIcon())
+                Entry(label: "Your name", text: $store.keep.name, icon: store.usualIcon(), picture: store.profile.picture)
                     .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.go).focused($focus, equals: .name).onSubmit(start)
             }
             if asksTitle { Entry(label: "Chat name (optional)", text: $store.keep.newTitle).submitLabel(.go).focused($focus, equals: .title).onSubmit(start) }
@@ -431,7 +431,7 @@ private struct Join: View {
             let ownDevice = invitation.ownDevice == true
             Welcome(title: invitation.text ?? (ownDevice ? "Open this chat on this device" : "\(invitation.inviter) invited you to a chat"), face: invitation.face, problem: joining.problem) {
                 if !ownDevice {
-                    Entry(label: "Your name", text: $store.keep.name, icon: joining.icon)
+                    Entry(label: "Your name", text: $store.keep.name, icon: joining.icon, picture: store.profile.picture)
                         .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.join).focused($focused).onSubmit(join)
                 }
                 Proceed(

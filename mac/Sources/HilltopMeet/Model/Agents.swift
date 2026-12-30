@@ -6,6 +6,8 @@ public struct MyAgent: Codable, Identifiable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var icon: String?
+    /// Where the picture it has in place of that is.
+    public var picture: String?
     /// The name of the device it lives on.
     public var device: String?
     /// On this one.
@@ -25,7 +27,7 @@ public struct MyAgent: Codable, Identifiable, Equatable, Sendable {
     private static let device = "device"
     #endif
     /// As a member, for all that shows one.
-    var member: Member { Member(seat: "mine", agent: name, name: name, icon: icon, kind: .agent, mine: true) }
+    var member: Member { Member(seat: "mine", agent: name, name: name, icon: icon, picture: picture, kind: .agent, mine: true) }
 }
 
 public protocol AgentSource: Sendable {

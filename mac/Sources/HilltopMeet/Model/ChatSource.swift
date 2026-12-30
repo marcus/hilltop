@@ -6,6 +6,7 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     /// Your name and your usual icon, in every chat and the ones to come. Where someone else has the icon, you keep yours.
     func setName(_ name: String) async throws
     func setUsualIcon(_ icon: String) async throws
+    func setUsualPicture(_ file: URL) async throws -> Profile
 
     func chats() async throws -> [Chat]
     /// What shows in the chat, or one thread: the newest messages, or those before a position, oldest first.
@@ -47,6 +48,7 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     func look(at link: String) async throws -> Invitation
     func join(_ link: String, name: String, icon: String) async throws -> Chat
     func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat
+    func setPicture(_ file: URL, in chat: Chat.ID, agent: String?) async throws -> Chat
 
     /// What notifies you in a chat, after a change if there is one.
     func attention(in chat: Chat.ID, _ change: AttentionChange?) async throws -> Attention

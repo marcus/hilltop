@@ -20,7 +20,7 @@ struct FoundRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Self.gap) {
-            MemberIcon(name: chat?.icons[found.from.id] ?? found.from.icon ?? "", kind: found.from.agent == nil ? .person : .agent, size: Self.icon).padding(.top, 1)
+            MemberIcon(author: found.from, in: chat, size: Self.icon).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 if stacks { name; time } else { HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 0); time.layoutPriority(1) } }
                 Text(place).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(stacks ? 3 : 1)

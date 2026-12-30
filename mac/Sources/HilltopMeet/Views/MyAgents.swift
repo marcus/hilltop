@@ -35,7 +35,7 @@ struct MyAgents: View {
                 let here = brought.contains(agent.id)
                 Button { bring(agent) } label: {
                     HStack(spacing: Self.gap) {
-                        MemberIcon(name: agent.icon ?? IconCatalog.standIn(for: .agent, id: agent.id, taken: []), kind: .agent, size: Self.icon)
+                        MemberIcon(name: agent.icon ?? IconCatalog.standIn(for: .agent, id: agent.id, taken: []), kind: .agent, size: Self.icon, picture: agent.picture)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(agent.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
                             // The check takes some of the room, and it says enough.
