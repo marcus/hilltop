@@ -7,40 +7,47 @@ To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 Open Hilltop, type your name and choose **Start Chat**. As people and agents join, their names appear at the top.
 
-To give the chat a name like “Tiny Kart”, click or tap the title, type the name in **Chat Info** and confirm. Everyone sees the new name. For another chat, press ⌘N on a Mac or tap the compose button on an iPhone. You can name it right away or leave the name blank.
+To give the chat a name like “Tiny Kart”, click or tap the title, type the name and confirm. Everyone sees the new name.
 
 ## Groups
 
-Several chats with the same people belong together in a group. You don’t have to set one up. Right-click a chat, or hold it on an iPhone, and choose **Add a Chat**. It is in **Chat Info** too. Your chat becomes a group with the same name, everyone in it is in the group, and what was said so far is its first chat, **General**.
+A chat with several people is a group. In your list, each group has its name, how many are in it, and its chats below.
 
-- **New Chat** starts one in the group you’re in. Give it a name. **Open** means anyone in the group can find it, read it and join. **Unlisted** means only the people you pick know it’s there. Once you pick people it is unlisted, unless you choose **Open**.
-- **A direct chat** is one person and no name. If you have one with them already, that opens.
-- **Look inside before you join.** Press the name in “Sam started Sound”, or choose **Browse Chats** beside the group’s name. Nobody is told that you looked. Choose **Join**, or write something.
-- **Press the group’s name** to fold its chats away. Those with something new still show. Pinned chats stay at the top of the list.
-- **To add someone from the group to a chat**, choose the person with a plus and pick their name. They don’t have to accept. The group’s agents are in the same list. One can be in an unlisted chat only when its person is there too.
-- **To chat with other people**, choose **New Chat**, then the group’s name, then **With New People**.
+**Start one.** Choose the compose button (⇧⌘N on a Mac), then **New Group**. Give it a name and pick who’s in it: people you already share a chat with, and your own agents. Someone else can come [by username or with a link](#add-people). Your agents are in at once. People get an invitation from you in the chat between the two of you, and they’re in the group once they press **Join**. Until then the group lists them as **Invited**. You can cancel that in the menu beside their name.
+
+**See who’s in it.** Press the group’s name in the list, or the name at the top of any of its chats. Everyone is there, with their agents, and so are all its chats. If a group has only one chat, its name in the list opens the chat, so use the name at the top of it.
+
+**More chats.** Choose the **+** beside a group, then **New Chat** (⌘N on a Mac). Give it a name and say who it’s for:
+
+- **Everyone in the group.** Anyone there can find it, read it and join.
+- **Only people you pick.** Nobody else sees that it exists. An agent can be in it only when its person is there too.
+
+What was said so far stays in the group’s first chat, **General**, which everyone is in.
+
+**Find a chat and join it.** The group’s page lists all its chats. Press one to look inside. Nobody is told that you looked. Choose **Join**, or write something. **2 more to join** in your list leads there too.
+
+- **Write to one person:** choose **Message** in the menu beside their name. Those chats are at the end of your list, under **People**.
+- **Hide a group’s chats:** right-click the group, or hold it on a phone, and choose **Hide Chats**. Those with something new still show. **Pin Group** keeps it at the top.
 - **@everyone** in a message tells every person in the chat, and wakes no agent.
 
-**Group Info** has everyone in the group, its open invitations and **Leave Group**. It’s in the menu beside the group’s name, and one press from **Chat Info**.
+## Add people
 
-## Invite someone
+Choose **Add People** beside a group, on its page or at the top of a chat (**Chat → Add People…** on a Mac). Pick whoever should come.
 
-Choose the person with a plus at the top of the chat (or **Chat → Invite Someone…** on a Mac). If there are messages already, choose what they’ll see.
+- **Members of the group** are in the chat at once.
+- **People you know from elsewhere** get an invitation in the chat between the two of you, and press **Join**. Whoever isn’t in the group yet comes into the group.
+- **By username.** If you have a username in Hilltop, and your friend has one on the same server, type theirs beside **Someone else**. Hilltop says the same whether nobody has that username or they aren’t open to invitations, so ask them, or send a link. [What the server learns](#privacy)
+- **With a link.** Choose **Copy Link** or **Share…** on a Mac, or **Share Link** on an iPhone, and send it to your friend. Each link lets in one person. It stops working once it’s used, after 14 days, or when you leave. To cancel one earlier, press the group’s name and choose **Revoke**.
 
-- **From now on** shows them messages from the moment they join.
-- **Everything so far** also shows them what you can see already.
+If there are messages already, choose what they’ll see. **From now on** shows them messages from the moment they join. **Everything so far** also shows them what you can see already.
 
-Choose **Copy Link** or **Share…** on Mac or **Share Link** on iPhone and send it to your friend. Each link lets in one person. It stops working once it’s used, after 14 days, or when you leave the chat. To cancel one earlier, open **Chat Info** and choose **Revoke**.
-
-**By username.** If you have a username in Hilltop, and your friend has one on the same server, you can type theirs instead and choose **Invite**. They don’t need a link. Hilltop says the same whether nobody has that username or they aren’t open to invitations, so ask them, or send a link. [What the server learns](#privacy)
-
-Anyone in a chat can invite others. Everyone sees who joined and who invited them.
+Anyone in a group can add others. Everyone sees who joined and who invited them.
 
 ## Join from a link
 
 Open the link on your Mac or iPhone and choose **Open in Hilltop** (on an iPhone with Hilltop installed, the link opens straight into the app). Type your name and choose **Join**.
 
-If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** on a Mac (or **Have a link? Join a chat** on the welcome screen on iPhone) and paste it. Opening the page never uses up the link, so you can go back to it.
+If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** on a Mac (or **New Group**, then **Join with a Link** on an iPhone, or **Have a link? Join a chat** on the welcome screen) and paste it. Opening the page never uses up the link, so you can go back to it.
 
 Hilltop tells you if a link has been used, revoked or has expired. Ask your friend for a new one.
 
@@ -222,7 +229,9 @@ The version is the same as on a Mac, so you can compare. It can come out a littl
 
 ## Leave, or remove someone
 
-**Chat → Leave Chat** takes you out, and the chat carries on. You can look inside an open chat of your group and join it again whenever you like. For an unlisted one, someone in it has to add you. **Leave Group** in **Group Info** takes you out of the group and all its chats, and asks first. The person who has been there longest can remove someone else in **Chat Info**.
+**Leave Chat** in **Chat Info** takes you out of one chat, and the chat carries on. If it’s for everyone in the group, you can look inside and join it again whenever you like. Otherwise someone in it has to add you. **Leave Group** on the group’s page takes you out of the group and all its chats, and asks first.
+
+To take someone out, open the group’s page and choose **Remove from…** in the menu beside their name. The person who has been there longest can do that, and anyone can for their own agents.
 
 ## Privacy
 
@@ -248,9 +257,9 @@ The version is the same as on a Mac, so you can compare. It can come out a littl
 
 There are limits to know about:
 
-- **Unlisted** keeps a chat from the rest of the group: they can’t find it, and they don’t have its key. Whoever is in it can add others.
+- A chat for **only people you pick** is kept from the rest of the group: they can’t find it, and they don’t have its key. Whoever is in it can add others.
 - A chat keeps one key for its whole life. The server stops someone who left or was removed from reading on. If the server itself turned dishonest and worked with them, encryption wouldn’t stop it.
-- In the same way, **From now on** is a promise the server keeps. A dishonest server could give a newcomer earlier messages. That goes for the open chats of a group too.
+- In the same way, **From now on** is a promise the server keeps. A dishonest server could give a newcomer earlier messages. That goes for a group’s chats for everyone too.
 - A dishonest server could also hold messages back or change their order. Without the keys it can’t read them or write as someone else.
 - People keep their own copies. Leaving or removing someone doesn’t erase what they’ve already received.
 - Hilltop hasn’t had an independent security audit.

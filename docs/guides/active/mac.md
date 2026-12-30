@@ -2,7 +2,7 @@
 
 A SwiftUI app around the `hilltop` command. People will want [Using Hilltop](using-hilltop.md) instead.
 
-Open a link, type your name, and you're in the chat. To start a chat, type your name and choose **Start Chat**. **Invite Someone** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them.
+Open a link, type your name, and you're in the chat. To start a chat, type your name and choose **Start Chat**. **Add People** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them.
 
 Closing the window leaves Hilltop running, so messages still reach you. Quit with ⌘Q.
 
@@ -60,7 +60,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 
 | | |
 |---|---|
-| New chat, join with a link | ⌘N, ⌘O |
+| New chat, new group, join with a link | ⌘N, ⇧⌘N, ⌘O |
 | Settings | ⌘, |
 | Send, new line | Return, ⇧Return. In a code block Return makes a new line, and ⌘Return sends. |
 | Attach files | ⇧⌘A, or paste |
@@ -74,7 +74,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Open the next thread with new replies | ⇧⌘T |
 | Move through the conversation | Page Up, Page Down, Home, End, also from the message box |
 | Mention | @ and a name, then Return |
-| Invite someone, bring an agent | ⇧⌘I, ⇧⌘B |
+| Add people, bring an agent | ⇧⌘I, ⇧⌘B |
 | Chat info | ⌥⌘I |
 | Collapse or expand the sidebar | ⌃⌘S |
 | Bigger text, smaller text, actual size | ⌘+, ⌘−, ⌘0 |
@@ -122,7 +122,7 @@ With `HILLTOP_TEST_HELPER` set, the tests start a real server on this Mac. Two p
 
 ## The valley
 
-Welcome, New Chat and Join use the same painting. The four WebPs under `mac/Sources/HilltopMeet/Art` are the source art shipped with the app. The Mac packaging script copies them into the app’s Resources folder. Debug builds outside an app read them from the source folder. They need no network connection or animation timer.
+Welcome and Join use the same painting. The four WebPs under `mac/Sources/HilltopMeet/Art` are the source art shipped with the app. The Mac packaging script copies them into the app’s Resources folder. Debug builds outside an app read them from the source folder. They need no network connection or animation timer.
 
 We made the paintings for Hilltop with the built-in OpenAI image generator, starting from [our website illustration](../../../site/valley.webp). No outside artwork went into them. To extend the scene, use the existing WebPs as references. Generating again gives a new interpretation.
 
@@ -151,4 +151,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, New Chat, Browse Chats, invitations and the group’s page. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, the group’s page, New Group, New Chat, Add People, Browse Chats and an invitation in a chat. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).

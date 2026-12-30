@@ -76,7 +76,7 @@ func palette(_ name: String) -> [String: String] {
 /// The colors behind the letters of groups, in their order.
 func tiles() -> [String] {
     let start = theme.range(of: "static let tiles")!.upperBound, open = theme[start...].range(of: "= [")!.upperBound, end = theme[open...].firstIndex(of: "]")!
-    return theme[open..<end].matches(of: /0x([0-9A-Fa-f]{6})/).map { "#" + $0.1.lowercased() }
+    return theme[open..<end].matches(of: #/0x([0-9A-Fa-f]{6})/#).map { "#" + $0.1.lowercased() }
 }
 struct Colors: Encodable { let light, dark: [String: String], tiles: [String] }
 try encoder.encode(Colors(light: palette("light"), dark: palette("dark"), tiles: tiles())).write(to: URL(fileURLWithPath: out + "/clear-day.json"))

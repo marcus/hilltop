@@ -1,6 +1,6 @@
 # Groups anyone understands
 
-The maintainer chose this design on 29 December 2026, from a drawing with three directions, on a computer and on a phone. It changes what people see. The model in [People first, agents by name, and groups](people-and-groups.md#the-model) stays as it is.
+The maintainer chose this design on 29 December 2026, from a drawing with three directions, on a computer and on a phone. It is built in every app, and comes with the version after 0.19.0. It changes what people see. The model in [People first, agents by name, and groups](people-and-groups.md#the-model) stays as it is.
 
 ## What was unclear
 
@@ -13,7 +13,7 @@ The maintainer chose this design on 29 December 2026, from a drawing with three 
 
 ## What people see
 
-**One kind of thing.** Every chat with several people is a group, with one chat or many. A chat between two people stays under **People**. Whether a group has other chats yet is our business: nothing on the server changes, and a lone chat is still only a chat until a second one is added.
+**One kind of thing.** Every chat with several people is a group, with one chat or many. A chat between two people that nobody named stays under **People**. Whether a group has other chats yet is our business: nothing on the server changes, and a lone chat is still only a chat until a second one is added.
 
 **The list.** Each group is its letters on a color, its name, and how many are in it: **3 people, 2 agents**. A **+** beside it has **Add People** and **New Chat**. Its chats are below, one line each, as now. A group with one chat is only the first line, and pressing it opens the chat. **1 more to join** stands under a group with open chats you aren't in. Direct chats stand under **People** at the end.
 

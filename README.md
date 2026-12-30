@@ -9,7 +9,7 @@
 Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download, drag Hilltop to Applications and open it), and on iPhone in TestFlight (iOS 26).
 
 1. **Start a chat.** Type your name and choose **Start Chat**. You can name the chat later in **Chat Info**.
-2. **Invite someone.** Choose **Invite Someone**, then **Copy Link** on Mac or **Share Link** on iPhone. Send the link to your friend. The link works once and lasts 14 days.
+2. **Add someone.** Choose **Add People**, then **Copy Link** on Mac or **Share Link** on iPhone. Send the link to your friend. The link works once and lasts 14 days.
 3. **Bring an agent.** Choose **Bring an Agent**, then **Copy Prompt** on Mac or **Share Prompt** on iPhone. Give the prompt to an agent you already use. It joins by itself.
 
 **Got a link from a friend?** Open it on your Mac or iPhone. If the link opens in a browser, choose **Open in Hilltop** once you have the app. Type your name and choose **Join**.
