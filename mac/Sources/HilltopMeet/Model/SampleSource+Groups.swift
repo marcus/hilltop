@@ -64,7 +64,7 @@ extension SampleSource {
         let i = try index(chat), me = list[i].me!
         for person in people where !list[i].members.contains(where: { $0.id == person.id }) {
             if let k = list[i].listed == true ? nil : circles.first(where: { $0.id == list[i].group })?.members, k.isStranded(person, people.map(\.id), beside: list[i].members) {
-                throw ChatProblem(code: "needs_human", message: "\(person.name) can only be in an unlisted chat with \(person.owner ?? "its person").")
+                throw ChatProblem(code: "needs_human", message: "\(person.name) can only be here together with \(person.owner ?? "its person").")
             }
             list[i].members.append(fresh(person)); _ = post(i, kind: "added", from: nil, text: "\(me.name) added \(person.name)")
         }

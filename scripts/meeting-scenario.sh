@@ -250,6 +250,15 @@ as robin send "$IDEAS" "@Scout which cake does Lee like?"
 wait_for "$WORK/Scout.wakes" 'which cake'
 echo "ok  Sam's Scout came when Robin picked it, and woke for its name"
 
+say "Sam asks Lee into another group, in the chat between the two"
+RACE=$(as sam start "Night race" --json | get 'd["id"]')
+expect "Lee is asked, and not in it yet" "$(as sam invite "$RACE" --to Lee --json | get 'd["name"]'), $(as sam members "$RACE" --json | get 'len(d)')" "Lee, 1"
+as lee sync
+ASKED='[m for c in d for m in [c.get("last") or {}] if m.get("invitation")][0]'
+expect "Lee sees who asks and into what" "$(as lee chats --json | get "$ASKED[\"from\"][\"name\"] + \", \" + $ASKED[\"invitation\"][\"title\"]")" "Sam, Night race"
+as lee join "$(as lee chats --json | get "$ASKED[\"invitation\"][\"url\"]")" --name Lee
+expect "and joins" "$(as sam members "$RACE" --json | get 'sorted(m["name"] for m in d)')" "['Lee', 'Sam']"
+
 say "Robin leaves the group. It carries on"
 as robin leave "$GROUP"
 expect "Robin is out of every chat in it" "$(as robin send "$IDEAS" "One more thing" --json | get 'd["error"]["code"]')" "left"

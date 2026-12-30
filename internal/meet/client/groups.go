@@ -550,7 +550,7 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 			continue
 		}
 		if !ch.Open && len(r.cards[who.Seat].Key) == 0 {
-			return nil, nil, fail("needs_update", who.Label+" has to update Hilltop before they can be in an unlisted chat.")
+			return nil, nil, fail("needs_update", who.Label+" has to update Hilltop before they can be in a chat that only its members see.")
 		}
 		seats = append(seats, who.Seat)
 	}
@@ -574,7 +574,7 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 			continue
 		}
 		if human := without(who.Seat); human != "" {
-			return nil, nil, fail("needs_human", who.Name+" can only be in an unlisted chat with "+human+". Add them both.")
+			return nil, nil, fail("needs_human", who.Name+" can only be here together with "+human+". Add them both.")
 		}
 	}
 	if ch.Person == "" { // as is whoever asks

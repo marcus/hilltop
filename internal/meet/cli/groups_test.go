@@ -79,7 +79,7 @@ func TestGroupsFromTheCommand(t *testing.T) {
 	says("Track ideas in Tiny Kart: 4 members", "robin", "bring", "Track ideas", "Wren")
 	says("You have no agent called Pip", "robin", "bring", "Track ideas", "Pip")
 	run("sam", "start", "Pits", "--in", "Tiny Kart", "--unlisted")
-	says("Wren can only be in an unlisted chat with Robin", "sam", "add", "Pits", "Wren")
+	says("Wren can only be here together with Robin", "sam", "add", "Pits", "Wren")
 	says("Pits in Tiny Kart: 3 members", "sam", "add", "Pits", "Wren", "Robin")
 	says("Wren (Robin's agent), comes when its computer is on", "sam", "members", "Pits")
 	says("Trailer in Tiny Kart: 1 member", "sam", "start", "Trailer", "--in", "Tiny Kart")
