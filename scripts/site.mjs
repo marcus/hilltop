@@ -78,6 +78,8 @@ if (testflight && !code.includes(`data-opens="${testflight}"`)) {
   console.error('site/testflight.svg is a code for another link. Make it again for ' + testflight)
   process.exit(1)
 }
+const androidCode = String(source('android.svg')).trim()
+assert(androidCode.includes('data-opens="https://hilltop.opentangle.com"'), 'site/android.svg is a code for another page')
 const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'valley-clear.webp', 'letter.webp', 'site.css', 'home.js', 'scene.js', 'chat.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
@@ -108,6 +110,7 @@ const render = (text, prefix = '') => {
   if (key === 'version') return version
   if (key === 'testflight') return testflight
   if (key === 'testflight-code') return code
+  if (key === 'android-code') return androidCode
   if (key === 'linux') return linux
   if (key.startsWith('deb:')) return deb(key.slice(4))
   if (key === 'windows') return windows

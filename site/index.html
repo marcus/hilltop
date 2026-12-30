@@ -34,7 +34,7 @@
       <a class="cta" data-cta="iphone" href="{{testflight}}" target="_blank" rel="noopener noreferrer" data-note="For iOS 26 or later" hidden><i>{{icon:iphone}}</i>Get for iPhone on TestFlight</a>
       <!-- /testflight -->
       <!-- android -->
-      <a class="cta" data-cta="android" data-note="For Android 10 or later" href="#android" hidden><i>{{icon:download}}</i>Get it for Android</a>
+      <a class="cta" data-cta="android" data-note="For Android 10 or later" data-opens="android" data-after="For Android 10 or later" href="{{apk}}" hidden><i>{{icon:download}}{{icon:check}}</i><span class="says"><span>Download for Android</span><span>It’s on its way</span></span></a>
       <!-- /android -->
       <!-- linux -->
       <a class="cta" data-cta="linux" data-note="For Omarchy, Arch, Ubuntu and Debian" href="#linux" hidden><i>{{icon:download}}</i>Get it for Linux</a>
@@ -70,8 +70,15 @@
       <!-- /testflight -->
       <!-- android -->
       <div class="panel" id="android" role="group" aria-label="Hilltop for Android" tabindex="-1">
-        <h2>Download Hilltop for Android</h2>
-        <p><a href="{{apk}}">Download the app</a> (Android 10 or later) and open it. Because it comes from a website, Android asks you once to allow your browser to install apps in Settings, then tap <strong>Install</strong>. Hilltop updates itself after that. <a href="{{guide:using-hilltop}}#on-android">More about Android</a></p>
+        <div class="scan" data-on="computer">{{android-code}}<div>
+          <h2>Point your phone’s camera here</h2>
+          <p>It opens this page on your phone. Download Hilltop there, and it keeps itself up to date.</p>
+          <p><a href="{{apk}}">Download the file here instead</a></p>
+        </div></div>
+        <div data-on="phone">
+          <h2>Open the download</h2>
+          <p>The first time, Android asks you to allow your browser to install apps. Allow it, then tap <strong>Install</strong>. Hilltop updates itself after that. <a href="{{guide:using-hilltop}}#on-android">More about Android</a></p>
+        </div>
       </div>
       <!-- /android -->
       <!-- windows -->

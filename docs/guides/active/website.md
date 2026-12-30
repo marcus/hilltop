@@ -79,7 +79,7 @@ Pages are stamped by content, so let browsers check the HTML each time. `/appcas
 
 ## The way in
 
-The homepage shows one big button, for the device someone is on, and the others as icons. What each needs shows when you point at it. `#iphone`, `#android`, `#windows`, `#linux` and `#terminal` open the panels, also without scripts. When the TestFlight link changes, make `site/testflight.svg` again: it is a QR code of that link, and the builder stops if the two differ.
+The homepage shows one big button, for the device someone is on, and the others as icons. What each needs shows when you point at it. `#iphone`, `#android`, `#windows`, `#linux` and `#terminal` open the panels, also without scripts. When the TestFlight link changes, make `site/testflight.svg` again: it is a QR code of that link, and the builder stops if the two differ. `site/android.svg` is one of the homepage itself, where an Android phone gets the download.
 
 The letter is a picture of its own over `valley-clear.webp`, and `scene.js` flies it along the `#air` path. It goes when someone downloads or copies something, and anyone can carry it to a door. With less motion it stays where it is and only the windows light up. The join page keeps `valley.webp`, with the letter painted in.
 

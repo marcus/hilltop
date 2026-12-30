@@ -29,6 +29,7 @@ if (get) {
   const main = get.querySelector(`[data-cta="${here}"]`) ?? get.querySelector('[data-cta]')
   for (const cta of get.querySelectorAll('[data-cta]')) cta.hidden = cta !== main
   for (const way of get.querySelectorAll('[data-way]')) way.hidden = way.dataset.way === main.dataset.cta
+  for (const it of get.querySelectorAll('[data-on]')) it.hidden = (it.dataset.on === 'phone') !== (here === 'android')
 
   // What it needs shows while you point at it.
   const note = get.querySelector('.note'), [, more] = note.children
@@ -43,7 +44,7 @@ if (get) {
   }
 
   // Each icon opens what you need for it, right there.
-  const doors = [...get.querySelectorAll('a[href^="#"]')], panelOf = door => document.getElementById(door.hash.slice(1))
+  const doors = [...get.querySelectorAll('a[href^="#"]')], panelOf = door => document.getElementById(door.dataset.opens ?? door.hash.slice(1))
   let shown
   const close = () => {
     if (!shown) return
@@ -82,6 +83,7 @@ if (get) {
   // A download says that it began, and what comes next.
   main.addEventListener('click', () => {
     if (!main.dataset.after) return
+    if (main.dataset.opens && shown?.door !== main) show(main)
     main.classList.add('done'); clearTimeout(after)
     after = setTimeout(() => { after = undefined; main.classList.remove('done'); say() }, 9000)
     say(main.dataset.after); sent()
