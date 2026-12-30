@@ -173,7 +173,8 @@ extension Sample {
     }
 
     /// Tiny Kart with five chats and a direct one, a small second group, and two chats by themselves.
-    public static func groups() -> SampleSource {
+    /// With `onlyGeneral`, no other chat in them is open.
+    public static func groups(onlyGeneral: Bool = false) -> SampleSource {
         let started = Message(id: "k9", chat: "kart", pos: 9, at: at(9, 49).milliseconds, kind: "opened", text: "Lee started Trailer", opened: .init(chat: "trailer", title: "Trailer"))
         let talk = kartTalk.map { said in
             var m = said
@@ -203,10 +204,11 @@ extension Sample {
             chat("music", "Music", in: kartGroup, ["Robin", "Finch"], said: [
                 ("Robin", "A banjo for the farm track?", at(10, 0, daysAgo: 4)), ("Finch", "I found three loops we may use. All of them are 120 beats a minute.", at(10, 2, daysAgo: 4))]),
         ]
-        let loose = Array(others.prefix(2))
-        return SampleSource(name: "Sam", chats: [general] + mine.map(\.0) + loose,
+        let loose = Array(others.prefix(2)), generals = [kartGroup, synthGroup].map(\.general)
+        func shown(_ all: [(Chat, [Message])]) -> [(Chat, [Message])] { onlyGeneral ? all.filter { $0.0.listed != true || generals.contains($0.0.id) } : all }
+        return SampleSource(name: "Sam", chats: [general] + shown(mine).map(\.0) + loose,
                                   messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + (mine + away).map { ($0.0.id, $0.1) } + loose.map { ($0.id, [$0.last!]) }),
-                                  groups: [kartGroup, synthGroup], elsewhere: away.map(\.0), now: { now })
+                                  groups: [kartGroup, synthGroup], elsewhere: shown(away).map(\.0), now: { now })
     }
 
     /// Five groups of eight chats, and three by themselves.

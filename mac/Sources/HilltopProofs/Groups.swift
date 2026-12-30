@@ -47,6 +47,10 @@ import SwiftUI
     s.keep.newChats[kart] = NewChat(people: [s.others(in: kart)[0].id]); try await sheet(NewChatSheet(store: s, place: kart), "new-direct", 390)
     try await sheet(NewChatSheet(store: s, place: "Mika"), "add-a-chat", 330)
     await s.refreshOpenChats(kart); try await sheet(BrowseChats(store: s, group: kart), "browse", 420)
+    await many.refreshOpenChats("g0"); try await sheet(BrowseChats(store: many, group: "g0"), "browse-joined", 420)
+    let bare = await store(Sample.groups(onlyGeneral: true)); await bare.refreshOpenChats(kart)
+    try await sheet(BrowseChats(store: bare, group: kart), "browse-empty", 420)
+    try await shoot(BrowseChats(store: bare, group: kart).modifier(Themed()).dynamicTypeSize(.accessibility2), "browse-empty-large-text", to: out, size: NSSize(width: 600, height: 420))
     for id in ["sound", "tracks", "kart"] {
         s.show(id); try await Task.sleep(for: .milliseconds(100))
         try await shoot(AddPopover(store: s, chat: s.selected!, showing: .both).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), "invite-\(id)", to: out, size: NSSize(width: 288, height: 480))

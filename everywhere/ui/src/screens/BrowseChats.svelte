@@ -9,11 +9,7 @@
   let { groupId }: { groupId: string } = $props()
   const group = $derived(store.group(groupId))
   const list = $derived(store.openChats.get(groupId))
-  const sorted = $derived.by(() => {
-    if (!list) return undefined
-    const general = group?.general
-    return [...list].sort((a, b) => (a.id === general ? 0 : 1) - (b.id === general ? 0 : 1) || a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }))
-  })
+  const sorted = $derived(list && [...list].sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' })))
   const title = $derived(group ? `Chats in ${group.title}` : 'Browse Chats')
   const close = () => { store.browsingIn = undefined; store.wrong('') }
   const visit = (c: OpenChat) => { if (group) store.visitOpen(c, group) }
@@ -31,7 +27,7 @@
 </script>
 
 <Panel {title} outside={true} compact onclose={close} onkey={key}>
-  {#if sorted}
+  {#if sorted?.length}
     <div class="rows" bind:this={rowsEl}>
       {#each sorted as c (c.id)}
         <button type="button" class="chat-row" onclick={() => visit(c)}>
@@ -43,7 +39,10 @@
     </div>
   {:else}
     <div class="state">
-      {#if store.problem}
+      {#if sorted}
+        <p>General is the only open chat.</p>
+        <button type="button" class="act first" onclick={() => store.beginStartingIn(groupId)}>New Chat</button>
+      {:else if store.problem}
         <p role="alert">{store.problem}</p>
         <button type="button" class="act" onclick={() => store.browse(groupId)}>Try Again</button>
       {:else}

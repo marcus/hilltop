@@ -39,6 +39,7 @@ enum Scenes {
         case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
+        case "groups-browse-empty": source = Sample.groups(onlyGeneral: true)
         case let scene where scene.hasPrefix("groups"): source = Sample.groups()
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: ["empty", "tweet", "moving-first", "moving-meet"].contains(scene))
@@ -130,7 +131,7 @@ enum Scenes {
             case "groups-search": store.search = "robin"
             case "groups-new": store.beginStarting()
             case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.others(in: "g-kart").prefix(2).map(\.id)); store.beginStarting(in: "g-kart")
-            case "groups-browse": store.browse("g-kart")
+            case "groups-browse", "groups-browse-empty": store.browse("g-kart")
             case "groups-page": store.showInfo(ofGroup: "g-kart")
             case "groups-general": store.show("kart")
             case "groups-looking": if let open = try? await source.openChats(in: "g-kart").first(where: { $0.id == "trailer" }) { store.visit(open, in: Sample.kartGroup) }

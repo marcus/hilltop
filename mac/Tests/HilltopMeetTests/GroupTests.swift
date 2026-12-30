@@ -338,6 +338,14 @@ import Testing
         }
     }
 
+    @Test func browsingLeavesOutGeneral() async throws {
+        let some = await loaded(Sample.groups()), none = await loaded(Sample.groups(onlyGeneral: true))
+        for store in [some, none] { await store.refreshOpenChats("g-kart") }
+        #expect(Set(some.openChats["g-kart"]?.map(\.id) ?? []) == ["sound", "friday", "menu", "trailer", "music"])
+        // Nothing to browse, which isn't the same as not knowing yet.
+        #expect(none.openChats["g-kart"] == [])
+    }
+
     @Test func lookingInsideAgainShowsEverythingSince() async throws {
         let source = Sample.groups(), store = await loaded(source)
         store.show("sound"); await store.reload("sound")

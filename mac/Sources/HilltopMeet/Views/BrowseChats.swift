@@ -7,9 +7,9 @@ public struct BrowseChats: View {
     @State private var pointed: Chat.ID?
     public init(store: ChatStore, group: ChatGroup.ID) { self.store = store; id = group }
     #if os(macOS)
-    private static let column: CGFloat = 20, gap: CGFloat = 8, row: CGFloat = 48, inset: CGFloat = 12
+    private static let column: CGFloat = 20, gap: CGFloat = 8, row: CGFloat = 48, inset: CGFloat = 12, button: CGFloat = 32
     #else
-    private static let column: CGFloat = 28, gap: CGFloat = 12, row: CGFloat = 64, inset: CGFloat = 20
+    private static let column: CGFloat = 28, gap: CGFloat = 12, row: CGFloat = 64, inset: CGFloat = 20, button: CGFloat = 44
     #endif
 
     public var body: some View {
@@ -33,26 +33,24 @@ public struct BrowseChats: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let chats = store.openChats[id] {
+        if let chats = store.openChats[id], !chats.isEmpty {
             ScrollView {
-                VStack(spacing: 0) { ForEach(sorted(chats)) { row($0) } }.padding(.horizontal, Self.inset - (Self.inset == 12 ? 0 : 8)).padding(.vertical, 12)
+                VStack(spacing: 0) { ForEach(chats.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { row($0) } }.padding(.horizontal, Self.inset - (Self.inset == 12 ? 0 : 8)).padding(.vertical, 12)
             }
             #if os(macOS)
             .overlay(alignment: .top) { SoftEdge(.top, color: theme.page) }
             #endif
         } else {
             VStack(spacing: 16) {
-                if let problem = store.problem {
+                if store.openChats[id] != nil {
+                    Text("General is the only open chat.").foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center)
+                    Button("New Chat") { store.beginStarting(in: id) }.buttonStyle(ActionButton(height: Self.button))
+                } else if let problem = store.problem {
                     Text(problem).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center)
-                    Button("Try Again") { store.browse(id) }.buttonStyle(ActionButton())
+                    Button("Try Again") { store.browse(id) }.buttonStyle(ActionButton(height: Self.button))
                 } else { ProgressView().controlSize(.small).accessibilityLabel("Looking for chats") }
             }.font(theme.type.control).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-    /// General, then by name, as in the list of chats.
-    private func sorted(_ chats: [OpenChat]) -> [OpenChat] {
-        let general = store.group(id)?.general
-        return chats.sorted { ($0.id == general) != ($1.id == general) ? $0.id == general : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     private func row(_ chat: OpenChat) -> some View {
