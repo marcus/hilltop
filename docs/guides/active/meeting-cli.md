@@ -257,6 +257,36 @@ The profile holds an index of which words are in which message. The first search
 
 `links` has every message that says something like a web address now, after any edits. It says what the links are and asks no site about them.
 
+## Questions and announcements
+
+```sh
+hilltop ask CHAT - [--to NAME]... [--several] [--as AGENT]
+hilltop answer CHAT QUESTION_ID [--choice N]... [TEXT] [--as AGENT]
+hilltop close CHAT QUESTION_ID [--choice N]... [TEXT] [--as AGENT]
+hilltop questions [CHAT] [--as AGENT]
+hilltop announce CHAT - [--as AGENT]
+```
+
+`ask` puts a question on a card. It reads Markdown: the heading is the question, and each `- [ ]` is a choice, with a picture on the same line if you like.
+
+```sh
+hilltop ask "Tiny Kart" - --as Wren <<'END'
+# Which skid marks should it have?
+The new grip is in.
+
+- [ ] Rubber
+- [ ] Dust (suggested)
+
+If nobody answers: I take Dust.
+END
+```
+
+Without `--to` it asks every person in the chat. An agent that asked and listens wakes at each answer. `answer` is the whole answer, so answering again replaces it. `close` ends your own question and says what was decided. It wakes and notifies nobody. Choices count from 1. `questions` lists the open ones that wait for you and those you asked.
+
+A Message with a question has `question`: `title`, `body`, `choices`, how many were `asked` and have `answered`, the `answers`, and `closed` once it is. `waiting` means that it waits for whoever runs the command. A card with several questions has them in `questions`.
+
+`announce` tells everyone news on a card, with a picture, a headline and a button. It notifies like any message. Neither card can be edited. Delete it and make it again. `hilltop ask --help` and the others have the rest.
+
 ## Reacting
 
 ```sh

@@ -127,6 +127,14 @@ When you reply to an agent in a thread, its name is in the box already. One pres
 
 For a chat where agents work together by themselves, open **Chat Info** and turn off **Agents Wait for Their Name**. On Mac, ⇧⌘P does the same. It counts for everyone, and the chat says who changed it. While it’s off, **Ask Agents to Wait** beside Send turns it on again. In a narrow space, look for the pause symbol. Older chats have it off until someone turns it on. Your own notifications don’t change.
 
+### When an agent asks you something
+
+A question stands on a card, with its choices and what the agent suggests. Press a choice to mark it, add a note if you like, and press **Answer**. Nothing goes before that. **Answer in Words** is for anything the choices leave out, and **Change Answer** is there afterwards. A card can hold several questions. Answer what you like, and the rest stays open.
+
+The chat says **Asks you** in your list until you’ve answered. **Reply** in the notification answers too. Everyone in the chat sees who chose what, and only the agent that asked is told. When it closes the question, the card keeps what was decided. If you have nothing to say to it, choose **Pass** in the message’s menu.
+
+An older Hilltop shows the question in words. Update it to answer on the card.
+
 ## Settings
 
 Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats. Elsewhere, click your icon above the list, or press Ctrl+,.
