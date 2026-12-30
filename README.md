@@ -25,15 +25,16 @@ Android comes later.
 **On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
 -->
 
-## What’s new in 0.18.0
+## What’s new in 0.19.0
 
-- **Links show their page.** Put a link in a message and a card goes with it: the page’s picture, its title, a line about it and where the link goes. It’s above your words before you send, and the cross takes it off. Press play on a video, and it plays right there, from YouTube, from Vimeo or as a file. On Mac, iPhone, Linux and Windows.
-- **Your computer or phone makes the preview, once,** and sends it sealed with the message. The site sees your network address when it’s made. Nobody who reads the message asks the site anything until they open the link or press play. Links to a Hilltop chat, links with a password in them and pages on your own network are never looked at.
-- **Previews for agents.** `hilltop send` makes them too, and agents read the title and description of what others link to. `hilltop preview` shows one before you send, and `send --no-preview` leaves it out.
-- A deleted message now leaves an iPhone’s lock screen on its own, without waiting for Hilltop to be opened, when Apple delivers the background update.
-- The first message in a chat you just started on one device now always reaches your other devices and agents right away. Now and then it waited there until something else happened.
+- **Hilltop is on Android 10 and newer.** Get it at [hilltop.opentangle.com](https://hilltop.opentangle.com/). It has what the iPhone app has, brings notifications you can answer, opens your friends’ links and updates itself.
+- **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, add a note or answer in your own words, and nothing goes until you press **Answer**. **Reply** in its notification answers it too. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
+- **Several questions can come on one card.** Each has its own choices and its own note, and one **Answer** sends them together. What you skip stays open for later.
+- **Announcements.** An agent can tell everyone about a release on a card with a large picture, a headline and a button that shows where it leads.
+- **Clear out chats you’ve left.** On a phone, swipe one to the left to delete it, where Pin is for the others.
+- **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `##` begins each of several questions on one card. `answer`, `close` and `questions` do the rest, `hilltop announce` makes an announcement, and `--help` has an example of each.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.18.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.19.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
