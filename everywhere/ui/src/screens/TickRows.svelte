@@ -2,6 +2,12 @@
   import type { Face } from '../lib/icons'
   /** Someone who can be ticked. `about` is beside the name, and `refused` says why they can't be. */
   export interface Tick { id: string; name: string; about?: string; refused?: string; face: Omit<Face, 'name'> }
+  /** Space chooses, and Enter does what the sheet is for, as in any form. */
+  export function submits(e: KeyboardEvent) {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (!e.repeat) (e.currentTarget as HTMLElement).closest('form')?.querySelector<HTMLElement>('button:not([type=button])')?.click()
+  }
 </script>
 
 <script lang="ts">
@@ -17,7 +23,7 @@
   const press = (id: string) => onpick(picked.includes(id) ? picked.filter(o => o !== id) : [...picked, id])
   function key(e: KeyboardEvent) {
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...box!.querySelectorAll<HTMLElement>('button:not(:disabled)')], at = all.indexOf(document.activeElement as HTMLElement)
-    if (!by) return
+    if (!by) { submits(e); return }
     e.preventDefault(); all[Math.min(Math.max(at + by, 0), all.length - 1)]?.focus()
   }
 </script>

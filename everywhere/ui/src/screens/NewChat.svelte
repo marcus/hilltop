@@ -6,7 +6,7 @@
   import type { ChatGroup } from '../lib/types'
   import Glyph from './Glyph.svelte'
   import Panel from './Panel.svelte'
-  import TickRows from './TickRows.svelte'
+  import TickRows, { submits } from './TickRows.svelte'
   import Tile from './Tile.svelte'
 
   /** A new chat in a group, for everyone there or for a few. */
@@ -31,7 +31,7 @@
 
 {#snippet kind(picks: boolean, title: string, about: string)}
   {const on = $derived(!!draft.picks === picks)}
-  <button type="button" class="kind" role="radio" aria-checked={on} onclick={() => update({ picks: picks || undefined })}>
+  <button type="button" class="kind" role="radio" aria-checked={on} onkeydown={submits} onclick={() => update({ picks: picks || undefined })}>
     <span class="mark"><Glyph name={picks ? 'lock' : 'hash'} size={picks ? 16 : 17} /></span><span class="says"><b>{title}</b><small>{about}</small></span><i class={{ on }}>{#if on}<Glyph name="check" size={12} />{/if}</i>
   </button>
 {/snippet}
