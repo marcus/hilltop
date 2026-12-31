@@ -663,8 +663,12 @@ import XCTest
         var talk = Self.talk(230, thread: "k1")
         talk[0].text = (1...60).map { "\($0). " + String(repeating: "The kart holds the line. ", count: 8) }.joined(separator: "\n\n"); talk[0].files = nil
         let (store, window, _) = try await open(talk, NSSize(width: 980, height: 680))
-        store.openThread("k1"); await settle(window)
-        let list = try list(window, thread: true), count = store.messages["kart/k1"]!.count
+        store.openThread("k1")
+        // The opening message can settle on its own before the first page of replies arrives.
+        for _ in 0..<400 where (store.messages["kart/k1"]?.count ?? 0) < ChatStore.page { try await Task.sleep(for: .milliseconds(5)) }
+        await settle(window)
+        let list = try list(window, thread: true), count = try XCTUnwrap(store.messages["kart/k1"]?.count)
+        XCTAssertEqual(count, ChatStore.page)
         func go(_ to: () -> CGFloat) async { for _ in 0..<4 { list.contentView.scroll(to: NSPoint(x: 0, y: to())); window.layoutIfNeeded() } }
         await go { list.rowFrames["k1"].map { $0.midY } ?? list.documentView!.frame.minY }
         let reading = try XCTUnwrap(shown(list).first); XCTAssertEqual(reading.id, "k1")
