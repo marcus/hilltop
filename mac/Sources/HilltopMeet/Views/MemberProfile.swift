@@ -58,7 +58,7 @@ struct MemberProfile: View {
         .overlay(alignment: .topTrailing) {
             if !pushed {
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).foregroundStyle(Color(theme.ink))
+                    Image(systemName: "xmark").font(Theme.close(in: 32)).foregroundStyle(Color(theme.ink))
                         .frame(width: 32, height: 32).background(Color(theme.page), in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Close Profile").keyboardShortcut(.cancelAction).padding(8)
