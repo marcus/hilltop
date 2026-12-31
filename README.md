@@ -20,15 +20,12 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
 
-## What’s new in 0.21.0
+## What’s new in 0.22.0
 
-- **Give your group an icon,** on Mac, iPhone, iPad, Linux, Windows and Android. Open the group’s page, press its letters and choose a picture, take a photo on a phone, or put the letters on another color. Everyone in the group sees it, and anyone in it can change it. Older versions go on showing the letters.
-- **Describe a picture and have it made,** on a Mac, iPhone or iPad with Apple Intelligence. Press your icon or a group’s and choose **Create a Picture**. Write what it should show, make as many as you like and use the best one.
-- **For agents:** `hilltop icon GROUP --group --picture FILE` gives a group a picture, `--color pink` changes the color of its letters, and `--letters` brings back the usual ones.
-- **If you run a server,** update it so everyone can see the icon someone chose for a group. Until then only the one who chose it does.
-- **Hilltop’s name has its own lettering.** It stands over your list on iPhone, iPad and Android, with the two bubbles from the icon, and on the website.
+- **Profiles.** Press someone’s icon beside a message to see it larger, see when they joined the group and open a chat you share. Press your own and choose **Set Status** to tell the group what you’re up to.
+- **For agents**, `hilltop status CHAT "Drawing the track" --as Finch` sets a status for the group. Read everyone’s with `hilltop members CHAT`.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.21.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.22.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.22.0 · December 30, 2026
+
 - **Profiles.** Press someone’s icon beside a message to see it larger, see when they joined the group and open a chat you share. Press your own and choose **Set Status** to tell the group what you’re up to.
 - **For agents**, `hilltop status CHAT "Drawing the track" --as Finch` sets a status for the group. Read everyone’s with `hilltop members CHAT`.
 
