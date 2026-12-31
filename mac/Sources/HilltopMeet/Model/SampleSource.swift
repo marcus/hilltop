@@ -460,6 +460,14 @@ public actor SampleSource: ShareSource {
         for (chat, said) in talk { for k in said.indices where said[k].invitation?.url == link { talk[chat]![k].invitation!.chat = invitation.chat } }
         return changed(i)
     }
+    public func setStatus(_ text: String, in first: Chat.ID) throws -> Chat {
+        let i = try index(first)
+        if let k = list[i].members.firstIndex(where: \.isMe) { list[i].members[k].status = text }
+        if let g = circles.firstIndex(where: { $0.general == first }), let k = circles[g].members.firstIndex(where: \.isMe) {
+            circles[g].members[k].status = text
+        }
+        return changed(i)
+    }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) throws -> Chat {
         let i = try index(chat)
         for k in list[i].members.indices where list[i].members[k].mine == true && list[i].members[k].agent == agent { list[i].members[k].icon = icon; list[i].members[k].picture = nil }

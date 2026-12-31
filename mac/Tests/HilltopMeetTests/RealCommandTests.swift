@@ -505,6 +505,13 @@ import XCTest
         await robin.open(link: try XCTUnwrap(made?.url)); await robin.join()
         await wait("they know each other") { sam.known.map(\.member.name) == ["Robin"] && robin.known.map(\.member.name) == ["Sam"] }
 
+        let status = "🏎️ Tuning the last turn"
+        sam.update(try await sam.source.setStatus(status, in: kart))
+        await wait("Robin sees Sam’s status and join date even without earlier messages") {
+            guard let m = robin.chat(kart)?.others.first else { return false }
+            return m.status == status && m.joinedAt != nil
+        }
+
         // A second group. Robin is asked, in the chat between the two, and isn't in it before joining.
         sam.beginGroup(); sam.keep.newGroup = NewGroup(title: "Comic Reader", people: sam.known.map(\.id)); await sam.startGroup()
         XCTAssertNil(sam.problem)
@@ -520,6 +527,7 @@ import XCTest
         let refused = await robin.join(asked: asked)
         XCTAssertNil(refused); XCTAssertEqual(robin.selection, comic.id)
         await wait("Sam sees Robin arrive") { sam.chat(comic.id)?.members.count == 2 }
+        XCTAssertNil(robin.chat(comic.id)?.others.first?.status, "Sam wrote that status in Tiny Kart")
         await wait("the card opens it now") { card()?.invitation?.chat == comic.id }
         sam.refreshInvited(to: try XCTUnwrap(sam.chat(comic.id)))
         await wait("nobody is invited any more") { sam.chat(comic.id).map(sam.invited(to:)) == [] }

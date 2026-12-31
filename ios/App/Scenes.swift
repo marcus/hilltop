@@ -140,6 +140,10 @@ enum Scenes {
             case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.others(in: "g-kart").prefix(2).map(\.id), picks: true); store.beginStarting(in: "g-kart")
             case "groups-browse", "groups-browse-empty": store.browse("g-kart")
             case "groups-page": store.showInfo(ofGroup: "g-kart")
+            case "groups-profile", "groups-my-profile":
+                store.show("kart")
+                try? await Task.sleep(for: .milliseconds(350))
+                store.memberPage = MemberPage(room: "kart", member: scene == "groups-profile" ? "Robin/" : "Sam/")
             case "groups-general": store.show("kart")
             case "groups-looking": if let open = try? await source.openChats(in: "g-kart").first(where: { $0.id == "trailer" }) { store.visit(open, in: Sample.kartGroup) }
             case "groups-info", "groups-info-general", "groups-info-direct":

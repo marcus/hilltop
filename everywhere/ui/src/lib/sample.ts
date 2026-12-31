@@ -70,6 +70,9 @@ function makeSeed(kind: SampleKind): State {
     { id: 'a-scout', name: 'Scout', icon: 'sky-5', device: 'Workshop desktop' },
   ]
 
+  robin.status = '🏎️ Tuning the last turn'
+  robin.joined_at = at(11, 20, 63)
+  sam.joined_at = at(11, 20, 42)
   const kartPeople = kind === 'agents-absent' ? [sam, wren, scout, robin, finch, lee, kit] : [sam, wren, robin, finch, lee, kit]
   const messages: Record<string, Message[]> = {}, chats: Chat[] = [], elsewhere: Chat[] = [], groups: ChatGroup[] = [], links: Record<string, Open[]> = {}, attention: Record<string, Attention> = {}
   const add = (id: string, title: string, group: ChatGroup | undefined, members: Member[], opts: { open?: boolean; direct?: boolean; unnamed?: boolean; unread?: number; away?: boolean; mode?: string }, said: [Member, string, number, Partial<Message>?][]) => {
@@ -218,6 +221,14 @@ export function runSample(args: string[], input = ''): unknown {
   }
   const chat = (id: string) => s.chats.find(c => c.id === id) ?? s.elsewhere.find(c => c.id === id)
   switch (cmd) {
+    case 'status': {
+      const c = chat(pos[0]!)!
+      for (const room of [c, s.groups.find(g => g.general === c.id)]) {
+        const mine = room?.members.find(isMe)
+        if (mine) mine.status = input
+      }
+      return clone(c)
+    }
     case 'name': return { name: 'Sam', icon: 'bird-9' }
     case 'account':
       if (pos[0] === 'invitations') { s.account.open_to_invitations = pos[1] === 'on'; s.account.ask_invitations = undefined }

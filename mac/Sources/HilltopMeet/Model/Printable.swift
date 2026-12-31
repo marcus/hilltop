@@ -12,7 +12,7 @@ extension Member {
     var printable: Member {
         var m = self
         m.name = name.printable(); m.label = label.label; m.icon = icon?.printable()
-        m.owner = owner?.printable(); m.invitedBy = invitedBy?.printable(); m.deviceName = deviceName?.printable()
+        m.status = status?.printable(); m.owner = owner?.printable(); m.invitedBy = invitedBy?.printable(); m.deviceName = deviceName?.printable()
         return m
     }
 }

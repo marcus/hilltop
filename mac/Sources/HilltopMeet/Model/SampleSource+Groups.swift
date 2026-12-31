@@ -197,7 +197,12 @@ extension Sample {
     static let mine = [MyAgent(id: "a1", name: "Wren", icon: kartPeople[1].icon, here: true, listening: true), MyAgent(id: "a2", name: "Scout", icon: "sky-9", device: "Workshop desktop")]
     private typealias Said = (who: String, text: String, at: Date)
 
-    private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)])
+    private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)]).map { member in
+        var m = member
+        m.joinedAt = at(11, 20, daysAgo: m.name == "Robin" ? 63 : 42).milliseconds
+        if m.name == "Robin" { m.status = "🏎️ Tuning the last turn" }
+        return m
+    }
     private static let synthPeople = joined([("Juniper", nil), ("Pip", "Juniper"), ("Sam", nil)])
     static let kartGroup = ChatGroup(id: "g-kart", title: "Tiny Kart", state: "active", members: kartPeople, general: "kart", since: 1)
     static let synthGroup = ChatGroup(id: "g-synth", title: "Pocket Synth", state: "active", members: synthPeople, general: "synth", since: 2)

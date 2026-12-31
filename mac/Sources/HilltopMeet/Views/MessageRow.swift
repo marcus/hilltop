@@ -29,7 +29,7 @@ struct MessageRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.gutter) {
-            if continues { Color.clear.frame(width: iconSize, height: 1) } else { MemberIcon(author: message.from, in: chat, size: iconSize).modifier(ComesIn(.byline, coming)) }
+            if continues { Color.clear.frame(width: iconSize, height: 1) } else { ProfileIcon(store: store, chat: chat, author: message.from, size: iconSize).modifier(ComesIn(.byline, coming)) }
             VStack(alignment: .leading, spacing: 4) {
                 if !continues { byline.modifier(ComesIn(.byline, coming)).accessibilityHidden(hasCard) }
                 Group {
@@ -85,6 +85,9 @@ struct MessageRow: View {
 
     /// What VoiceOver can do with it.
     @ViewBuilder private var spokenActions: some View {
+        if let store, let id = message.from?.id, chat.members.contains(where: { $0.id == id }) {
+            Button("Show Profile") { store.memberPage = MemberPage(room: chat.id, member: id) }
+        }
         if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
         if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
         if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }

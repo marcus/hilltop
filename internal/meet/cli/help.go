@@ -364,6 +364,15 @@ there and the link is cancelled if it was theirs. Pick a name nobody in the
 chat has. On a device link from device-link, --name is optional and --agent is
 not allowed.`,
 	},
+	"status": {
+		help: `Usage: PROG status CHAT TEXT [--as AGENT]
+
+Set your status for everyone in this group. Give one line, up to 160
+characters, or "" to clear it. Use - to read it from standard input.
+It waits offline and goes with your icon, without sending a message.
+Read it with members CHAT. The result is the group's first chat, or
+the group itself if you named a group.`,
+	},
 	"icon": {
 		flags: []string{"picture", "group", "color", "letters"},
 		help: `Usage:

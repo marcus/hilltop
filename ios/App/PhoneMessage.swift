@@ -71,6 +71,9 @@ struct PhoneMessage: View {
 
     /// What VoiceOver can do with it.
     @ViewBuilder private var spokenActions: some View {
+        if let store, let id = message.from?.id, chat.members.contains(where: { $0.id == id }) {
+            Button("Show Profile") { store.memberPage = MemberPage(room: chat.id, member: id) }
+        }
         if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
         if let onReply { Button("Reply in Thread", action: onReply) }
         if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
@@ -107,7 +110,7 @@ struct PhoneMessage: View {
     }
     private var face: some View {
         // The icon someone has now, or the one they left with.
-        MemberIcon(author: message.from, in: chat, size: icon)
+        ProfileIcon(store: store, chat: chat, author: message.from, size: icon)
     }
     private var name: some View {
         Text(isMe ? "You" : message.from?.name ?? "Former member").font(.name).foregroundStyle(Color(isMe ? theme.accent : theme.ink))

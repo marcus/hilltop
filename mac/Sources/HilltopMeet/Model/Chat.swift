@@ -18,6 +18,8 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var mine: Bool?
     public var state: String
     public var invitedBy: String?
+    public var joinedAt: Int64?
+    public var status: String?
     public var readTo: Int64
     public var canRemove: Bool?
     public var deviceId: String?

@@ -122,6 +122,9 @@ private struct ChatList: View {
             store.wantsSearch = false
         }
         .overlay { if !isPlaced, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
+        .sheet(item: $store.memberPage) { page in
+            MemberProfile(store: store, page: page).presentationDetents(type.isAccessibilitySize ? [.large] : [.height(660), .large])
+        }
         .sheet(isPresented: $settings, onDismiss: openPendingJoinLink) {
             PhoneSettings(store: store) { link in
                 pendingJoinLink = link

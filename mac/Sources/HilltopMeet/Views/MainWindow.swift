@@ -24,6 +24,9 @@ public struct MainWindow: View {
                 .animation(motion.quick, value: store.joining != nil)
                 .animation(motion.quick, value: store.arrivalMode != nil)
                 .animation(motion.quick, value: store.isNew)
+                .sheet(item: $store.memberPage) { page in
+                    MemberProfile(store: store, page: page).modifier(Themed()).environment(\.textStep, store.keep.textStep)
+                }
                 .modifier(AsksToDelete(store: store))
                 .sheet(isPresented: $store.pendingPairingSheet) {
                     SignInSheet(store: store, startsWithPairing: true) {

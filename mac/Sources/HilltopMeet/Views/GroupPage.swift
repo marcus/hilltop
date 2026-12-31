@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Where a page about a chat or a group can lead on an iPhone.
-enum InfoStep: Hashable { case icons(ChatGroup.ID?), groupIcon(ChatGroup.ID), group(ChatGroup.ID), chat(Chat.ID) }
+enum InfoStep: Hashable { case profile(MemberPage), icons(ChatGroup.ID?), groupIcon(ChatGroup.ID), group(ChatGroup.ID), chat(Chat.ID) }
 
 /// Everything about a group in one place: who is in it, who is invited, its chats, and leaving.
 struct GroupPage: View {
@@ -203,17 +203,20 @@ struct MemberRow: View {
                         }.modifier(Themed())
                     }
                     .modifier(ChoosesPicture(from: $picture) { file in Task { if let group { await store.setPicture(file, inGroup: group.id) } else { await store.setPicture(file) } } })
-            } else { icon }
-            words
+            }
+            Button { store.memberPage = page } label: {
+                HStack(spacing: Self.gap) { if !changesIcon { icon }; words }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Shows profile")
             #else
+            NavigationLink(value: InfoStep.profile(page)) {
+                HStack(spacing: Self.gap) { icon; words }.frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Shows profile")
             if changesIcon {
-                NavigationLink(value: InfoStep.icons(group?.id)) { HStack(spacing: Self.gap) { icon; words }.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Changes your icon")
-                // Very large text needs the room. Your own row does the same.
                 NavigationLink(value: InfoStep.icons(group?.id)) {
-                    Group { if type.isAccessibilitySize { Image(systemName: "chevron.forward") } else { Text("Change Icon") } }
+                    Group { if type.isAccessibilitySize { Image(systemName: "person.crop.circle") } else { Text("Change Icon") } }
                         .font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
-                }.buttonStyle(.plain).accessibilityHidden(true)
-            } else { icon; words }
+                }.buttonStyle(.plain).accessibilityLabel("Change Icon")
+            }
             #endif
             if room.isActive, !member.isMe, canMessage || removal != nil {
                 RowMenu(name: member.name) {
@@ -223,6 +226,7 @@ struct MemberRow: View {
             }
         }
     }
+    private var page: MemberPage { MemberPage(room: room.id, member: member.id) }
     private var canMessage: Bool { group != nil && member.kind == .person }
     private var removal: String? {
         guard let group else { return store.removal(of: member, from: room) }

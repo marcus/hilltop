@@ -15,8 +15,8 @@ export function nextPanelFocus(count: number, current: number, shiftKey: boolean
   if (count <= 0) return -1
   return current < 0 ? (shiftKey ? count - 1 : 0) : (current + (shiftKey ? -1 : 1) + count) % count
 }
-export function hasActiveModal(s: { startingIn?: string; grouping?: boolean; adding?: object; browsingIn?: string; leavingGroup?: ChatGroup; deleting?: unknown }): boolean {
-  return !!s.startingIn || !!s.grouping || !!s.adding || !!s.browsingIn || !!s.leavingGroup || !!s.deleting
+export function hasActiveModal(s: { memberPage?: object; startingIn?: string; grouping?: boolean; adding?: object; browsingIn?: string; leavingGroup?: ChatGroup; deleting?: unknown }): boolean {
+  return !!s.memberPage || !!s.startingIn || !!s.grouping || !!s.adding || !!s.browsingIn || !!s.leavingGroup || !!s.deleting
 }
 export function allowsKeyBehindModal(key: string, ctrlOnly: boolean): boolean {
   return ctrlOnly && 'qw+=-0'.includes(key)

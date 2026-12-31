@@ -52,6 +52,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var notificationSound = NotificationSound.system
     /// A new name for yourself, while you're still typing it in Settings.
     public var myName: String?
+    var statusDrafts: [Chat.ID: String] = [:]
     var nameDrafts: [Chat.ID: String] = [:]
     public init() {}
 
@@ -60,6 +61,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
+        statusDrafts = read(.statusDrafts) ?? [:]
         nameDrafts = read(.nameDrafts) ?? [:]
         drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; named = read(.named) ?? [:]; edits = read(.edits) ?? [:]; unsaved = read(.unsaved) ?? [:]; answering = read(.answering) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; noPreview = read(.noPreview) ?? [:]; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)

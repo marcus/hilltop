@@ -253,7 +253,12 @@ type addedAgent struct {
 }
 
 func addedAgents(tx *sql.Tx, chat string) []addedAgent {
-	rows, err := tx.Query(`SELECT seat, body, COALESCE(pos,0) FROM entries WHERE chat=? AND kind='agent' AND failed='' ORDER BY pos IS NULL, pos, rowid`, chat)
+	return agentChanges(tx, chat, nil)
+}
+
+// A roster also wants the date an agent came, which can be later than its person's.
+func agentChanges(tx *sql.Tx, chat string, joined map[Ref]int64) []addedAgent {
+	rows, err := tx.Query(`SELECT seat, body, COALESCE(pos,0), at FROM entries WHERE chat=? AND kind='agent' AND failed='' ORDER BY pos IS NULL, pos, rowid`, chat)
 	if err != nil {
 		return nil
 	}
@@ -261,10 +266,20 @@ func addedAgents(tx *sql.Tx, chat string) []addedAgent {
 	last := map[string]addedAgent{}
 	for rows.Next() {
 		var by, raw string
-		var pos int64
+		var pos, at int64
 		var b Body
-		if rows.Scan(&by, &raw, &pos) != nil || json.Unmarshal([]byte(raw), &b) != nil {
+		if rows.Scan(&by, &raw, &pos, &at) != nil || json.Unmarshal([]byte(raw), &b) != nil {
 			continue
+		}
+		if joined != nil && b.Name != "" {
+			switch b.Action {
+			case "brought":
+				joined[Ref{by, b.Name}] = at
+			case "added":
+				joined[Ref{b.Seat, b.Name}] = at
+			case "dismissed":
+				delete(joined, Ref{by, b.Name})
+			}
 		}
 		if b.Action != "added" {
 			delete(last, by+strings.ToLower(b.Name))
@@ -349,7 +364,8 @@ func (c *Client) keepAgents(ctx context.Context, ch *chatRow) error {
 func (r *roster) expect(tx *sql.Tx) {
 	var mine []MyAgent
 	here := devicesHere(tx)
-	for _, x := range addedAgents(tx, r.ch.ID) {
+	r.agentJoined = map[Ref]int64{}
+	for _, x := range agentChanges(tx, r.ch.ID, r.agentJoined) {
 		i := slices.IndexFunc(r.rows, func(m memberRow) bool { return m.seat == x.seat && m.state == "in" })
 		same := func(name string) bool { return strings.EqualFold(name, x.name) }
 		if i < 0 || slices.ContainsFunc(r.rows[i].card.Agents, same) {

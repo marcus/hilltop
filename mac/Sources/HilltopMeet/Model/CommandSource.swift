@@ -100,6 +100,9 @@ public struct CommandSource: ShareSource {
         if !icon.isEmpty { args += ["--icon", icon] }
         return try await chatAfter(args, input: link)
     }
+    public func setStatus(_ text: String, in first: Chat.ID) async throws -> Chat {
+        try await chatAfter(["status", first, "-", "--local"], input: text)
+    }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat {
         try await chatAfter(["icon", chat, icon] + (agent.map { ["--as=" + $0] } ?? []))
     }

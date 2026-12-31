@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS entries_unknown ON entries(chat) WHERE kind='unknown'
 CREATE INDEX IF NOT EXISTS entries_react ON entries(chat, reply_to) WHERE kind='react';
 CREATE INDEX IF NOT EXISTS entries_edit ON entries(chat, reply_to) WHERE kind='edit';
 CREATE TABLE IF NOT EXISTS members(chat TEXT NOT NULL, seat TEXT NOT NULL, card TEXT NOT NULL DEFAULT '', marker TEXT NOT NULL DEFAULT '',
-  invited_by TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, PRIMARY KEY(chat, seat));
+  invited_by TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, joined_at INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, PRIMARY KEY(chat, seat));
 CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BLOB, history TEXT NOT NULL, expires INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL, for_agent TEXT NOT NULL DEFAULT '',
   seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, id));
@@ -130,6 +130,8 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE chats ADD COLUMN card_dirty INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE agents ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE agents ADD COLUMN device_name TEXT NOT NULL DEFAULT ''`)
+	// Earlier profiles know the position of a join, but may not have its entry.
+	db.Exec(`ALTER TABLE members ADD COLUMN joined_at INTEGER NOT NULL DEFAULT 0`)
 	// Profiles made before push notifications.
 	db.Exec(`ALTER TABLE chats ADD COLUMN push_tag TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE chats ADD COLUMN push_sent TEXT NOT NULL DEFAULT ''`)

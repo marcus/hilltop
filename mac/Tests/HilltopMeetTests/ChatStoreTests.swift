@@ -440,6 +440,7 @@ actor SlowList: ChatSource {
     func start(_ title: String, name: String, icon: String) async throws -> Chat { try await real.start(title, name: name, icon: icon) }
     func look(at link: String) async throws -> Invitation { try await real.look(at: link) }
     func join(_ link: String, name: String, icon: String) async throws -> Chat { try await real.join(link, name: name, icon: icon) }
+    func setStatus(_ text: String, in first: Chat.ID) async throws -> Chat { try await real.setStatus(text, in: first) }
     func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat { try await real.setIcon(icon, in: chat, agent: agent) }
     func setPicture(_ file: URL, in chat: Chat.ID, agent: String?) async throws -> Chat { try await real.setPicture(file, in: chat, agent: agent) }
     func attention(in chat: Chat.ID, _ change: AttentionChange?) async throws -> Attention { try await real.attention(in: chat, change) }

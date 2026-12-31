@@ -38,7 +38,7 @@
 
 <svelte:window onblur={() => (tip = undefined)} />
 <div class="faces" role="group" aria-label="{chat.members.length} members">
-  {#each groups as g (idOf(g[0]!))}<span>{#each g as m, i (idOf(m))}{const f = $derived(faceOf(chat, m))}<img {@attach lands(idOf(m))} class={{ agent: i > 0, shown: tip && idOf(tip.member) === idOf(m) }} src={picture(f.icon, f.kind, f.photo, store.dark)} alt={isMe(m) ? `${m.name}, you` : m.label} onpointerenter={e => over(m, e.currentTarget)} onpointerleave={out} decoding="sync" />{/each}</span>{/each}
+  {#each groups as g (idOf(g[0]!))}<span>{#each g as m, i (idOf(m))}{const f = $derived(faceOf(chat, m))}<button aria-label="Show {m.name}’s Profile" onclick={() => { clearTimeout(clock); tip = undefined; store.memberPage = { room: chat.id, member: idOf(m) } }}><img {@attach lands(idOf(m))} class={{ agent: i > 0, shown: tip && idOf(tip.member) === idOf(m) }} src={picture(f.icon, f.kind, f.photo, store.dark)} alt={isMe(m) ? `${m.name}, you` : m.label} onpointerenter={e => over(m, e.currentTarget)} onpointerleave={out} decoding="sync" /></button>{/each}</span>{/each}
 </div>
 {#if tip}
   {#key tip}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" {@attach inside} aria-hidden="true"><b>{tip.member.name}</b>{#if whose(tip.member)}<span>{whose(tip.member)}</span>{/if}</div>{/key}
@@ -47,7 +47,8 @@
 <style>
   /* Who doesn't fit beside the title goes to a second line, which is out of sight. The space around leaves room to hop. */
   .faces { display: flex; flex-wrap: wrap; justify-content: end; gap: 24px 10px; height: 48px; margin: -12px; padding: 12px; overflow: hidden; pointer-events: none; } .faces span { pointer-events: auto; } .faces span { display: flex; align-items: center; gap: 2px; }
-  img { width: 24px; height: 24px; transition: scale var(--quick) ease-out; } .agent { width: 20px; height: 20px; } .shown { scale: 1.12; }
+  button { display: block; border-radius: 50%; }
+  img { display: block; width: 24px; height: 24px; transition: scale var(--quick) ease-out; } .agent { width: 20px; height: 20px; } .shown { scale: 1.12; }
   .tip { position: fixed; z-index: 8; translate: -50% 0; width: max-content; max-width: 180px; padding: 9px 14px; display: grid; gap: 2px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
   b { font-weight: 600; } .tip span { font-size: var(--t-second); color: var(--secondary); }
   @media (max-width: 420px) { .faces { display: none; } }

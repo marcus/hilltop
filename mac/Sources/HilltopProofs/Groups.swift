@@ -152,3 +152,11 @@ import SwiftUI
     let empty = SampleSource(name: "Sam", now: { Sample.now }); await empty.configureAccount(username: "sam"); await empty.ask(Sample.invitations[0])
     let new = await store(empty); await new.refreshInvitations(); try await Task.sleep(for: .milliseconds(150)); try await shoot(MainWindow(store: new), "asked-first", to: out, size: NSSize(width: 980, height: 680))
 }
+
+@MainActor func memberProfiles(to out: URL) async throws {
+    let s = await store(Sample.groups())
+    for id in ["Robin/", "Sam/", "Robin/Finch"] {
+        let page = MemberPage(room: "kart", member: id)
+        try await shoot(MemberProfile(store: s, page: page).modifier(Themed()), "profile-" + id.replacingOccurrences(of: "/", with: ""), to: out, size: NSSize(width: 420, height: 520))
+    }
+}

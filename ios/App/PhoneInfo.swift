@@ -26,6 +26,8 @@ struct PhoneInfo: View {
             }
             .navigationDestination(for: InfoStep.self) { step in
                 switch step {
+                case .profile(let page):
+                    MemberProfile(store: store, page: page, pushed: true).navigationTitle("Profile").navigationBarTitleDisplayMode(.inline)
                 case .icons(let id):
                     if let room = store.group(id)?.room ?? chat ?? store.selected {
                         IconGrid(choices: .own(in: room)) { file in

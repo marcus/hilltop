@@ -4,6 +4,31 @@ import XCTest
 @MainActor final class JourneyTests: XCTestCase {
     private lazy var app = XCUIApplication()
 
+    func testMemberProfile() throws {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "groups-general"
+        app.launch()
+        let line = element("Second one it is")
+        appears(line, "Sam’s message")
+        line.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18, dy: 18)).tap()
+        tap(app.buttons["Set Status"])
+        let field = app.textFields["Status"]
+        tap(field)
+        field.typeText("Drawing tracks\n")
+        appears(app.staticTexts["Drawing tracks"], "the saved status")
+        keep("my-profile")
+        tap(app.buttons["Close Profile"])
+        XCTAssertFalse(app.navigationBars["Thread"].exists)
+        app.launchEnvironment["HILLTOP_SCENE"] = "groups-page"
+        app.launch()
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Robin'")).firstMatch)
+        appears(app.buttons["Message Robin"], "a way to write to Robin")
+        keep("profile")
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        tap(app.buttons["Message Robin"])
+        appears(app.navigationBars["Robin"], "the direct chat")
+    }
+
     func testChoosingANotificationSound() {
         continueAfterFailure = false
         app.launchEnvironment["HILLTOP_SCENE"] = "settings"

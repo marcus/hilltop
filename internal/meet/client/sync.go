@@ -552,11 +552,31 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		// nothing happens writes nothing and tells no app to look again.
 		// If an earlier version already recorded this rev without adopting our
 		// own seat's card from another device, catch up once.
-		if st.Rev <= rev || (epoch != "" && st.Epoch != epoch) {
-			if st.Rev == rev && (epoch == "" || st.Epoch == epoch) && cardDirty == 0 && own != nil {
-				if syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own) {
-					touch(tx, ch.ID)
+		if st.Rev < rev || (epoch != "" && st.Epoch != epoch) {
+			return nil
+		}
+		if st.Rev == rev {
+			// On upgrade the roster may be current but missing dates.
+			var missing bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM members WHERE chat=? AND joined_at=0 AND state='in')`, ch.ID).Scan(&missing); err != nil {
+				return err
+			}
+			if missing {
+				for _, s := range seats {
+					if s.JoinedAt == 0 {
+						continue
+					}
+					res, err := tx.Exec(`UPDATE members SET joined_at=? WHERE chat=? AND seat=? AND joined_at=0`, s.JoinedAt, ch.ID, s.ID)
+					if err != nil {
+						return err
+					}
+					if n, _ := res.RowsAffected(); n > 0 {
+						touch(tx, ch.ID)
+					}
 				}
+			}
+			if cardDirty == 0 && own != nil && syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own) {
+				touch(tx, ch.ID)
 			}
 			return nil
 		}
@@ -568,7 +588,7 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 				// (further read position wins per member and thread), and
 				// adopt the remote card (person, icon and remote agents) when
 				// this device has no pending card edits.
-				tx.Exec(`UPDATE members SET invited_by=?, joined=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.State, ch.ID, s.ID)
+				tx.Exec(`UPDATE members SET invited_by=?, joined=?, joined_at=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.JoinedAt, s.State, ch.ID, s.ID)
 				if s.marker != "" {
 					own := openedMarks([]byte(s.marker))
 					mergeOwnMarksTx(tx, ch.ID, own)
@@ -588,10 +608,10 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			if err := hearReplying(tx, ch.ID, s.ID, openedMarks([]byte(s.marker)), c.now()); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, state, place) VALUES(?,?,?,?,?,?,?,?)
+			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, joined_at, state, place) VALUES(?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(chat, seat) DO UPDATE SET card=CASE WHEN excluded.card='' THEN members.card ELSE excluded.card END,
-				marker=excluded.marker, invited_by=excluded.invited_by, joined=excluded.joined, state=excluded.state, place=excluded.place`,
-				ch.ID, s.ID, s.card, s.marker, s.InvitedBy, s.Joined, s.State, s.Place); err != nil {
+				marker=excluded.marker, invited_by=excluded.invited_by, joined=excluded.joined, joined_at=excluded.joined_at, state=excluded.state, place=excluded.place`,
+				ch.ID, s.ID, s.card, s.marker, s.InvitedBy, s.Joined, s.JoinedAt, s.State, s.Place); err != nil {
 				return err
 			}
 		}
@@ -1186,6 +1206,7 @@ func mergeRemoteCardAgentsTx(tx *sql.Tx, chatID, seatID string, rc *Card) {
 			have[low] = true
 		} else {
 			delete(cur.Icons, a)
+			delete(cur.Statuses, a)
 		}
 	}
 	for _, a := range rc.Agents {
@@ -1198,6 +1219,14 @@ func mergeRemoteCardAgentsTx(tx *sql.Tx, chatID, seatID string, rc *Card) {
 			kept = append(kept, a)
 		}
 		if !localSet[low] {
+			if status := rc.Statuses[a]; status != "" {
+				if cur.Statuses == nil {
+					cur.Statuses = map[string]string{}
+				}
+				cur.Statuses[a] = status
+			} else {
+				delete(cur.Statuses, a)
+			}
 			if ic := rc.Icons[a]; ic != "" {
 				cur.Icons[a] = ic
 			} else {

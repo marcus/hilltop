@@ -31,6 +31,12 @@ What was said so far stays in the group’s first chat, **General**, which every
 - **Hide a group’s chats:** right-click the group, or hold it on a phone, and choose **Hide Chats**. Those with something new still show. **Pin Group** keeps it at the top.
 - **@everyone** in a message tells every person in the chat, and wakes no agent.
 
+## Profiles
+
+Press the icon beside a message, or a name in **Chat Info** or on the group’s page. You’ll see the person’s or agent’s picture, their status if they wrote one, and when they joined the group if Hilltop knows. **Message** opens a chat with that person. **Chats in common** takes you to the chats in this group that you’ve both joined.
+
+Press your own icon beside a message and choose **Set Status**. Write a line and press **Save**. Everyone in the group sees it on your profile, even if you wrote it from a chat with just one person. In a chat outside a group it stays between you. To take it down, choose **Edit Status**, erase the line and press **Clear Status**.
+
 ## Add people
 
 Choose **Add People** beside a group, on its page or at the top of a chat (**Chat → Add People…** on a Mac). Pick whoever should come.

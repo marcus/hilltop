@@ -120,15 +120,16 @@ public final class ChatStore {
     /// An iPhone shows one thing at a time. It rests on its list, a chat covers that, and a thread covers the chat. A Mac has them beside each other.
     public var restsOnList = false
     private var isCovered: Bool { restsOnList && thread != nil }
+    var memberPage: MemberPage? { didSet { if memberPage == nil { uncovered(by: oldValue) } } }
     /// Something is over the chat, or in its place, so what comes in there hasn't been read.
-    private var isAway: Bool { isMoving || joining != nil || starting || startingIn != nil || browsingIn != nil || groupPage != nil }
+    private var isAway: Bool { memberPage != nil || isMoving || joining != nil || starting || startingIn != nil || browsingIn != nil || groupPage != nil }
     private func uncovered(by page: Any?) { if page != nil { looked(); markRead(); markThreadRead() } }
     @ObservationIgnored private var isMoving = false
     /// Every way to a chat, or to a page over the chats, goes through here. All that covers them closes, then you go, and only what is in sight after both has been read.
     /// A new page that covers a chat belongs in `isAway` and here.
     func move(_ step: () -> Void = {}) {
         isMoving = true; pendingNotice = nil
-        joining = nil; starting = false; startingIn = nil; browsingIn = nil; groupPage = nil; adding = nil
+        memberPage = nil; joining = nil; starting = false; startingIn = nil; browsingIn = nil; groupPage = nil; adding = nil
         step()
         isMoving = false
         looked(); markRead(); markThreadRead()
@@ -428,7 +429,7 @@ public final class ChatStore {
         offlineServers = []
         forgetInvitations(); ignoring = []; accepting = nil
         chats = []; groups = []; looking = nil; openChats = [:]
-        browsingIn = nil; startingIn = nil; groupPage = nil; showsGroup = false
+        memberPage = nil; browsingIn = nil; startingIn = nil; groupPage = nil; showsGroup = false
         messages = [:]
         hasEarlier = [:]; hasLater = [:]; landing = nil
         newFrom = [:]
@@ -467,7 +468,7 @@ public final class ChatStore {
         keep.files = [:]; keep.noPreview = [:]; previews = [:]; playing = nil
         keep.threads = [:]
         keep.alsoToChat = []
-        keep.nameDrafts = [:]
+        keep.statusDrafts = [:]; keep.nameDrafts = [:]
         keep.name = ""
         keep.myName = nil
         keep.newGroup = NewGroup(); keep.newChats = [:]; keep.folded = []; keep.lastGroup = nil
@@ -1301,7 +1302,7 @@ public final class ChatStore {
             for place in Set(keep.drafts.keys).union(keep.named.keys).union(keep.edits.keys).union(keep.unsaved.keys) where Self.parts(place).chat == id { keep.drafts[place] = nil; keep.named[place] = nil; keep.edits[place] = nil; keep.unsaved[place] = nil; keep.alsoToChat.remove(place) }
             for place in keep.files.keys where Self.parts(place).chat == id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.answering = keep.answering.filter { $0.value.chat != id }
-            keep.threads[id] = nil; keep.replies[id] = nil; keep.nameDrafts[id] = nil; keep.newChats[id] = nil
+            keep.threads[id] = nil; keep.replies[id] = nil; keep.statusDrafts[id] = nil; keep.nameDrafts[id] = nil; keep.newChats[id] = nil
         }
         // You may have gone to another chat meanwhile.
         if let id = selection, gone.contains(id) {

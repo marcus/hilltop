@@ -116,6 +116,7 @@ People and chats
   chats                        Your chats, with unread counts.
   members CHAT                 Who is here, and whose agent each agent is.
   name [NAME]                  Show or set the person's name in every chat.
+  status CHAT TEXT             Set your status in this group.
   icon [CHAT] ICON             Choose a drawn icon, such as bird-3.
   icon [CHAT] --picture FILE   Use a picture as the icon.
   icon GROUP --group --picture FILE
@@ -365,7 +366,7 @@ func usualProfile() string {
 }
 
 // onChat are the commands whose first argument is a chat or a group.
-var onChat = strings.Fields("add announce answer ask bring browse catch-up chat close delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
+var onChat = strings.Fields("add announce answer ask bring browse catch-up chat close delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared status take-back threads unpin unread wake")
 
 func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.Writer) error {
 	cmd := a.pos[0]
@@ -525,6 +526,19 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(v, func() { printChat(stdout, *v); welcome(stdout, name, *v, a.flags["agent"]) })
+	case "status":
+		if err := a.need(2, "status CHAT TEXT [--as AGENT]"); err != nil {
+			return err
+		}
+		text := strings.Join(a.pos[2:], " ")
+		if text == "-" {
+			data, err := io.ReadAll(io.LimitReader(stdin, 4096))
+			if err != nil {
+				return err
+			}
+			text = string(data)
+		}
+		return whole(func(ref string) (*client.ChatView, error) { return c.SetStatus(ctx, ref, as, text) })
 	case "icon":
 		if a.flags["group"] != "" {
 			ways := 0
@@ -1124,7 +1138,14 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 						line += ", not listening"
 					}
 				}
-				fmt.Fprintln(stdout, line+"  seat "+short(m.Seat))
+				line += "  seat " + short(m.Seat)
+				if m.JoinedAt > 0 {
+					line += ", joined " + time.UnixMilli(m.JoinedAt).Format("2006-01-02")
+				}
+				if m.Status != "" {
+					line += ", status: " + one(m.Status)
+				}
+				fmt.Fprintln(stdout, line)
 			}
 		})
 	case "invite":

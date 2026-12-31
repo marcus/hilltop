@@ -80,7 +80,8 @@ type Seat struct {
 	Marker    *Sealed `json:"marker,omitempty"`
 	InvitedBy string  `json:"invited_by,omitempty"`
 	Joined    int64   `json:"joined"`
-	State     string  `json:"state"` // in, left or removed
+	JoinedAt  int64   `json:"joined_at,omitempty"` // when, even for people whose history starts later
+	State     string  `json:"state"`               // in, left or removed
 	Ver       int64   `json:"ver,omitempty"`
 	Place     string  `json:"place,omitempty"` // in a chat of a group: the ID of its Place
 	Since     int64   `json:"since,omitempty"` // and the time it reads from

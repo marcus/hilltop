@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MemberProfile from './screens/MemberProfile.svelte'
   import { tick, untrack } from 'svelte'
   import { closes } from './lib/back'
   import { hasAgents, isActive, others, placeOf } from './lib/chats'
@@ -189,6 +190,7 @@
   {#if store.grouping}<NewGroup />{/if}
   {#if store.startingIn}{const g = $derived(store.group(store.startingIn))}{#if g}{#key g.id}<NewChat group={g} />{/key}{/if}{/if}
   {#if adding}{#key adding.key}<AddPeople {...adding.to} />{/key}{/if}
+  {#if store.memberPage}<MemberProfile page={store.memberPage} />{/if}
   {#if store.browsingIn}{const g = $derived(store.group(store.browsingIn))}{#if g}<BrowseChats group={g} />{/if}{/if}
   {#if store.leavingGroup}<LeaveGroup group={store.leavingGroup} />{/if}
   {#if store.deleting}<DeleteMessage message={store.deleting} />{/if}

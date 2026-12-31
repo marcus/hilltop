@@ -1,6 +1,6 @@
 <script lang="ts">
   import { about } from '../lib/chats'
-  import { faceOf, picture } from '../lib/icons'
+  import { faceOf, idOf, picture } from '../lib/icons'
   import { phone } from '../lib/phone'
   import { store, type Item } from '../lib/store.svelte'
   import type { Chat, Member } from '../lib/types'
@@ -15,8 +15,11 @@
 
 <div class={['member', { nested }]}>
   {#if icon}<button class="mine" bind:this={mine} onclick={() => icon(mine!)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img {src} alt="" /></button>
-  {:else}<img {src} alt="" />{/if}
-  <p><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</p>
+  {/if}
+  <button class="profile" aria-label="Show {m.name}’s Profile" onclick={() => (store.memberPage = { room: room.id, member: idOf(m) })}>
+    {#if !icon}<img {src} alt="" />{/if}
+    <span class="words"><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</span>
+  </button>
   <!-- The icon beside your name says the same to a screen reader. -->
   {#if phone && icon}<button class="change" tabindex="-1" aria-hidden="true" onclick={() => icon(mine!)}>Change Icon</button>{/if}
   {#if items.length}<button class="tool" onclick={options} aria-haspopup="menu" aria-label="Options for {m.name}" title="Options for {m.name}"><Glyph name="more" size={16} /></button>{/if}
@@ -26,8 +29,9 @@
   .member { display: flex; align-items: center; gap: 11px; } img { width: 36px; height: 36px; flex: none; }
   .nested { gap: 10px; } .nested img { width: 28px; height: 28px; }
   .mine { flex: none; border-radius: 50%; } .mine:hover { box-shadow: 0 0 0 2px var(--panel-color), 0 0 0 4px var(--outline); }
-  p { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } b { font-weight: 500; } p span:not(.unseen) { font-size: var(--t-second); color: var(--secondary); }
+  .profile { display: flex; align-items: center; gap: inherit; flex: 1; min-width: 0; text-align: left; align-self: stretch; }
+  .words { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } b { font-weight: 500; } .words span:not(.unseen) { font-size: var(--t-second); color: var(--secondary); }
   .change { flex: none; min-height: 48px; padding: 0 12px; margin-right: -12px; font-size: var(--t-second); font-weight: 500; color: var(--accent); }
-  :global(.phone) { .member { min-height: 48px; } img { width: 40px; height: 40px; } .nested { min-height: 44px; } .nested img { width: 32px; height: 32px; } .tool { margin: -4px -8px -4px 0; } }
+  :global(.phone) { .member { min-height: 48px; } img { width: 40px; height: 40px; } .nested { min-height: 48px; } .nested img { width: 32px; height: 32px; } .tool { margin: -4px -8px -4px 0; } }
   :global(.phone.large) .change { display: none; }
 </style>

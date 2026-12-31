@@ -69,6 +69,8 @@ type Member struct {
 	Mine       bool    `json:"mine,omitempty"` // on this installation
 	State      string  `json:"state"`          // in, left, removed or lost
 	InvitedBy  string  `json:"invited_by,omitempty"`
+	JoinedAt   int64   `json:"joined_at,omitempty"`
+	Status     string  `json:"status,omitempty"`
 	ReadTo     int64   `json:"read_to"`              // in the chat
 	CanRemove  bool    `json:"can_remove,omitempty"` // this installation may remove them
 	DeviceID   string  `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
@@ -186,6 +188,7 @@ type roster struct {
 	ch           *chatRow
 	cards        map[string]Card
 	rows         []memberRow
+	agentJoined  map[Ref]int64
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 	device       string               // this one, when signed in
 	waiting      map[Ref]string       // agents whose computers have yet to answer, and where, if it is known
@@ -199,6 +202,7 @@ type roster struct {
 
 type memberRow struct {
 	seat, invitedBy, state string
+	joinedAt               int64
 	card                   Card
 	marks                  map[string]marks
 }
@@ -224,7 +228,8 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	}
 	// Someone who was put in a chat of a group is known by their card in the
 	// group until their app has been here.
-	rows, err := tx.Query(`SELECT seat, CASE WHEN card='' THEN COALESCE((SELECT g.card FROM members g WHERE g.chat=?2 AND g.seat=members.seat), '') ELSE card END, card='', marker, invited_by, state
+	rows, err := tx.Query(`SELECT seat, CASE WHEN card='' THEN COALESCE((SELECT g.card FROM members g WHERE g.chat=?2 AND g.seat=members.seat), '') ELSE card END, card='', marker, invited_by, state,
+		COALESCE(NULLIF(joined_at,0),(SELECT at FROM entries WHERE chat=?1 AND pos=members.joined AND seat=members.seat AND kind='joined'),0)
 		FROM members WHERE chat=?1 ORDER BY joined, rowid`, ch.ID, ch.Group)
 	if err != nil {
 		return nil, err
@@ -234,7 +239,7 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		var m memberRow
 		var card, marker string
 		var borrowed bool
-		if err := rows.Scan(&m.seat, &card, &borrowed, &marker, &m.invitedBy, &m.state); err != nil {
+		if err := rows.Scan(&m.seat, &card, &borrowed, &marker, &m.invitedBy, &m.state, &m.joinedAt); err != nil {
 			return nil, err
 		}
 		if json.Unmarshal([]byte(card), &m.card); borrowed && m.card.Person != "" {
@@ -275,6 +280,7 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	}
 	for i := range r.rows {
 		m := &r.rows[i]
+		m.card.Statuses = whose[m.seat].Statuses
 		if m.seat == ch.Seat {
 			m.marks = ownMarks(tx, ch.ID)
 		}
@@ -437,7 +443,7 @@ func (r *roster) members() []Member {
 		mine := m.seat == r.ch.Seat
 		if m.card.Person != "" {
 			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Picture: r.picture(m, ""), Kind: "person", Mine: mine, State: m.state,
-				Contact: hex.EncodeToString(r.contacts[m.seat]), InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
+				Status: m.card.Statuses[""], JoinedAt: m.joinedAt, Contact: hex.EncodeToString(r.contacts[m.seat]), InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
 		}
 		owner := m.card.Person
 		if owner == "" {
@@ -446,6 +452,12 @@ func (r *roster) members() []Member {
 		for _, a := range m.card.Agents {
 			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Picture: r.picture(m, a), Kind: "agent", Owner: owner, Mine: mine,
 				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"}
+			mem.Status = m.card.Statuses[a]
+			// A local agent can have arrived long after its person.
+			mem.JoinedAt = r.agentJoined[Ref{m.seat, a}]
+			if mem.JoinedAt == 0 && m.card.Person == "" && len(m.card.Agents) == 1 {
+				mem.JoinedAt = m.joinedAt
+			}
 			device, waiting := r.waiting[Ref{Seat: m.seat, Agent: a}]
 			if mem.Waiting = waiting && m.state == "in"; mine {
 				dev, here := r.agentDevices[strings.ToLower(a)]

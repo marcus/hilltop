@@ -5,7 +5,7 @@ export interface Replying { thread?: string; until: number; pending?: boolean }
 export interface Member {
   seat: string; agent?: string; name: string; label: string; icon?: string; kind: 'person' | 'agent'
   owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
-  invited_by?: string; can_remove?: boolean; device_name?: string; contact?: string
+  joined_at?: number; status?: string; invited_by?: string; can_remove?: boolean; device_name?: string; contact?: string
   /** Where the photo they have in place of the icon is. Empty while it is on its way. */
   picture?: string
   /** An agent that was added, and whose computer hasn't answered since. */
@@ -181,7 +181,7 @@ export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
   selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; answers?: Record<string, AnswerDraft>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; icon?: string; step: number
-  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; newGroup?: NewGroupDraft; lastGroup?: string; names?: Record<string, string>; openPlaces?: Record<string, string>
+  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; newGroup?: NewGroupDraft; lastGroup?: string; names?: Record<string, string>; statusDrafts?: Record<string, string>; openPlaces?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
   emoji?: string[]; tone?: number; threadWidth?: number

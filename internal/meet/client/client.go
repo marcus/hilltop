@@ -140,6 +140,8 @@ type Card struct {
 	// Icons maps a member to a short icon name an app draws, such as
 	// "bird-3". The key is an agent's name, or empty for the person.
 	Icons map[string]string `json:"icons,omitempty"`
+	// One line per member, on the first chat's card for the whole group.
+	Statuses map[string]string `json:"statuses,omitempty"`
 	// Pictures are what some of them have in place of their icon, by the same
 	// key. It is missing only from a card an older version wrote.
 	Pictures map[string]*Picture `json:"pictures"`
@@ -336,6 +338,7 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 		mark := p.sent()
 		card.Pause = &mark
 	}
+	card.Statuses = prev.Statuses
 	introduce(tx, ch, &card, prev)
 	carryPictures(tx, ch.ID, &card)
 	return card
@@ -363,6 +366,11 @@ func dropCardAgentTx(tx *sql.Tx, chatID, seatID, agent string) bool {
 		}
 	}
 	card.Agents = kept
+	for k := range card.Statuses {
+		if strings.EqualFold(k, agent) {
+			delete(card.Statuses, k)
+		}
+	}
 	for k := range card.Icons {
 		if k != "" && strings.EqualFold(k, agent) {
 			delete(card.Icons, k)
@@ -379,7 +387,11 @@ func dropCardAgentTx(tx *sql.Tx, chatID, seatID, agent string) bool {
 
 // saveOwnCard keeps this seat's row in the local member list current.
 func saveOwnCard(tx *sql.Tx, ch *chatRow) error {
-	b, _ := json.Marshal(ownCard(tx, ch))
+	return storeCard(tx, ch, ownCard(tx, ch))
+}
+
+func storeCard(tx *sql.Tx, ch *chatRow, card Card) error {
+	b, _ := json.Marshal(card)
 	_, err := tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, ch.ID, ch.Seat, string(b))
 	return err
 }
@@ -1471,6 +1483,41 @@ func (c *Client) bring(ctx context.Context, ch *chatRow, agent, icon, link strin
 	}
 	if ch.Group != "" {
 		c.Sync(ctx, ch.Group)
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// SetStatus changes only the caller's line in this group, without posting a message.
+func (c *Client) SetStatus(ctx context.Context, ref, as, text string) (*ChatView, error) {
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) > 160 || !utf8.ValidString(text) || strings.ContainsFunc(text, unsafe) {
+		return nil, fail("bad_status", "Keep your status to one line of up to 160 characters.")
+	}
+	ch, err := c.group(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		card := ownCard(tx, ch)
+		if text == "" {
+			delete(card.Statuses, who)
+		} else {
+			if card.Statuses == nil {
+				card.Statuses = map[string]string{}
+			}
+			card.Statuses[who] = text
+		}
+		if err := storeCard(tx, ch, card); err != nil {
+			return err
+		}
+		return enqueueCardSeat(tx, ch.ID)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }

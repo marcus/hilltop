@@ -347,7 +347,7 @@ private struct ChatHeader: View {
             Spacer(minLength: 0)
             // Keep the icons available when a long title needs truncation.
             ViewThatFits(in: .horizontal) {
-                HeaderMembers(chat: chat)
+                HeaderMembers(store: store, chat: chat)
                 Color.clear.frame(width: 0, height: 24)
             }.layoutPriority(2)
             actions

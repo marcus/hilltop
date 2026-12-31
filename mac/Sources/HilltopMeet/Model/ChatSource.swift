@@ -47,6 +47,7 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     func start(_ title: String, name: String, icon: String) async throws -> Chat
     func look(at link: String) async throws -> Invitation
     func join(_ link: String, name: String, icon: String) async throws -> Chat
+    func setStatus(_ text: String, in first: Chat.ID) async throws -> Chat
     func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat
     func setPicture(_ file: URL, in chat: Chat.ID, agent: String?) async throws -> Chat
 

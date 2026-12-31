@@ -29,8 +29,9 @@
   const names = $derived([...new Set([...(message.mentions ?? []), ...chat.members].map(m => m.name).concat(message.everyone || canMentionEveryone(chat) ? ['everyone'] : []))])
   const face = $derived(message.from ? faceOf(chat, message.from) : { icon: '', kind: 'person' as const, name: '' })
   const mine = $derived(!!message.from && isMe(message.from))
+  const member = $derived(message.from && chat.members.find(m => idOf(m) === idOf(message.from!)))
   const whose = $derived.by(() => {
-    const m = message.from && chat.members.find(m => idOf(m) === idOf(message.from!))
+    const m = member
     return m ? ownership(m) : message.from?.agent ? 'agent' : ''
   })
   const quoted = $derived.by(() => {
@@ -59,7 +60,11 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} onclick={read} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen}` : ''}">
   {#if landed}{#key landed}<Landed {landed} />{/key}{/if}
-  {#if !continues}<img class="face" src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" decoding="sync" />{/if}
+  {#if !continues}
+    {#if member}
+      <button class="face" aria-label="Show {member.name}’s Profile" onclick={() => (store.memberPage = { room: chat.id, member: idOf(member!) })}><img src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" decoding="sync" /></button>
+    {:else}<img class="face" src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" decoding="sync" />{/if}
+  {/if}
   <div class="body">
     {#if comes === 'dots'}<div class="was"><Dots moving={false} /></div>{/if}
     {#if !continues}
@@ -97,6 +102,9 @@
   article:focus::before { content: ''; position: absolute; inset: -4px -10px; background: var(--code); border-radius: var(--row); z-index: -1; }
   article:focus { outline: 0; }
   article:focus :global(:is(.block, .question, .news, .invitation, .reactions button:not(.mine))) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
+  button.face { position: relative; border-radius: 50%; }
+  button.face img { width: 100%; height: 100%; }
+  :global(.phone) button.face::before { content: ''; position: absolute; inset: -6px; }
   .face { width: var(--icon); height: var(--icon); flex: none; margin-top: 2px; }
   .body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: stretch; align-content: start; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }

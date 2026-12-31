@@ -710,7 +710,9 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			}
 		}
 		// Seats that ended before this one could see are none of its business.
-		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place, since FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place, since,
+            COALESCE((SELECT at FROM log WHERE log.chat=seats.chat AND pos=seats.joined AND kind='joined' AND log.seat=seats.id),0)
+            FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
 		if err != nil {
 			return err
 		}
@@ -718,7 +720,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		for rows.Next() {
 			var x proto.Seat
 			var card, marker []byte
-			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place, &x.Since); err != nil {
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place, &x.Since, &x.JoinedAt); err != nil {
 				return err
 			}
 			if len(card) > 0 {

@@ -11,7 +11,7 @@ struct HeaderMembers: View {
     @State private var visible: Member.ID?
     /// Everyone who has been here since this was made. Nil until then.
     @State private var known: Set<Member.ID>?
-    let chat: Chat
+    let store: ChatStore, chat: Chat
 
     /// The first eight, counting people and agents alike.
     private var groups: [MemberGroup] {
@@ -49,8 +49,13 @@ struct HeaderMembers: View {
 
     private func face(_ member: Member, size: CGFloat) -> some View {
         let showing = member.id == (offscreen ? preview : visible)
-        return ZStack { MemberIcon(member, in: chat, size: size).modifier(LandsOnce(isNew: known?.contains(member.id) == false)) }
-            .frame(width: size, height: 30).contentShape(Rectangle())
+        return Button {
+            hovered = nil; visible = nil
+            store.memberPage = MemberPage(room: chat.id, member: member.id)
+        } label: {
+            MemberIcon(member, in: chat, size: size).modifier(LandsOnce(isNew: known?.contains(member.id) == false))
+                .frame(width: size, height: 30).contentShape(Rectangle())
+        }.buttonStyle(.plain)
             .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
             .onHover { inside in
                 if inside { hovered = member.id }
@@ -58,7 +63,7 @@ struct HeaderMembers: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(member.isMe ? "\(member.name), you" : member.label)
-            .accessibilityAddTraits(.isImage)
+            .accessibilityHint("Shows profile")
             .overlay(alignment: .top) {
                 if showing {
                     MemberTip(member: member)
