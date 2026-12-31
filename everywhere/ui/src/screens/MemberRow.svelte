@@ -16,7 +16,7 @@
 <div class={['member', { nested }]}>
   {#if icon}<button class="mine" bind:this={mine} onclick={() => icon(mine!)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img {src} alt="" /></button>
   {/if}
-  <button class="profile" aria-label="Show {m.name}’s Profile" onclick={() => (store.memberPage = { room: room.id, member: idOf(m) })}>
+  <button class="profile" aria-haspopup="dialog" onclick={() => (store.memberPage = { room: room.id, member: idOf(m) })}>
     {#if !icon}<img {src} alt="" />{/if}
     <span class="words"><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</span>
   </button>

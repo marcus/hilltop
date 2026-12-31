@@ -20,7 +20,6 @@
   const draft = $derived(store.statusDrafts[first]), old = $derived(m?.status ?? '')
   let field = $state<HTMLInputElement>(), saving = $state(false), problem = $state('')
   const close = () => (store.memberPage = undefined)
-  function go() { close(); info.close() }
   function write(text?: string) {
     if (text === undefined) delete store.statusDrafts[first]
     else store.statusDrafts[first] = text
@@ -43,7 +42,7 @@
       <img class="face" src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" />
       <h2>{m.name}</h2>
       {#if m.kind === 'agent'}<p class="small">{about(m)}</p>{/if}
-      {#if chat?.members.find(o => idOf(o) === page.member)?.replying?.some(r => !r.pending && r.until > Date.now())}<p class="small">Replying…</p>{/if}
+      {#if store.chat(page.room)?.members.find(o => idOf(o) === page.member)?.replying?.some(r => !r.pending && r.until > Date.now())}<p class="small">Replying…</p>{/if}
       {#if isMe(m) && isActive(room) && draft !== undefined}
         <form onsubmit={e => { e.preventDefault(); void save() }}>
           {#if group}<h3>Status in {group.title}</h3>{/if}
@@ -59,7 +58,8 @@
         {#if isMe(m) && isActive(room)}
           <button class="edit" onclick={async () => { write(old); await tick(); field?.focus() }}>{old ? 'Edit Status' : 'Set Status'}</button>
         {:else if m.kind === 'person' && group && isActive(room)}
-          <button class="act first message" aria-label="Message {m.name}" onclick={() => { const who = m!, g = group!; go(); void store.writeTo(who, g) }}><Glyph name="chat" size={16} />Message</button>
+          <button class="act first message" aria-label="Message {m.name}" onclick={async () => { await store.writeTo(m!, group!); if (store.problem) problem = store.problem; else info.close() }}><Glyph name="chat" size={16} />Message</button>
+          {#if problem}<p class="wrong" role="alert">{problem}</p>{/if}
         {/if}
       {/if}
     </div>
@@ -75,7 +75,7 @@
       <div>
         <h3>{isMe(m) ? 'Your chats' : 'Chats in common'}</h3>
         {#each shared as c (c.id)}
-          <button class="chat" onclick={() => { go(); store.openFromList(c.id) }}>
+          <button class="chat" onclick={() => { info.close(); store.openFromList(c.id) }}>
             <Glyph name={isListed(c, group) ? 'chat' : 'lock'} size={16} /><span>{c.title}</span><Glyph name="forward" size={12} />
           </button>
         {/each}

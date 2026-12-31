@@ -474,6 +474,10 @@ import Testing
         }
         let ways: [(String, () -> Void, () async -> Void)] = [
             ("Start Chat", { store.beginStarting(in: "g-kart") }, { store.keep.newChats["g-kart"] = NewChat(title: "Paint"); await store.startChat(in: "g-kart") }),
+            ("Chats in common", { store.memberPage = MemberPage(room: "menu", member: "Kit/") }, { store.openFromList("friday") }),
+            ("Message from a profile", { store.memberPage = MemberPage(room: "menu", member: "Kit/") }, {
+                await store.message(Sample.kartGroup.members.first { $0.name == "Kit" }!, in: "g-kart")
+            }),
             ("Browse Chats", { store.browse("g-kart") }, { store.visit(OpenChat(id: "sound", title: "Sound"), in: Sample.kartGroup) }),
             ("New Chat from Browse Chats", { store.browse("g-kart") }, { store.beginStarting(in: "g-kart") }),
             ("a link", { store.browse("g-kart") }, { await store.open(link: "hello") }),
@@ -482,6 +486,7 @@ import Testing
             try await news(); cover()
             try await source.say("Are you there?", as: Sample.kartGroup.others[0], in: "menu"); await tell(store, "menu", from: source)
             await go(); try await Task.sleep(for: .milliseconds(60))
+            #expect(store.memberPage == nil, "\(what)")
             #expect(store.chat("menu")?.isUnread == true, "\(what)")
             #expect(await source.list.first { $0.id == "menu" }?.isUnread == true, "\(what), for everyone")
         }

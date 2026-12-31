@@ -90,9 +90,15 @@ struct MemberProfile: View {
                     else if let status = m.status, !status.isEmpty { Text(status).font(theme.type.message) }
                 }.multilineTextAlignment(.center)
                 if m.kind == .person, !m.isMe, room.isActive, let g {
-                    Button { go(); Task { await store.message(m, in: g.id) } } label: {
+                    Button {
+                        Task {
+                            await store.message(m, in: g.id)
+                            if let problem = store.problem { trouble = problem } else { store.showsInfo = false }
+                        }
+                    } label: {
                         Label("Message", systemImage: "bubble.left").frame(minWidth: 108)
                     }.buttonStyle(ActionButton(height: target)).accessibilityLabel("Message \(m.name)")
+                    if let trouble { Text(trouble).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)) }
                 }
                 HStack(spacing: 12) {
                     if let g { LetterTile(g, size: 40) }
@@ -109,7 +115,7 @@ struct MemberProfile: View {
                     VStack(alignment: .leading, spacing: 4) {
                         SheetHeading(m.isMe ? "Your chats" : "Chats in common")
                         ForEach(rooms) { c in
-                            Button { go(); store.openFromList(c.id) } label: {
+                            Button { store.showsInfo = false; store.openFromList(c.id) } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: c.listed == true ? "bubble.left" : "lock").dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(minWidth: 20)
                                     Text(c.title).multilineTextAlignment(.leading)
@@ -122,12 +128,6 @@ struct MemberProfile: View {
                 }
             }.foregroundStyle(Color(theme.ink)).padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
         }.fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func go() {
-        store.showsInfo = false
-        store.groupPage = nil
-        store.memberPage = nil
     }
 
     @ViewBuilder private func editor(_ m: Member, first: Chat.ID) -> some View {

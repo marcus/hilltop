@@ -38,7 +38,7 @@
 
 <svelte:window onblur={() => (tip = undefined)} />
 <div class="faces" role="group" aria-label="{chat.members.length} members">
-  {#each groups as g (idOf(g[0]!))}<span>{#each g as m, i (idOf(m))}{const f = $derived(faceOf(chat, m))}<button aria-label="Show {m.name}’s Profile" onclick={() => { clearTimeout(clock); tip = undefined; store.memberPage = { room: chat.id, member: idOf(m) } }}><img {@attach lands(idOf(m))} class={{ agent: i > 0, shown: tip && idOf(tip.member) === idOf(m) }} src={picture(f.icon, f.kind, f.photo, store.dark)} alt={isMe(m) ? `${m.name}, you` : m.label} onpointerenter={e => over(m, e.currentTarget)} onpointerleave={out} decoding="sync" /></button>{/each}</span>{/each}
+  {#each groups as g (idOf(g[0]!))}<span>{#each g as m, i (idOf(m))}{const f = $derived(faceOf(chat, m))}<button aria-haspopup="dialog" onclick={() => { clearTimeout(clock); tip = undefined; store.memberPage = { room: chat.id, member: idOf(m) } }}><img {@attach lands(idOf(m))} class={{ agent: i > 0, shown: tip && idOf(tip.member) === idOf(m) }} src={picture(f.icon, f.kind, f.photo, store.dark)} alt={isMe(m) ? `${m.name}, you` : m.label} onpointerenter={e => over(m, e.currentTarget)} onpointerleave={out} decoding="sync" /></button>{/each}</span>{/each}
 </div>
 {#if tip}
   {#key tip}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" {@attach inside} aria-hidden="true"><b>{tip.member.name}</b>{#if whose(tip.member)}<span>{whose(tip.member)}</span>{/if}</div>{/key}
