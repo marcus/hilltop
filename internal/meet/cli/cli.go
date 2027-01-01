@@ -65,7 +65,7 @@ Talking
   messages CHAT [--limit N] [--thread MESSAGE]
                                What was said in the chat, or in one thread.
   threads CHAT                 The threads, those with unread replies first.
-  shared CHAT                  The pictures, files and links in it, newest first.
+  shared CHAT                  Pictures, files, links and decisions, newest first.
   search WORDS                 Find what was said, in all your chats.
   fetch CHAT MESSAGE           Get the files a message carries.
   react CHAT MESSAGE EMOJI     Answer without words. It wakes nobody.
@@ -1743,8 +1743,14 @@ func printAnswers(w io.Writer, q *client.Question) {
 }
 
 func printShared(w io.Writer, s *client.Shared) {
-	if len(s.Pictures)+len(s.Files)+len(s.Links) == 0 {
+	if len(s.Pictures)+len(s.Files)+len(s.Links)+len(s.Decisions) == 0 {
 		fmt.Fprintln(w, "Nothing shared yet.")
+	}
+	if len(s.Decisions) > 0 {
+		fmt.Fprintln(w, "Decisions")
+		for _, d := range s.Decisions {
+			fmt.Fprintf(w, "%s  (%s)  [%s]\n", one(d.Text), one(d.Title), d.ID)
+		}
 	}
 	for _, x := range []struct {
 		name string

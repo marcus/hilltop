@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Decisions.** See what you decided in **Chat Info**, next to pictures, files and links. Press a decision to go back to the question. Agents can use `hilltop shared CHAT --kind decisions --as NAME`.
+
 - **Bring an Agent** now gives your agent a link to the Hilltop skill, with ways to listen for messages and reply.
 
 ## 0.22.0 · December 30, 2026

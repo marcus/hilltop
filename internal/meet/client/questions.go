@@ -210,20 +210,21 @@ func (q *card) fits(g given) given {
 
 // answered is where a question stands.
 type answered struct {
-	q       *card
-	who     []Ref // the first to answer first
-	what    map[Ref]given
-	at      map[Ref]int64
-	closed  *given
-	by      Ref
-	when    int64
-	waiting bool // something here has yet to be sent
+	q         *card
+	who       []Ref // the first to answer first
+	what      map[Ref]given
+	at        map[Ref]int64
+	closed    *given
+	by        Ref
+	when      int64
+	closedPos int64 // position of the accepted closing, once delivered
+	waiting   bool  // something here has yet to be sent
 }
 
 // standing works that out from the entries about it, in the log's order, with this
 // installation's own still on their way out last.
 func (q *card) standing(tx *sql.Tx, chat, id string, asker Ref) (*answered, error) {
-	rows, err := tx.Query(`SELECT seat, agent, body, at, pos IS NULL AND was_pos=0 FROM entries WHERE chat=? AND reply_to=? AND kind='react' AND failed=''
+	rows, err := tx.Query(`SELECT seat, agent, body, at, pos IS NULL AND was_pos=0, COALESCE(pos,0) FROM entries WHERE chat=? AND reply_to=? AND kind='react' AND failed=''
 		ORDER BY pos IS NULL, pos, was_pos=0, was_pos, rowid`, chat, id)
 	if err != nil {
 		return nil, err
@@ -233,9 +234,9 @@ func (q *card) standing(tx *sql.Tx, chat, id string, asker Ref) (*answered, erro
 	for rows.Next() {
 		var who Ref
 		var body string
-		var at int64
+		var at, pos int64
 		var unsent bool
-		if err := rows.Scan(&who.Seat, &who.Agent, &body, &at, &unsent); err != nil {
+		if err := rows.Scan(&who.Seat, &who.Agent, &body, &at, &unsent, &pos); err != nil {
 			return nil, err
 		}
 		var b Body
@@ -251,7 +252,7 @@ func (q *card) standing(tx *sql.Tx, chat, id string, asker Ref) (*answered, erro
 				continue
 			}
 			g := q.fits(*b.Closes)
-			s.closed, s.by, s.when = &g, who, at
+			s.closed, s.by, s.when, s.closedPos = &g, who, at, pos
 			continue
 		}
 		g := q.fits(*b.Answer)
@@ -426,9 +427,9 @@ CREATE INDEX IF NOT EXISTS entries_questions ON entries(chat, pos) WHERE ` + has
 CREATE INDEX IF NOT EXISTS entries_half_read ON entries(chat) WHERE ` + halfReadSQL + `;
 `
 
-// openQuestions goes through the questions that aren't closed, the newest first.
-func (r *roster) openQuestions(tx *sql.Tx, each func(e entryRow, q *card, s *answered)) error {
-	rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND `+hasQuestionSQL+` ORDER BY pos IS NULL DESC, pos DESC, rowid DESC`, r.ch.ID)
+// eachQuestion visits the cards in the chat and its threads, newest question first.
+func eachQuestion(tx *sql.Tx, chat string, each func(e entryRow, q *card, s *answered)) error {
+	rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND `+hasQuestionSQL+` ORDER BY pos IS NULL DESC, pos DESC, rowid DESC`, chat)
 	if err != nil {
 		return err
 	}
@@ -442,20 +443,29 @@ func (r *roster) openQuestions(tx *sql.Tx, each func(e entryRow, q *card, s *ans
 		es = append(es, e)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, e := range es {
 		q := e.said().question()
 		if q == nil || e.failed != "" {
 			continue
 		}
-		s, err := q.standing(tx, r.ch.ID, e.id, Ref{Seat: e.seat, Agent: e.agent})
+		s, err := q.standing(tx, chat, e.id, Ref{Seat: e.seat, Agent: e.agent})
 		if err != nil {
 			return err
 		}
+		each(e, q, s)
+	}
+	return nil
+}
+
+func (r *roster) openQuestions(tx *sql.Tx, each func(e entryRow, q *card, s *answered)) error {
+	return eachQuestion(tx, r.ch.ID, func(e entryRow, q *card, s *answered) {
 		if s.closed == nil {
 			each(e, q, s)
 		}
-	}
-	return nil
+	})
 }
 
 // waitsFor is the newest question that waits for a member, and how many do.

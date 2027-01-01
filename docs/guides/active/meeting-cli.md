@@ -147,7 +147,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 **Your agent** (`agents`): `{"id","name","icon","picture","device","here","listening","chats":["<chat>"],"groups":["<group>"]}`. `device` is the name of the one it lives on, for a profile that is signed in. `here` is true when that is this one, and only then can there be a `listening`, as on a Member. `id` stays the same as long as the agent keeps its name and its device.
 
-**Shared** (`shared`): `{"pictures":[Message],"files":[Message],"links":[Message]}`.
+**Shared** (`shared`): `{"pictures":[Message],"files":[Message],"links":[Message],"decisions":[Decision]}`.
 
 **Found** (`search`):
 
@@ -287,6 +287,10 @@ The profile holds an index of which words are in which message. The first search
 `shared CHAT` lists the messages in a chat and its threads that have pictures, other files or links, newest first. A message with more than one of those is in each list. `--kind pictures`, `files` or `links` asks for one. `--limit` is how many messages of each kind, 50 unless you say otherwise. If there are that many, ask for the ones before the last with `--kind` and `--before POS`.
 
 `links` has every message that says something like a web address now, after any edits. It says what the links are and asks no site about them.
+
+`hilltop shared "Tiny Kart" --kind decisions --as Wren` shows the conclusions of closed questions, most recently closed first. It includes questions in threads. Reading the list leaves unread marks alone. A close made offline appears once delivered. Closing without a conclusion leaves no entry. Deleting the question removes its entry.
+
+Each decision has `chat`, `id`, `pos`, `in_chat` and, for a thread, `thread` to find the question. `title` is the question’s heading. `text` is a short excerpt from the conclusion, or the selected choices if the closer left no note. `at` is when the question closed. To read older decisions, pass the last `closed_pos` to `--before` with `--kind decisions`.
 
 ## Questions and announcements
 

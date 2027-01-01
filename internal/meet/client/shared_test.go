@@ -65,3 +65,32 @@ func TestSharedIsWhatWasSharedNewestFirst(t *testing.T) {
 		t.Errorf("an unknown kind: %v", err)
 	}
 }
+
+func TestSharedDecisionsFollowClosings(t *testing.T) {
+	p := newPlace(t)
+	sam, robin, chat := p.two()
+	must(sam.Bring(ctx, chat, "Wren", ""))
+	root := must(sam.SendWith(ctx, chat, "", "The last turn", Extra{}))
+	first := must(sam.Ask(ctx, chat, "Wren", Ask{Title: "Which landmark?"}, Extra{Reply: root.ID}))
+	second := must(sam.Ask(ctx, chat, "Wren", Ask{Title: "Exit", Choices: []AskChoice{{Text: "Wider"}, {Text: "Slower"}}}, Extra{}))
+	must(sam.CloseQuestion(ctx, chat, "Wren", second.ID, Given{Choices: []int{0}}))
+	must(sam.CloseQuestion(ctx, chat, "Wren", first.ID, Given{Text: "Keep the lighthouse."}))
+	empty := must(sam.Ask(ctx, chat, "Wren", Ask{Title: "Anything else?"}, Extra{}))
+	must(sam.CloseQuestion(ctx, chat, "Wren", empty.ID, Given{}))
+	must(sam.Ask(ctx, chat, "Wren", Ask{Title: "Ready?"}, Extra{}))
+	robin.Sync(ctx, chat)
+	unread := must(robin.Chat(chat)).Unread
+	all := must(robin.Shared(chat, "", "", 0, 0)).Decisions
+	if len(all) != 2 || all[0].ID != first.ID || all[0].InChat || all[0].Thread != root.ID || all[0].Pos != first.Pos || all[0].Text != "Keep the lighthouse." || all[1].Text != "Wider" {
+		t.Fatalf("the conclusions and their destinations: %+v", all)
+	}
+	next := must(sam.Shared(chat, "Wren", "decisions", all[0].ClosedPos, 1)).Decisions
+	if len(next) != 1 || next[0] != all[1] || must(robin.Chat(chat)).Unread != unread {
+		t.Fatalf("reading on: %+v", next)
+	}
+	must(sam.Delete(ctx, chat, "Wren", first.ID))
+	robin.Sync(ctx, chat)
+	if left := must(robin.Shared(chat, "", "decisions", 0, 0)).Decisions; len(left) != 1 || left[0].ID != second.ID {
+		t.Fatalf("after deleting the card: %+v", left)
+	}
+}

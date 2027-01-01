@@ -431,13 +431,14 @@ List threads in a chat, with unread threads first.`,
 	},
 	"shared": {
 		flags: []string{"kind", "before", "limit"},
-		help: `Usage: PROG shared CHAT [--kind pictures|files|links] [--before POS] [--limit N] [--as AGENT]
+		help: `Usage: PROG shared CHAT [--kind pictures|files|links|decisions] [--before POS] [--limit N] [--as AGENT]
 
 List the messages in a chat and its threads that have pictures, other files or
 links, newest first. A link counts if the message says it now, after any edits.
-Hilltop never visits one.
-  --kind KIND   Only pictures, files or links.
-  --before POS  Only messages before this position, to read on.
+Hilltop never visits one. Decisions show what was settled on a question card,
+most recently closed first.
+  --kind KIND   Only pictures, files, links or decisions.
+  --before POS  Read on from the last pos (closed_pos for decisions).
   --limit N     At most this many of each kind (default 50).`,
 	},
 	"search": {
