@@ -47,7 +47,11 @@ extension SampleSource {
                      lastAt: chat.lastAt, joined: list.contains { $0.id == chat.id } ? true : nil)
         }
     }
-    public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) throws -> [Message] { try check(); return try messages(chat, thread: thread, before: before, limit: limit) }
+    public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) throws -> [Message] {
+        try check()
+        if let after { return try messages(chat, thread: thread, after: after, limit: limit) }
+        return try messages(chat, thread: thread, before: before, limit: limit)
+    }
     public func enter(_ chat: Chat.ID) throws -> Chat {
         try check()
         guard let e = elsewhere.firstIndex(where: { $0.id == chat }) else { return list[try index(chat)] }

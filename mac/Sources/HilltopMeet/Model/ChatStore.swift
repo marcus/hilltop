@@ -24,7 +24,15 @@ public final class ChatStore {
     /// In the order you came to be in them.
     public internal(set) var groups: [ChatGroup] = [] { didSet { edits += 1 } }
     /// An open chat you look inside without being in it. It goes when you go somewhere else.
-    public internal(set) var looking: Chat?
+    public internal(set) var looking: Chat? {
+        didSet {
+            // A preview has no change counter. Its list belongs to this visit only.
+            if oldValue?.id != looking?.id {
+                if let oldValue { forgetShared(oldValue.id) }
+                if let looking { forgetShared(looking.id) }
+            }
+        }
+    }
     /// The open chats of a group, as they were when you last asked.
     var openChats: [ChatGroup.ID: [OpenChat]] = [:]
     /// The group whose chats you're looking through.
@@ -152,7 +160,7 @@ public final class ChatStore {
     func refreshChatInfo() { refreshLinks(); refreshAttention(); refreshShared() }
     /// What was shared in each chat, once its Chat Info has been open.
     var shared: [Chat.ID: SharedList] = [:]
-    @ObservationIgnored var readingShared: Set<Chat.ID> = []
+    @ObservationIgnored var readingShared: [Chat.ID: UUID] = [:]
     /// The page of it that Chat Info shows. Nil is Chat Info itself.
     public var sharedPage: SharedKind?
     public var adding: Adding?
@@ -439,7 +447,7 @@ public final class ChatStore {
         unreadThreads = [:]
         links = [:]
         attention = [:]
-        shared = [:]
+        shared = [:]; readingShared = [:]
         selection = nil
         showsInfo = false
         adding = nil
@@ -648,8 +656,11 @@ public final class ChatStore {
     }
 
     /// An open chat you're not in isn't on this device.
-    private func said(_ id: Chat.ID, _ thread: Message.ID?, before: Int64?, _ limit: Int) async throws -> [Message] {
-        let found = looking?.id == id ? try await source.inside(id, thread: thread, before: before, limit: limit) : try await source.messages(id, thread: thread, before: before, limit: limit)
+    private func said(_ id: Chat.ID, _ thread: Message.ID?, before: Int64? = nil, after: Int64? = nil, _ limit: Int) async throws -> [Message] {
+        let found: [Message]
+        if looking?.id == id { found = try await source.inside(id, thread: thread, before: before, after: after, limit: limit) }
+        else if let after { found = try await source.messages(id, thread: thread, after: after, limit: limit) }
+        else { found = try await source.messages(id, thread: thread, before: before, limit: limit) }
         return saying.isEmpty ? found : found.map(withSaying)
     }
 
@@ -705,7 +716,7 @@ public final class ChatStore {
               !here.contains(where: { $0.id == reading }) || !here.contains(where: { $0.id == page.first?.id }) else { return nil }
         var found: [Message] = [], more = true
         for _ in 0..<5 where more {
-            let next = try await source.messages(id, thread: thread, before: found.first?.pos ?? first, limit: Self.page)
+            let next = try await said(id, thread, before: found.first?.pos ?? first, Self.page)
             more = next.count >= Self.page
             found = next.filter { $0.id != thread } + found
             if found.contains(where: { $0.id == reading }) { return (found, more) }
@@ -732,7 +743,7 @@ public final class ChatStore {
     func loadLater(_ place: String, _ limit: Int = page) async {
         let (id, thread) = Self.parts(place)
         guard hasLater[place] == true, let last = messages[place]?.compactMap(\.pos).last,
-              let page = try? await source.messages(id, thread: thread, after: last, limit: limit),
+              let page = try? await said(id, thread, after: last, limit),
               !Task.isCancelled, id == selection, hasLater[place] == true, let now = messages[place], now.compactMap(\.pos).last == last else { return }
         let known = Set(now.map(\.id))
         messages[place] = now + page.filter { !known.contains($0.id) }
@@ -743,7 +754,7 @@ public final class ChatStore {
     private func reloadPart(_ place: String) async throws {
         let (id, thread) = Self.parts(place), lead = thread == nil ? 0 : 1
         guard let list = messages[place], let first = list.dropFirst(lead).compactMap(\.pos).first else { hasLater[place] = nil; reloadAgain.insert(place); return }
-        let fresh = try await source.messages(id, thread: thread, after: first - 1, limit: min(list.count - lead, 1000)).map(withSaying), end = fresh.compactMap(\.pos).last ?? 0
+        let fresh = try await said(id, thread, after: first - 1, min(list.count - lead, 1000)), end = fresh.compactMap(\.pos).last ?? 0
         guard messages[place] == list else { reloadAgain.insert(place); return }
         messages[place] = list.prefix(lead) + fresh.filter { $0.id != thread } + list.dropFirst(lead).filter { $0.pos ?? .max > end }
     }
@@ -764,7 +775,7 @@ public final class ChatStore {
     @ObservationIgnored private var goingTo: Chat.ID?
     /// Opens the chat at a message, or the thread it is in. One that isn't loaded comes with what was said around it, and only then does the chat open.
     func go(to m: any Destination, asked: Bool = false, browsing: Bool = false, spot: @escaping @MainActor (Message) -> SoughtPart? = { _ in nil }) {
-        guard chats.contains(where: { $0.id == m.chat }) else { return }
+        guard chat(m.chat) != nil else { return }
         going?.cancel()
         goingTo = m.chat
         let thread = m.showsInChat ? nil : m.thread, place = Self.place(m.chat, thread)
@@ -779,10 +790,10 @@ public final class ChatStore {
     private func around(_ m: any Destination, in thread: Message.ID?) async throws -> Part {
         let half = Self.page / 2
         // Still waiting to go, so it is at the end.
-        guard let pos = m.pos else { let all = try await source.messages(m.chat, thread: thread, before: nil, limit: Self.page); return Part(messages: all, earlier: all.count >= Self.page, later: false) }
-        async let first = thread == nil ? [] : source.messages(m.chat, thread: thread, before: nil, limit: 1)
-        async let before = source.messages(m.chat, thread: thread, before: pos + 1, limit: half)
-        async let after = source.messages(m.chat, thread: thread, after: pos, limit: half)
+        guard let pos = m.pos else { let all = try await said(m.chat, thread, before: nil, Self.page); return Part(messages: all, earlier: all.count >= Self.page, later: false) }
+        async let first = thread == nil ? [] : said(m.chat, thread, before: nil, 1)
+        async let before = said(m.chat, thread, before: pos + 1, half)
+        async let after = said(m.chat, thread, after: pos, half)
         let (lead, up, down) = try await (first, before, after)
         return Part(messages: lead + (up + down).filter { $0.id != lead.first?.id }, earlier: up.count >= half, later: down.count >= half)
     }
@@ -1300,7 +1311,7 @@ public final class ChatStore {
         forgotten.formUnion(gone)
         chats.removeAll { gone.contains($0.id) }
         for id in gone {
-            drop(id)
+            forgetShared(id); drop(id)
             for place in Set(keep.drafts.keys).union(keep.named.keys).union(keep.edits.keys).union(keep.unsaved.keys) where Self.parts(place).chat == id { keep.drafts[place] = nil; keep.named[place] = nil; keep.edits[place] = nil; keep.unsaved[place] = nil; keep.alsoToChat.remove(place) }
             for place in keep.files.keys where Self.parts(place).chat == id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.answering = keep.answering.filter { $0.value.chat != id }

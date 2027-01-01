@@ -84,16 +84,16 @@ struct SharedList: Equatable, Sendable {
     /// The newest of each, away from the main thread. As many as were read before, so that a list someone has gone down stays as long.
     static func newest(in chat: Chat, _ had: SharedList?, from source: any ChatSource) async throws -> SharedList {
         let limit = min(max(page, had?.parts.values.map(\.read).max() ?? 0), 1000)
-        let all = try await source.shared(in: chat.id, nil, before: nil, limit: limit)
+        let all = try await source.shared(in: chat, nil, before: nil, limit: limit)
         var out = SharedList(changed: mark(of: chat), parts: [:])
-        for kind in SharedKind.allCases { out.parts[kind] = try await part(kind, all, limit, in: chat.id, from: source) }
+        for kind in SharedKind.allCases { out.parts[kind] = try await part(kind, all, limit, in: chat, from: source) }
         return out
     }
-    static func older(_ kind: SharedKind, before: Int64, in chat: Chat.ID, from source: any ChatSource) async throws -> Part {
+    static func older(_ kind: SharedKind, before: Int64, in chat: Chat, from source: any ChatSource) async throws -> Part {
         try await part(kind, source.shared(in: chat, kind, before: before, limit: page), page, in: chat, from: source)
     }
     /// The command finds what looks like a link, and some of it is code. So it reads on until there is something to show.
-    private static func part(_ kind: SharedKind, _ first: SharedMessages, _ limit: Int, in chat: Chat.ID, from source: any ChatSource) async throws -> Part {
+    private static func part(_ kind: SharedKind, _ first: SharedMessages, _ limit: Int, in chat: Chat, from source: any ChatSource) async throws -> Part {
         var messages = first, limit = limit, out = Part()
         while true {
             let next = messages.part(kind)
@@ -127,14 +127,20 @@ struct WaitingQuestion: Destination {
 }
 
 extension ChatStore {
+    func forgetShared(_ id: Chat.ID) {
+        shared[id] = nil
+        readingShared[id] = nil
+    }
+
     /// Reads it again when the chat has changed since.
     func refreshShared() {
-        guard showsInfo || groupPage != nil, let chat = selected, !readingShared.contains(chat.id), shared[chat.id]?.changed != SharedList.mark(of: chat) else { return }
-        readingShared.insert(chat.id)
+        guard showsInfo || groupPage != nil, let chat = selected, readingShared[chat.id] == nil, shared[chat.id]?.changed != SharedList.mark(of: chat) else { return }
+        let request = UUID(); readingShared[chat.id] = request
         Task { [source] in
             let fresh = try? await SharedList.newest(in: chat, shared[chat.id], from: source)
-            readingShared.remove(chat.id)
-            guard let fresh, chats.contains(where: { $0.id == chat.id }) else { return }
+            guard readingShared[chat.id] == request else { return }
+            readingShared[chat.id] = nil
+            guard let fresh, self.chat(chat.id) != nil else { return }
             shared[chat.id] = fresh
             if selection == chat.id, let page = sharedPage, fresh.parts[page]?.isEmpty == true {
                 sharedPage = page == .decisions ? nil : fresh.kinds.first
@@ -145,11 +151,12 @@ extension ChatStore {
     }
     /// On from the oldest one that is listed.
     func loadOlderShared(_ kind: SharedKind, in chat: Chat.ID) {
-        guard !readingShared.contains(chat), let before = shared[chat]?.parts[kind]?.before else { return }
-        readingShared.insert(chat)
+        guard let room = self.chat(chat), readingShared[chat] == nil, let before = shared[chat]?.parts[kind]?.before else { return }
+        let request = UUID(); readingShared[chat] = request
         Task { [source] in
-            let more = try? await SharedList.older(kind, before: before, in: chat, from: source)
-            readingShared.remove(chat)
+            let more = try? await SharedList.older(kind, before: before, in: room, from: source)
+            guard readingShared[chat] == request else { return }
+            readingShared[chat] = nil
             if let more, var part = shared[chat]?.parts[kind], part.before == before {
                 part.append(more)
                 shared[chat]?.parts[kind] = part

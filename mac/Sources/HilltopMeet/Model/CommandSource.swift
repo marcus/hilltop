@@ -40,8 +40,8 @@ public struct CommandSource: ShareSource {
         found.messages = found.messages.map(\.printable)
         return found
     }
-    public func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) async throws -> SharedMessages {
-        let found: SharedMessages = try await run(["shared", chat, "--local", "--limit", "\(limit)"] + (kind.map { ["--kind", $0.rawValue] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
+    public func shared(in chat: Chat, _ kind: SharedKind?, before: Int64?, limit: Int) async throws -> SharedMessages {
+        let found: SharedMessages = try await run(["shared", chat.id, "--limit", "\(limit)"] + (chat.isOpen ? [] : ["--local"]) + (kind.map { ["--kind", $0.rawValue] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
         return found.printable
     }
     public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message {

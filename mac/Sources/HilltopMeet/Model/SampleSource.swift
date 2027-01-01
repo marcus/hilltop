@@ -224,7 +224,8 @@ public actor SampleSource: ShareSource {
         }.sorted { $0.at > $1.at }
         return Found(messages: Array(all.prefix(50)), more: all.count > 50)
     }
-    public func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) -> SharedMessages {
+    public func shared(in room: Chat, _ kind: SharedKind?, before: Int64?, limit: Int) -> SharedMessages {
+        let chat = room.id
         let sent = (talk[chat] ?? []).filter { $0.isTalk && $0.pos.map { $0 < before ?? .max } == true }.reversed()
         func some(_ one: SharedKind, _ has: (Message) -> Bool) -> [Message] { kind == nil || kind == one ? Array(sent.filter(has).prefix(limit)) : [] }
         // Sample chats have no separate close events. Their closing times stand in for positions.

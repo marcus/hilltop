@@ -295,7 +295,7 @@ import XCTest
         XCTAssertEqual(found.messages.first?.words.filter { $0.match == true }.map(\.text), ["dri", "gri"])
         XCTAssertEqual(found.messages.first?.from.isMe, true); XCTAssertEqual(found.messages.first?.title, "Tiny Kart"); XCTAssertEqual(found.messages.first?.inChat, true)
         try run("Robin", ["send", chat, "See https://example.org/plan"])
-        let shared = try await robin.source.shared(in: chat, .links, before: nil, limit: 60)
+        let shared = try await robin.source.shared(in: try XCTUnwrap(robin.selected), .links, before: nil, limit: 60)
         XCTAssertEqual(shared.links.map(\.text), ["See https://example.org/plan"]); XCTAssertEqual(shared.pictures + shared.files, [])
         robin.stop()
     }
@@ -547,6 +547,25 @@ import XCTest
         await wait("Robin can find it", seconds: 20) { robin.group(group).map { robin.joinable(in: $0) } == 1 }
         await robin.refreshOpenChats(group)
         let covers = try XCTUnwrap(robin.group(group).map(robin.listed(in:))?.first { $0.title == "Covers" }?.open)
+        // A preview has no local history. A decision can lead into a thread
+        // without joining, and a later visit sees what changed in between.
+        let root: Message = try CommandSource.read(run("Sam", ["send", covers.id, "Cover art"]))
+        let question: Message = try CommandSource.read(run("Sam", ["ask", covers.id, "Which cover?", "--reply", root.id]))
+        try run("Sam", ["close", covers.id, question.id, "Use the blue one."])
+        let room = try XCTUnwrap(robin.group(group))
+        robin.visit(covers, in: room)
+        robin.showsInfo = true
+        await wait("decision before joining") { robin.shared[covers.id]?.hasDecisions == true }
+        let decision = try XCTUnwrap(robin.shared[covers.id]?.parts[.decisions]?.decisions.first)
+        robin.go(to: decision)
+        await wait("opened the original thread") { robin.thread == root.id && robin.landing?.reading.message == question.id }
+        XCTAssertTrue(robin.selected?.isOpen == true)
+        robin.show(comic.id)
+        try run("Sam", ["delete", covers.id, question.id])
+        robin.visit(covers, in: room)
+        robin.showsInfo = true
+        await wait("the deleted decision is gone") { robin.shared[covers.id]?.hasDecisions == false }
+        robin.showsInfo = false
         let joined = await robin.join(covers)
         XCTAssertTrue(joined, robin.problem ?? ""); XCTAssertEqual(robin.selected?.title, "Covers")
 

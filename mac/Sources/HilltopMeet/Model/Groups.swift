@@ -123,7 +123,7 @@ public protocol GroupSource: Sendable {
     func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat
     func openChats(in group: ChatGroup.ID) async throws -> [OpenChat]
     /// What was said in an open chat you aren't in. It comes from the server each time, and nobody is told.
-    func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message]
+    func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) async throws -> [Message]
     func enter(_ chat: Chat.ID) async throws -> Chat
     /// Puts members of the group in a chat, at once. They don't have to be there for it.
     func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) async throws -> Chat
@@ -150,8 +150,12 @@ extension CommandSource {
         return chat.printable
     }
     public func openChats(in group: ChatGroup.ID) async throws -> [OpenChat] { let found: [OpenChat] = try await run(["browse", group]); return found.map(\.printable) }
-    public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] {
-        let found: [Message] = try await run(["messages", chat, "--limit", "\(limit)"] + (thread.map { ["--thread", $0] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
+    public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) async throws -> [Message] {
+        var args = ["messages", chat, "--limit", "\(limit)"]
+        if let thread { args += ["--thread", thread] }
+        if let before { args += ["--before", "\(before)"] }
+        if let after { args += ["--after", "\(after)"] }
+        let found: [Message] = try await run(args)
         return found.map(\.printable)
     }
     public func enter(_ chat: Chat.ID) async throws -> Chat { let now: Chat = try await run(["enter", chat]); return now.printable }

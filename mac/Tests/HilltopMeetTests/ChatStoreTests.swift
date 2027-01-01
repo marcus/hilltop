@@ -410,7 +410,7 @@ actor SlowList: ChatSource {
     func messages(_ chat: Chat.ID, thread: Message.ID?, after: Int64, limit: Int) async throws -> [Message] { try await real.messages(chat, thread: thread, after: after, limit: limit) }
     func threads(in chat: Chat.ID) async throws -> [Message] { await real.threads(in: chat) }
     func search(_ words: String) async throws -> Found { try await real.search(words) }
-    func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) async throws -> SharedMessages { await real.shared(in: chat, kind, before: before, limit: limit) }
+    func shared(in chat: Chat, _ kind: SharedKind?, before: Int64?, limit: Int) async throws -> SharedMessages { await real.shared(in: chat, kind, before: before, limit: limit) }
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: id, preview: preview) }
     func preview(_ text: String, typing: Bool) async throws -> LinkPreview? { await real.preview(text, typing: typing) }
     func answer(_ answer: Answer) async throws -> Message { try await real.answer(answer) }
@@ -475,7 +475,7 @@ actor SlowList: ChatSource {
     func groups() async throws -> [ChatGroup] { let answer = await real.groups(); await wait(.groups); return answer }
     func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat { try await real.start(title, in: place, groupTitle: groupTitle, with: people, open: open) }
     func openChats(in group: ChatGroup.ID) async throws -> [OpenChat] { try await real.openChats(in: group) }
-    func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] { try await real.inside(chat, thread: thread, before: before, limit: limit) }
+    func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) async throws -> [Message] { try await real.inside(chat, thread: thread, before: before, after: after, limit: limit) }
     func enter(_ chat: Chat.ID) async throws -> Chat { await wait(.enter); return try await real.enter(chat) }
     func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) async throws -> Chat { try await real.add(people, to: chat, sharingEverything: sharingEverything) }
     func rename(group: ChatGroup.ID, to title: String) async throws -> ChatGroup { try await real.rename(group: group, to: title) }

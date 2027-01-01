@@ -654,7 +654,10 @@ class Store {
   show(id: string) {
     this.#pendingNotice = undefined
     this.joining = undefined; this.listing = false; this.wrong('')
-    if (this.looking && this.looking.id !== id) this.looking = undefined
+    if (this.looking && this.looking.id !== id) {
+      shared.forget(this.looking.id)
+      this.looking = undefined
+    }
     if (id !== this.selection) this.#go(id)
     // Clear modal dialogs only after selection moved, so the chat behind them is never marked read.
     this.#dismissModals()
@@ -1096,9 +1099,14 @@ class Store {
   }
   visitOpen(open: OpenChat, group: ChatGroup) {
     if (hasActiveChat(this.chats, open.id)) { this.show(open.id); return }
+    // Previews have no change counter. Start each visit with fresh lists and threads.
+    shared.forget(open.id)
+    for (const place of this.messages.keys()) if (parts(place)[0] === open.id) {
+      this.#forgetPart(place)
+      this.messages.delete(place)
+    }
     const c = openChatAsChat(open, group)
     this.looking = c
-    this.#forgetPart(c.id); this.messages.delete(c.id)
     this.show(c.id)
     void this.#read(c.id)
   }
@@ -1106,10 +1114,7 @@ class Store {
     if (hasActiveChat(this.chats, opened.chat)) { this.show(opened.chat); return }
     const g = this.groupOf(this.chat(fromChatId))
     if (!g) return
-    this.looking = openChatAsChat({ id: opened.chat, title: opened.title }, g)
-    this.#forgetPart(opened.chat); this.messages.delete(opened.chat)
-    this.show(opened.chat)
-    void this.#read(opened.chat)
+    this.visitOpen({ id: opened.chat, title: opened.title }, g)
     void this.refreshOpenChats(g.id).then(() => {
       const now = this.openChats.get(g.id)?.find(o => o.id === opened.chat)
       if (now && this.looking?.id === opened.chat) this.looking = openChatAsChat(now, g)
@@ -1177,6 +1182,7 @@ class Store {
     await this.#changeGroup(id, 'leave')
   }
   #purgeChat(id: string) {
+    shared.forget(id)
     files.forgetChat(id); this.#untold.delete(id); this.#withdraw(id); delete this.#openPlaces[id]
     const from = (place: string) => parts(place)[0] === id
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.also, this.unreadThreads, this.places, this.#scrolledUp, this.#toldNew, this.#told]) for (const place of [...kept.keys()]) if (from(place)) kept.delete(place)
