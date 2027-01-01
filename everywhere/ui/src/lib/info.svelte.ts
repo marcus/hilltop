@@ -4,7 +4,7 @@ import { chatsInGroup, isGeneral, isOpenChat } from './groups'
 import * as hilltop from './hilltop'
 import { Revision } from './live'
 import { phone } from './phone'
-import type { SharedKind } from './shared'
+import type { SharedPage } from './shared'
 import { store, type Item } from './store.svelte'
 import type { Attention, Chat, ChatGroup, Member, Open } from './types'
 
@@ -21,7 +21,7 @@ class Info {
   /** There is something to go back to. */
   inside = $derived(this.#pages.length > 1)
   /** What was shared, which takes the place of everything else in Chat Info. */
-  shared = $state<SharedKind>()
+  shared = $state<SharedPage>()
   /** The keyboard should go into the panel. */
   asked = $state(false)
   /** Why not everyone could be asked into a group that has just started. */

@@ -425,7 +425,7 @@ class Store {
    */
   async go(m: Destination, words?: string, unseen?: boolean) {
     const run = ++this.#going, thread = onlyIn(m), place = placeOf(m.chat, thread)
-    if (!this.chats.some(c => c.id === m.chat)) return
+    if (!this.chat(m.chat)) return
     const has = (list?: Message[]) => list?.some(o => o.id === m.id)
     let around: { messages: Message[]; earlier: boolean; later: boolean } | undefined
     if (!has(this.messages.get(place))) {

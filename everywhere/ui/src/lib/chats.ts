@@ -109,6 +109,16 @@ export function grouped(c: Chat): Member[][] {
   return [...groups, ...alone]
 }
 
+/** A few complete groups, even if the next person has several agents. */
+export function compactRoster(groups: Member[][], limit: number): Member[][] {
+  let left = limit
+  for (const [i, group] of groups.entries()) {
+    if (group.length > left) return i ? groups.slice(0, i) : [group.slice(0, limit)]
+    left -= group.length
+  }
+  return groups
+}
+
 /** The line under a name in Chat Info. An agent under its person doesn't repeat whose it is. */
 export function about(m: Member, nested = false): string {
   const own = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : own.charAt(0).toUpperCase() + own.slice(1), m.device_name, absence(m)]

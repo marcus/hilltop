@@ -242,7 +242,7 @@ export function runSample(args: string[], input = ''): unknown {
     case 'messages': return clone(s.messages[flags.thread ? `${pos[0]}/${flags.thread}` : pos[0]!] ?? [])
     case 'threads': return []
     case 'search': return { messages: [] }
-    case 'shared': return { items: [], kinds: [] }
+    case 'shared': return { pictures: [], files: [], links: [], decisions: [] }
     case 'links': return clone(s.links[pos[0]!] ?? [])
     case 'wake': return clone(s.attention[pos[0]!] ?? { mode: 'people' })
     case 'browse': {
