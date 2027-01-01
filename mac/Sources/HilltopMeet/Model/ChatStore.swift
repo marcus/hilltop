@@ -178,6 +178,8 @@ public final class ChatStore {
     @ObservationIgnored var adds: Task<Void, Never>?
     /// The message of yours you're asked about before it is deleted.
     var deleting: Message?
+    /// A chat whose box has formatting or a link in progress, even before the first word.
+    var preparingDraft: Chat.ID?
     /// Where you're writing now, for the Format menu.
     public internal(set) var formatting: Writing?
     /// The last thing that went wrong, shown until the next action.
@@ -1315,7 +1317,7 @@ public final class ChatStore {
             for place in Set(keep.drafts.keys).union(keep.named.keys).union(keep.edits.keys).union(keep.unsaved.keys) where Self.parts(place).chat == id { keep.drafts[place] = nil; keep.named[place] = nil; keep.edits[place] = nil; keep.unsaved[place] = nil; keep.alsoToChat.remove(place) }
             for place in keep.files.keys where Self.parts(place).chat == id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.answering = keep.answering.filter { $0.value.chat != id }
-            keep.threads[id] = nil; keep.replies[id] = nil; keep.statusDrafts[id] = nil; keep.nameDrafts[id] = nil; keep.newChats[id] = nil
+            keep.greeted[id] = nil; keep.threads[id] = nil; keep.replies[id] = nil; keep.statusDrafts[id] = nil; keep.nameDrafts[id] = nil; keep.newChats[id] = nil
         }
         // You may have gone to another chat meanwhile.
         if let id = selection, gone.contains(id) {

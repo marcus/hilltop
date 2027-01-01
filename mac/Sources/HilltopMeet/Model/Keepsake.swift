@@ -13,6 +13,8 @@ public struct Keepsake: Codable, Equatable, Sendable {
     }
     /// The line in a draft where the list that goes with its pictures begins. It is forgotten as soon as it could be someone's own.
     var lists: [String: Int] = [:]
+    /// The arrival whose greeting you took, even if you cleared the draft.
+    var greeted: [Chat.ID: Message.ID] = [:]
     /// The agent's name a thread's box began with. Empty once you've taken it out, and gone once you've sent something.
     var named: [String: String] = [:]
     /// New words for messages you have sent, not saved yet.
@@ -63,6 +65,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         selection = read(.selection); icon = read(.icon)
         statusDrafts = read(.statusDrafts) ?? [:]
         nameDrafts = read(.nameDrafts) ?? [:]
+        greeted = read(.greeted) ?? [:]
         drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; named = read(.named) ?? [:]; edits = read(.edits) ?? [:]; unsaved = read(.unsaved) ?? [:]; answering = read(.answering) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; noPreview = read(.noPreview) ?? [:]; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
         sidebarCollapsed = read(.sidebarCollapsed) ?? false; textStep = read(.textStep) ?? 0

@@ -3,8 +3,45 @@ import SwiftUI
 /// Under a message of yours that names an agent who hasn't been there.
 struct NotSeenYet: View {
     @Environment(\.theme) private var theme
-    let words: String
-    var body: some View { Text(words).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
+    let unseen: Overlooked
+    @Binding var helping: Bool
+
+    var body: some View {
+        Group {
+            if unseen.yours.isEmpty { words }
+            else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { words; help }.fixedSize()
+                    VStack(alignment: .leading, spacing: 0) { words; help }
+                }
+            }
+        }.transition(.opacity)
+    }
+
+    private var words: some View { Text(unseen.words).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
+
+    private var help: some View {
+        Button { helping = true } label: {
+            Text("How to Help").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
+                #if os(iOS)
+                .frame(minHeight: 44)
+                #endif
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $helping) {
+            let tip = Text(unseen.instructions).font(theme.type.message).foregroundStyle(Color(theme.ink))
+                .fixedSize(horizontal: false, vertical: true).padding(16)
+            ViewThatFits(in: .vertical) {
+                tip
+                ScrollView { tip }
+            }
+            .frame(width: 300)
+            #if os(iOS)
+            .presentationCompactAdaptation(.popover)
+            #endif
+        }
+    }
 }
 
 /// Looks once more when a message has waited long enough. No event comes then.

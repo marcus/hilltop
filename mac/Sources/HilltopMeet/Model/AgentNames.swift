@@ -3,6 +3,22 @@ import Foundation
 /// Where agents wait for their name, the one you're about to answer in a thread has it in the message box already.
 /// You can see it and take it out, and then it stays out until you've sent something there.
 extension ChatStore {
+    /// Only the main message box can take a greeting. Both the chat and its last row must still agree.
+    func hello(in place: String) -> Chat.Hello? {
+        guard let chat = selected, chat.id == place, let hello = chat.hello, chat.isActive, thread == nil,
+              hasLater[place] != true, messages[place]?.last?.id == hello.event, keep.greeted[place] != hello.event,
+              keep.edits[place] == nil, keep.drafts[place] == nil, preparingDraft != place, attaching != place, isBlank(in: place) else { return nil }
+        return hello
+    }
+
+    func sayHello(_ greeting: Chat.Hello, in place: String) {
+        guard hello(in: place) == greeting else { return }
+        keep.greeted[place] = greeting.event
+        write(greeting.text, in: place)
+        browsing = false
+        asked += 1
+    }
+
     /// Nothing is there to send. The name alone isn't, as long as it is the one that was put there.
     func isBlank(in place: String) -> Bool {
         let words = (keep.drafts[place] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -46,6 +62,12 @@ extension Message {
 /// Your newest message that an agent it names has shown no sign of seeing, a minute on. An edited one never says so, because an edit wakes nobody.
 struct Overlooked: Equatable, Sendable {
     let message: Message.ID, words: String
+    let yours: [String]
+
+    var instructions: String {
+        if yours.count == 1 { return "In the app where you run \(yours[0]), ask it to catch up and start listening for Hilltop mentions again." }
+        return "Ask \(yours.formatted(.list(type: .and))) to catch up and start listening for Hilltop mentions again, each in the app where you run it."
+    }
 }
 extension Chat {
     static let patience: TimeInterval = 60
@@ -58,8 +80,12 @@ extension Chat {
             // Whoever spoke in the thread since you last did comes before you there.
             let since = m.id == m.threadID ? [] : talk.first { $0.id == m.threadID }?.replies?.from.prefix { !$0.isMe }.map(\.id) ?? []
             let after = talk[(i + 1)...] + thread(m.threadID).filter { $0.pos ?? 0 > m.pos ?? 0 }
-            let left = members.filter { agent in agent.kind == .agent && m.names(agent.id) && !since.contains(agent.id) && !hasSeen(agent, m, after) }.map(\.name)
-            if !left.isEmpty { return Overlooked(message: m.id, words: "\(left.formatted(.list(type: .and))) \(left.count == 1 ? "hasn’t" : "haven’t") seen this yet") }
+            let left = members.filter { agent in agent.kind == .agent && m.names(agent.id) && !since.contains(agent.id) && !hasSeen(agent, m, after) }
+            if !left.isEmpty {
+                let names = left.map(\.name).formatted(.list(type: .and))
+                return Overlooked(message: m.id, words: "\(names) \(left.count == 1 ? "hasn’t" : "haven’t") seen this yet",
+                                  yours: left.filter { $0.yourAgent == true }.map(\.name))
+            }
         }
         return nil
     }

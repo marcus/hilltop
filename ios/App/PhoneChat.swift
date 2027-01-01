@@ -124,6 +124,7 @@ struct Transcript: View {
         // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
         // What belongs at the end waits for the end.
         let replying = hasLater ? [] : replying, newReplies = hasLater ? [] : newReplies, seen = hasLater ? nil : seenBy, still = chat.still, today = Calendar.current.startOfDay(for: store.now()), newFrom = store.newFrom[place]
+        let hello = store.hello(in: place)
         let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, thread: { store.messages[ChatStore.place(chat.id, $0)] ?? [] }, at: now)
         ScrollViewReader { proxy in
             ScrollView {
@@ -132,7 +133,7 @@ struct Transcript: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                         let coming = Coming(store, for: message.id, in: place)
-                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom, overlooked), heard: $heard).equatable()
+                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom, hello, overlooked), heard: $heard).equatable()
                         line
                         // More of a row is more to read. What you were at stays, and the rest comes in under it.
                         .environment(\.opensDown, .init(row: message.id) { change in goesOn = nil; follows = false; growsDown = message.id; change() })
@@ -342,12 +343,12 @@ struct Transcript: View {
 
     fileprivate static func isAtEnd(_ g: ScrollGeometry, within: CGFloat = 12) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - within }
 
-    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?, _ overlooked: Overlooked?) -> Line.Said {
+    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?, _ hello: Chat.Hello?, _ overlooked: Overlooked?) -> Line.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
         // Under the message that started the thread: how many replies there are.
         let sent = thread != nil && i == 1 ? max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty }) : 0
         let firstNew = newFrom.map { from in message.pos ?? 0 > from && before.map { $0.pos ?? .max <= from } ?? false } ?? false
-        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, firstNew: firstNew && (thread == nil || i > 1), today: today, unseen: overlooked?.message == message.id ? overlooked?.words : nil)
+        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, firstNew: firstNew && (thread == nil || i > 1), today: today, hello: hello?.event == message.id ? hello : nil, unseen: overlooked?.message == message.id ? overlooked : nil)
     }
 
     private var seenBy: [Member]? {
@@ -361,7 +362,7 @@ private struct Line: View, Equatable {
     /// All that a row goes by. Something new for it to show belongs here too, or the row won't follow it.
     struct Said: Equatable {
         let chat: Chat, message: Message, before: Message?
-        let second: Bool, sent: Int, firstNew: Bool, today: Date, unseen: String?
+        let second: Bool, sent: Int, firstNew: Bool, today: Date, hello: Chat.Hello?, unseen: Overlooked?
     }
     @Environment(\.theme) private var theme
     let store: ChatStore, thread: Message.ID?, icon: CGFloat, indent: CGFloat, said: Said, heard: AccessibilityFocusState<Message.ID?>.Binding
@@ -390,7 +391,7 @@ private struct Line: View, Equatable {
                 .modifier(Landed(store: store, message: message.id, place: ChatStore.place(chat.id, thread)))
                 .padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
-            EventLine(message: message) { store.visit($0, from: message.chat) }
+            EventLine(store: store, chat: said.chat, message: message, hello: said.hello)
                 .padding(.leading, indent).padding(.top, 12)
         }
     }

@@ -408,6 +408,38 @@ import XCTest
         }
     }
 
+    func testSayHelloFocusesTheBoxAndRemeasuresTheArrival() async throws {
+        let app = NSApplication.shared, set = NSSelectorFromString("accessibilitySetValue:forAttribute:"), listens = "AXEnhancedUserInterface"
+        app.perform(set, with: true, with: listens); defer { app.perform(set, with: false, with: listens) }
+        let store = ChatStore(source: Sample.hello())
+        await store.load()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 520), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).environment(\.offscreen, true))
+        defer { window.contentView = nil }
+        await settle(window)
+        let list = try list(window), hello = try XCTUnwrap(store.hello(in: "kart"))
+        func button() -> NSAccessibilityElement? {
+            (list.documentView?.accessibilityChildren() as? [NSAccessibilityElement])?.first { $0.accessibilityLabel() == "Say Hello to Wren" }
+        }
+        let height = try XCTUnwrap(list.rowFrames[hello.event]?.height)
+        let writing = try XCTUnwrap(store.formatting)
+        writing.apply(.bullets); await settle(window)
+        XCTAssertNil(button())
+        writing.apply(.bullets); await settle(window)
+        XCTAssertNotNil(button())
+        store.write("My draft", in: "kart"); await settle(window)
+        XCTAssertNil(button()); XCTAssertLessThan(try XCTUnwrap(list.rowFrames[hello.event]?.height), height)
+        store.write("", in: "kart"); await settle(window)
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(try XCTUnwrap(button()).accessibilityPerformPress())
+        await settle(window)
+        let box = try XCTUnwrap(window.firstResponder as? NSTextView)
+        XCTAssertEqual(box.string, hello.text); XCTAssertNil(button()); XCTAssertNil(wrong(list))
+        box.insertText(" Thanks!", replacementRange: box.selectedRange())
+        XCTAssertEqual(store.keep.drafts["kart"], hello.text + " Thanks!")
+        XCTAssertEqual(store.messages["kart"]?.last?.id, hello.event)
+    }
+
     /// The message is one thing to VoiceOver, and each emoji on it is a button after that.
     func testVoiceOverMeetsEachReaction() async throws {
         // SwiftUI says nothing until someone listens.

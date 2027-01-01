@@ -43,6 +43,8 @@ enum Scenes {
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
         case "groups-browse-empty": source = Sample.groups(onlyGeneral: true)
         case let scene where scene.hasPrefix("groups"): source = Sample.groups()
+        case let scene where scene.hasPrefix("hello"):
+            source = Sample.hello(long: scene.hasSuffix("-long"), sent: scene.hasPrefix("hello-sent") || scene == "hello-seen", seen: scene == "hello-seen")
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: ["empty", "tweet", "moving-first", "moving-meet"].contains(scene))
         }
@@ -178,6 +180,9 @@ enum Scenes {
             case "empty", "tweet": store.show("editor")
             case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))
             case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")
+            case let scene where scene.hasPrefix("hello"):
+                store.show("kart")
+                if scene == "hello-file" { store.attach([.file(art.corner.url)]) }
             case "chat": store.show("kart")
             case "links", "diff", "folded":
                 for (name, text) in scene == "links" ? Sample.linksTalk : scene == "diff" ? Sample.diffTalk : Sample.foldedTalk { try? await source.say(text, as: Sample.room.first { $0.name == name }!, in: "kart") }

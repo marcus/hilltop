@@ -68,6 +68,9 @@ struct Composer: View {
         .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide).padding(.top, 8).padding(.bottom, thread == nil ? 16 : 12)
         .animation(motion.quick, value: chat.agentsPaused)
         .animation(motion.quick, value: names.isEmpty)
+        .onChange(of: !writing.on.isEmpty, initial: true) { _, preparing in
+            if thread == nil, store.selection == place { store.preparingDraft = preparing ? place : nil }
+        }
         .onChange(of: store.sends[place]) { if text.wrappedValue.isEmpty { writing.clear() } }
         .onChange(of: mention) { _, now in choice = 0; if now == nil { dismissed = nil } }
     }

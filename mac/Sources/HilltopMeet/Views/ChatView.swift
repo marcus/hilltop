@@ -106,13 +106,14 @@ struct Transcript: View {
         let hasLater = store.hasLater[place] == true, replying = hasLater ? [] : replying, seen = hasLater ? [] : seenBy ?? [], newReplies = hasLater ? [] : newReplies
         let hasEarlier = store.hasEarlier[place] == true, newFrom = store.newFrom[place]
         let lead: [TalkLine.What] = topInset > 0 ? [.top(topInset)] : []
+        let hello = store.hello(in: place)
         let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, thread: { store.messages[ChatStore.place(chat.id, $0)] ?? [] }, at: now), editing = store.keep.edits[place]?.message
         let still = chat.still, today = Calendar.current.startOfDay(for: store.now())
         TalkList(rows: lead.map(\.id) + talk.map(\.id) + ["end"],
                  loose: ["top", "end"], fromTop: thread != nil, goesOn: hasLater,
                  glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id) + [overlooked?.words].compactMap { $0 } + talk.suffix(1).map(\.id).filter { $0 == store.arrival?.id }, topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
             let i = row - lead.count
-            let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, newFrom, overlooked, editing)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
+            let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, newFrom, hello, overlooked, editing)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
             return TalkLine(store: store, thread: thread, what: what)
         }
         .background { Surroundings(place: list) }
@@ -162,13 +163,13 @@ struct Transcript: View {
 
     private func toEnd() { if store.hasLater[place] == true { Task { await store.toNewest(place); list.toEnd() } } else { list.toEnd() } }
 
-    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?, _ overlooked: Overlooked?, _ editing: Message.ID?) -> TalkLine.Said {
+    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?, _ hello: Chat.Hello?, _ overlooked: Overlooked?, _ editing: Message.ID?) -> TalkLine.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
         // Under the message that started the thread: how many replies there are.
         let sent = thread != nil && i == 1 ? max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty }) : 0
         return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent,
                      firstNew: isFirstNew(message, before, newFrom) && (thread == nil || i > 1), today: today,
-                     unseen: overlooked?.message == message.id ? overlooked?.words : nil, editing: editing == message.id)
+                     hello: hello?.event == message.id ? hello : nil, unseen: overlooked?.message == message.id ? overlooked : nil, editing: editing == message.id)
     }
 
     private func isFirstNew(_ m: Message, _ before: Message?, _ from: Int64?) -> Bool {
@@ -197,7 +198,7 @@ struct TalkLine: View {
     struct Said: Equatable, Sendable {
         let chat: Chat, message: Message, before: Message?
         let second: Bool, sent: Int, firstNew: Bool, today: Date
-        let unseen: String?, editing: Bool
+        let hello: Chat.Hello?, unseen: Overlooked?, editing: Bool
     }
 
     @Environment(\.theme) private var theme
@@ -260,7 +261,10 @@ struct TalkLine: View {
                        onReply: thread == nil ? { store.reply(to: message.id) } : nil)
                 .modifier(Landed(store: store, message: message.id, place: ChatStore.place(said.chat.id, thread)))
                 .padding(.top, before == nil ? 8 : !continues ? 15 : message.files == nil && before?.files == nil ? 4 : 12)
-        } else { EventRow(message: message) { store.visit($0, from: message.chat) }.padding(.top, 12) }
+        } else {
+            EventLine(store: store, chat: said.chat, message: message, hello: said.hello)
+                .padding(.leading, Metrics.icon + Metrics.gutter).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+        }
     }
 
     private func divider(_ text: String, accent: Bool = false) -> some View {
