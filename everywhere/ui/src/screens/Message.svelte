@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { clock, isMe, ownership, threadOf } from '../lib/chats'
+  import { clock, isMe, ownership, threadOf, type Overlooked } from '../lib/chats'
   import { keepSelected, pressed } from '../lib/clipboard'
   import { answerTo, showChoices } from '../lib/choices'
   import { canMentionEveryone } from '../lib/groups'
@@ -24,7 +24,7 @@
   import Reactions from './Reactions.svelte'
   import Summary from './Summary.svelte'
 
-  let { chat, message, thread, continues, comes, landed, editing = false, unseen, opening, turn }: { chat: Chat; message: Message; thread?: string; continues: boolean; comes?: 'someone' | 'dots' | 'box'; landed?: Landing; editing?: boolean; unseen?: string; opening: () => void; turn: (by: number) => void } = $props()
+  let { chat, message, thread, continues, comes, landed, editing = false, unseen, how, opening, turn }: { chat: Chat; message: Message; thread?: string; continues: boolean; comes?: 'someone' | 'dots' | 'box'; landed?: Landing; editing?: boolean; unseen?: Overlooked; how: (button: HTMLButtonElement) => void; opening: () => void; turn: (by: number) => void } = $props()
 
   const names = $derived([...new Set([...(message.mentions ?? []), ...chat.members].map(m => m.name).concat(message.everyone || canMentionEveryone(chat) ? ['everyone'] : []))])
   const face = $derived(message.from ? faceOf(chat, message.from) : { icon: '', kind: 'person' as const, name: '' })
@@ -58,7 +58,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} onclick={read} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen}` : ''}">
+<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} onclick={read} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen.words}` : ''}">
   {#if landed}{#key landed}<Landed {landed} />{/key}{/if}
   {#if !continues}
     {#if member}
@@ -88,7 +88,12 @@
     {#if message.failed}
       <div class="failed"><span>Not sent. {message.failed}</span><button onclick={() => store.again(message)}>Try Again</button><button onclick={() => store.takeBack(message)}>Delete</button></div>
     {:else if slow}<div class="waiting">Waiting to send</div>{/if}
-    {#if unseen}<div class="not-seen">{unseen}</div>{/if}
+    {#if unseen}
+      <div class="not-seen">
+        <span>{unseen.words}</span>
+        {#if unseen.help}<button class="link" aria-haspopup="dialog" onclick={e => how(e.currentTarget)}>How to Help</button>{/if}
+      </div>
+    {/if}
     <Reactions {chat} {message} {thread} />
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
@@ -117,7 +122,7 @@
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
   .deleted { color: var(--secondary); }
-  .not-seen { font-size: var(--t-detail); color: var(--secondary); animation: appear var(--quick) ease-out; }
+  .not-seen { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; overflow-wrap: anywhere; font-size: var(--t-detail); color: var(--secondary); animation: appear var(--quick) ease-out; }
   /* What wasn't there fades in. Your words were, in the box, and so were an icon and a name with three dots under it. */
   .someone, .box .face, .box header { animation: appear 0.24s ease-out; }
   .dots .body > :global(:not(header, .was)) { animation: appear 0.16s ease-out 0.08s backwards; }

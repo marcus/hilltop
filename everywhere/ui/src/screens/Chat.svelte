@@ -115,7 +115,7 @@
     <button class={['round', { on: informed && !info.showsGroup }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed && !info.showsGroup} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>
   <div class="talk" inert={under}>
-    {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !hidden} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
+    {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} composer={c.id === id && !covered ? composer : undefined} shown={c.id === id && !alone && !hidden} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
     {#key id}<JustYou {chat} />{/key}
   </div>
   {#if canWrite(chat)}<div class="holds" inert={under}><Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} /></div>

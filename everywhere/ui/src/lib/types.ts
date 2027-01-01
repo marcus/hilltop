@@ -6,6 +6,8 @@ export interface Member {
   seat: string; agent?: string; name: string; label: string; icon?: string; kind: 'person' | 'agent'
   owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
   joined_at?: number; status?: string; invited_by?: string; can_remove?: boolean; device_name?: string; contact?: string
+  /** Includes agents you invited on another computer. */
+  your_agent?: boolean
   /** Where the photo they have in place of the icon is. Empty while it is on its way. */
   picture?: string
   /** An agent that was added, and whose computer hasn't answered since. */
@@ -123,6 +125,7 @@ export interface Chat {
   id: string; title: string; server?: string; state: string; note?: string; members: Member[]; last?: Message
   unread: number; unread_threads?: number; pending: number; head: number; last_at?: number; since?: number
   marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; offline?: boolean; on_other_device?: boolean
+  hello?: { event: string; seat: string; agent: string; text: string }
   /** The group it belongs to, if any. */
   group?: string
   /** The group's title, when the command includes it. */
@@ -180,6 +183,7 @@ export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
+  greeted?: Record<string, string>
   selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; answers?: Record<string, AnswerDraft>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; icon?: string; step: number
   collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; newGroup?: NewGroupDraft; lastGroup?: string; names?: Record<string, string>; statusDrafts?: Record<string, string>; openPlaces?: Record<string, string>
   appearance?: Appearance; sound?: Sound

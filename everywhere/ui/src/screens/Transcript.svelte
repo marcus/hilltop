@@ -11,13 +11,15 @@
   import { soughtIn } from '../lib/sought'
   import { store, type Landing } from '../lib/store.svelte'
   import type { Chat, Message as Said } from '../lib/types'
+  import type Composer from './Composer.svelte'
   import Dots from './Dots.svelte'
   import Faces from './Faces.svelte'
   import Message from './Message.svelte'
   import Glyph from './Glyph.svelte'
   import NewReplies from './NewReplies.svelte'
+  import Popover from './Popover.svelte'
 
-  let { chat, thread, shown, beside = false, write }: { chat: Chat; thread?: string; shown: boolean; beside?: boolean; write: () => void } = $props()
+  let { chat, thread, shown, beside = false, write, composer }: { chat: Chat; composer?: Composer; thread?: string; shown: boolean; beside?: boolean; write: () => void } = $props()
 
   const place = $derived(placeOf(chat.id, thread))
   const talk = $derived(store.messages.get(place) ?? [])
@@ -60,6 +62,9 @@
   const isOffline = $derived(chat.offline === true || (chat.server ? store.offline.has(chat.server) : store.offline.size > 0))
   const unseen = $derived(hasLater ? undefined : overlooked(chat, talk, Math.max(clock, store.now), isOffline, thread ? undefined : id => store.messages.get(placeOf(chat.id, id))))
   const editing = $derived(store.editing[place])
+  const hello = $derived(shown && !thread ? composer?.hello() : undefined)
+  let help = $state<{ anchor: HTMLButtonElement; message: string }>()
+  $effect(() => { if (!shown || !unseen?.help || help?.message !== unseen.message) help = undefined })
   $effect(() => {
     void talk; void chat; void isOffline
     const now = Date.now()
@@ -305,7 +310,15 @@
         {const before = $derived(prior.get(m.id))}
         {#if before && !sameDay(before.at, m.at)}<div class="divider"><span>{dayName(m.at, store.now)}</span></div>{/if}
         {#if firstNew(m, before)}<div class="divider new"><span>New</span></div>{/if}
-        {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} editing={editing === m.id} unseen={unseen?.message === m.id ? unseen.words : undefined} opening={() => { mark(m.id); atEnd = false }} {turn} />
+        {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} editing={editing === m.id} unseen={unseen?.message === m.id ? unseen : undefined} how={anchor => (help = { anchor, message: m.id })} opening={() => { mark(m.id); atEnd = false }} {turn} />
+        {:else if hello?.event === m.id}
+          {const face = $derived(faceOf(chat, hello.member))}
+          <p class="event arrival" data-id={m.id}>
+            <span>{m.text}</span>
+            <button class="link" aria-label="Say Hello to {hello.member.name}" onclick={() => composer?.sayHello(m)}>
+              <img src={picture(face.icon, face.kind, face.photo, store.dark)} alt="" decoding="sync" />Say Hello
+            </button>
+          </p>
         {:else if m.opened && m.text.endsWith(m.opened.title)}
           <p class="event" data-id={m.id}>{m.text.slice(0, -m.opened.title.length)}<button class="opened" onclick={() => store.visitOpened(m.opened!, m.chat)}>{m.opened.title}</button></p>
         {:else}<p class="event" data-id={m.id}>{m.text}</p>{/if}
@@ -330,6 +343,12 @@
   <div class="lifts" bind:this={over}></div>
   {#if !atEnd && (!nearly || unread)}<button class={['latest', { new: unread }]} onclick={() => { toEnd(); if (!phone) write() }} aria-label={unread ? 'New Messages' : 'Latest'} title={unread ? 'New Messages' : 'Latest'}><Glyph name="down" size={17} /></button>{/if}
 </div>
+
+{#if help && unseen?.help}
+  <Popover anchor={help.anchor} label="How to Help" close={() => (help = undefined)}>
+    <p class="listening picks">{unseen.help}</p>
+  </Popover>
+{/if}
 
 <style>
   /* The others stay laid out behind this one, unpainted, so that going to them only has to paint. */
@@ -356,7 +375,11 @@
   .divider::before, .divider::after { content: ''; height: 1px; flex: 1; background: var(--divider); }
   .count.divider::before { display: none; }
   .new.divider { color: var(--accent); }
-  .event { margin-top: 12px; padding-left: calc(var(--icon) + var(--gutter)); font-size: var(--t-second); color: var(--secondary); }
+  .listening { padding: 16px; font-size: var(--t-message); line-height: 1.45; overflow-wrap: anywhere; }
+  .arrival { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
+  .arrival button { display: flex; gap: 4px; align-items: center; padding: 2px 0; }
+  .arrival img { width: 20px; height: 20px; flex: none; }
+  .event { overflow-wrap: anywhere; margin-top: 12px; padding-left: calc(var(--icon) + var(--gutter)); font-size: var(--t-second); color: var(--secondary); }
   .opened { font-weight: 500; color: var(--accent); } .opened:hover { text-decoration: underline; text-underline-offset: 2px; }
   .seen { display: flex; align-items: center; gap: 4px; margin-top: 6px; padding-left: calc(var(--icon) + var(--gutter)); font-size: var(--t-detail); color: var(--secondary); }
   .seen img { width: 16px; height: 16px; } .seen img:first-of-type { margin-left: 2px; }

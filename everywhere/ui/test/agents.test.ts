@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canEdit, canHushAgents, discardEdit, editKey, hasAgents, isBlankDraft, lastToSpeak, looksAgain, nextDraft, overlooked, patience, replaceUntouchedName, startEdit } from '../src/lib/chats.ts'
+import { canEdit, canHushAgents, discardEdit, editKey, greeting, hasAgents, isBlankDraft, lastToSpeak, looksAgain, nextDraft, overlooked, patience, replaceUntouchedName, startEdit } from '../src/lib/chats.ts'
 import type { Author, Chat, Member, Message } from '../src/lib/types.ts'
 
 const sam: Member = { seat: 's1', name: 'Sam', label: 'Sam', kind: 'person', mine: true, state: 'active', read_to: 10 }
@@ -67,6 +67,29 @@ test('who spoke last in a thread', () => {
   // Before replies arrive, the first message's replies summary knows who wrote them.
   assert.equal(lastToSpeak([msg('k1', robin, 'Corner slides', { replies: { count: 2, last_at: 2, from: [author(sam), author(finch)] } })])?.agent, 'Finch')
   assert.equal(lastToSpeak([msg('k1', sam, 'My thread')]), undefined)
+})
+
+test('only the matching arrival at the end of this chat can offer the supplied words once', () => {
+  const arrival = msg('k8', sam, 'Unrelated words', { kind: 'joined' })
+  const hello = { event: arrival.id, seat: wren.seat, agent: wren.name, text: 'Hi @Wren!' }
+  const c = chat({ hello })
+  assert.deepEqual(greeting(c, arrival, 'k7'), { ...hello, member: wren })
+  assert.equal(greeting(chat(), arrival), undefined)
+  assert.equal(greeting(c, arrival, arrival.id), undefined)
+  assert.equal(greeting(c, { ...arrival, chat: 'other' }), undefined)
+  assert.equal(greeting(c, msg('k9', sam, 'Already sent', { local: true })), undefined)
+})
+
+test('listening help names only your unseen agents, including a remote one', () => {
+  const remote = { ...wren, seat: 's3', mine: false, your_agent: true }
+  const local = { ...wren, name: 'Pixel', agent: 'Pixel', your_agent: true }
+  const c = chat({ members: [sam, robin, remote, local, finch] })
+  const ask = msg('k8', sam, 'Try rain?', { mentions: [remote, local, finch].map(author) })
+  const now = ask.at + patience
+  assert.match(overlooked(c, [ask], now)?.help ?? '', /Wren and Pixel, ask each agent/)
+  const seen = { ...ask, seen_by_refs: [local] }
+  assert.match(overlooked(c, [seen], now)?.help ?? '', /run Wren, ask it/)
+  assert.equal(overlooked(c, [{ ...seen, seen_by_refs: [local, remote] }], now)?.help, undefined)
 })
 
 test('who has not seen a message after a minute', () => {

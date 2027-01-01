@@ -181,8 +181,16 @@ export function lastToSpeak(said?: Message[]): Author | undefined {
     ?? (first.from && isMe(first.from) ? undefined : first.from)
 }
 
+/** The command offers the words. The arrival must still be last, even among local messages. */
+export function greeting(c: Chat, last: Message | undefined, greeted?: string) {
+  const hello = c.hello
+  if (!hello || !isActive(c) || last?.chat !== c.id || last.id !== hello.event || greeted === hello.event) return
+  const member = c.members.find(m => idOf(m) === idOf(hello))
+  if (member) return { ...hello, member }
+}
+
 /** Your newest message that an agent it names has shown no sign of seeing, a minute on. */
-export interface Overlooked { message: string; words: string }
+export interface Overlooked { message: string; words: string; help?: string }
 export const patience = 60_000
 
 // An edit wakes nobody, so an edited message never says an agent hasn't seen it.
@@ -212,8 +220,12 @@ export function overlooked(c: Chat, talk: Message[], now: number, offline = fals
   for (let i = talk.length - 1; i >= 0; i--) {
     const m = talk[i]!
     if (!isWaiting(m) || now - m.at < patience) continue
-    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(talk, a, m, talk.slice(i + 1), now, threadOfChat)).map(a => a.name)
-    if (left.length) return { message: m.id, words: `${list(left)} ${left.length === 1 ? 'hasn’t' : 'haven’t'} seen this yet` }
+    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(talk, a, m, talk.slice(i + 1), now, threadOfChat))
+    if (!left.length) continue
+    const words = `${list(left.map(a => a.name))} ${left.length === 1 ? 'hasn’t' : 'haven’t'} seen this yet`
+    const yours = left.filter(a => a.your_agent).map(a => a.name)
+    const help = yours.length ? `In the app where you run ${list(yours)}, ask ${yours.length === 1 ? 'it' : 'each agent'} to catch up and start listening for Hilltop mentions again.` : undefined
+    return { message: m.id, words, help }
   }
   return undefined
 }

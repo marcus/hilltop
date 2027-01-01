@@ -131,6 +131,8 @@ class Store {
   helping = $state(false)
   menu = $state.raw<Menu>()
   drafts = $state<Record<string, string>>({})
+  /** One arrival per chat. Clearing its draft doesn't offer it again. */
+  greeted = $state<Record<string, string>>({})
   /** The agent's name a thread's box began with. Empty once you've taken it out, and gone once you've sent something. */
   named = $state<Record<string, string>>({})
   /** The message currently open for editing in each place. */
@@ -227,6 +229,7 @@ class Store {
     this.sound = kept?.sound ?? 'system'
     this.myName = kept?.myName
     this.emoji = kept?.emoji ?? []; this.tone = kept?.tone ?? 0; this.threadWidth = kept?.threadWidth
+    this.greeted = kept?.greeted ?? {}
     this.drafts = kept?.drafts ?? {}; this.named = kept?.named ?? {}; this.editing = kept?.editing ?? {}; this.editDrafts = kept?.editDrafts ?? {}; this.answers = kept?.answers ?? {}; markup.lists = kept?.lists ?? {}; previews.off = kept?.noPreview ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
@@ -1186,7 +1189,7 @@ class Store {
     files.forgetChat(id); this.#untold.delete(id); this.#withdraw(id); delete this.#openPlaces[id]
     const from = (place: string) => parts(place)[0] === id
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.also, this.unreadThreads, this.places, this.#scrolledUp, this.#toldNew, this.#told]) for (const place of [...kept.keys()]) if (from(place)) kept.delete(place)
-    for (const kept of [this.drafts, this.named, this.editing, this.editDrafts, this.answers, this.threads, this.names, this.statusDrafts]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
+    for (const kept of [this.drafts, this.greeted, this.named, this.editing, this.editDrafts, this.answers, this.threads, this.names, this.statusDrafts]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
     this.built = this.built.filter(o => o !== id); this.#visits = this.#visits.filter(o => o !== id)
   }
   async forgetGroup(id: string) {
@@ -1491,7 +1494,7 @@ class Store {
   async clear() {
     this.#chatsRev.touch(); this.#groupsRev.touch(); this.#agentsRev.touch(); this.#openChatsRev.touch()
     for (const id of [...this.#posted.keys()]) this.#withdraw(id)
-    this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.answers = {}; this.newChats = {}; this.newGroup = emptyNewGroup(); this.lastGroup = undefined; this.names = {}; this.statusDrafts = {}; this.memberPage = undefined; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
+    this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.greeted = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.answers = {}; this.newChats = {}; this.newGroup = emptyNewGroup(); this.lastGroup = undefined; this.names = {}; this.statusDrafts = {}; this.memberPage = undefined; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.folded, this.openChats, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
     this.joining = undefined; this.arriving = undefined; this.#dismissModals(); this.#pendingNotice = undefined; this.myName = undefined; this.#icon = ''; this.listing = false; this.covering = false
     this.forgetInvitations(); this.#ignoring.clear(); this.accepting = undefined
@@ -1513,6 +1516,7 @@ class Store {
     this.#openPlaces = pruneOpenPlaces(this.#openPlaces, this.chats, this.groups, Object.keys(files.waiting))
     const answers = $state.snapshot(this.answers), named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
     const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, answers: Object.keys(answers).length ? answers : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, newGroup: isNewGroupEmpty(this.newGroup) ? undefined : this.newGroup, lastGroup: this.lastGroup, names: $state.snapshot(this.names), statusDrafts: $state.snapshot(this.statusDrafts), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
+    if (Object.keys(this.greeted).length) kept.greeted = $state.snapshot(this.greeted)
     return hilltop.keep(kept).catch(() => {})
   }
 }

@@ -18,6 +18,7 @@ class Files {
   waiting = $state.raw<Record<string, WaitingFile[]>>({})
   /** How many are still being copied into each. */
   adding = new SvelteMap<string, number>()
+  choosing = new SvelteSet<string>()
   states = new SvelteMap<string, State>()
   /** The address of each picture that can be drawn. */
   shown = new SvelteMap<string, string>()
@@ -94,7 +95,12 @@ class Files {
     })()
     this.#copying.set(place, work)
   }
-  choose(place: string, source?: string) { void hilltop.choose(source).then(paths => { if (paths?.length) this.attach(place, paths) }).catch(() => {}) }
+  async choose(place: string, source?: string) {
+    this.choosing.add(place)
+    const paths = await hilltop.choose(source).catch(() => null)
+    this.choosing.delete(place)
+    if (paths?.length) this.attach(place, paths)
+  }
 
   /** Files and pictures go in the tray. Anything else is pasted as words, and then this is false. */
   paste(place: string, data: DataTransfer): boolean {

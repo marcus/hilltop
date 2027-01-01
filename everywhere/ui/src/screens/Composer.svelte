@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { flushSync, untrack } from 'svelte'
   import { Box } from '../lib/box'
-  import { canHushAgents, placeOf } from '../lib/chats'
+  import { canHushAgents, greeting, placeOf } from '../lib/chats'
   import { formats } from '../lib/formats'
   import { groupRoom, mentionsFor, type MentionChoice } from '../lib/groups'
   import { pasted } from '../lib/hilltop'
@@ -11,7 +11,7 @@
   import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
-  import type { Chat } from '../lib/types'
+  import type { Chat, Message } from '../lib/types'
   import type { Format } from '../lib/typing'
   import Attach from './Attach.svelte'
   import FormatBar from './FormatBar.svelte'
@@ -38,7 +38,7 @@
       const now = made.now.formats
       if (now.size !== on.size || [...now].some(f => !on.has(f))) on = now
       const follows = phone || !made.composing
-      bare = follows && !made.now.length && made.now.lines[0]!.block.kind === 'text'
+      bare = !made.composing && !made.now.length && made.now.lines[0]!.block.kind === 'text'
       const name = follows ? made.now.mention?.name : undefined
       if (name !== typed) { typed = name; choice = 0; if (name === undefined) refused = undefined }
     }, phone)
@@ -51,6 +51,24 @@
     const { places } = store.sends
     if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words, markup.goOn(here)) } })
   })
+
+  // Always use the main message box, even with a thread open beside it.
+  let pasting = $state(0)
+  export function hello() {
+    if (thread || !chat.hello || store.selection !== place || store.hasLater.get(place)) return
+    if (!box || !bare || on.size || linking || pasting || text || store.editing[place] || files.has(place) || files.choosing.has(place)) return
+    return greeting(chat, store.messages.get(place)?.at(-1), store.greeted[place])
+  }
+  export function sayHello(arrival: Message) {
+    if (arrival.chat !== at || place !== at || box?.composing) return
+    box?.settle()
+    const offer = hello()
+    if (offer?.event !== arrival.id) return
+    store.greeted[place] = arrival.id
+    // Focus during the tap, with the last line already there to scroll into view.
+    flushSync(() => store.write(place, offer.text))
+    focus()
+  }
 
   // Finishing a name after @. With more than one other person, @everyone is offered too.
   // An agent of the group that isn't in this chat yet is offered as "Add Wren" and joins before you send.
@@ -113,6 +131,18 @@
   }
   function paste(e: ClipboardEvent) { e.preventDefault(); if (e.clipboardData && !files.paste(place, e.clipboardData)) box?.paste(e.clipboardData) }
 
+  async function pasteFromMenu(plain: boolean) {
+    const here = place
+    pasting++
+    try {
+      const words = await (plain ? pasted() : files.pasteFrom(here))
+      if (place !== here || at !== here) return
+      focus()
+      if (plain) box?.do(w => w.pastePlain(words))
+      else if (words) box?.pasteWords(words)
+    } finally { pasting-- }
+  }
+
   function menu(e: MouseEvent) {
     // A phone has its own, and the buttons for the rest are under the words.
     if (phone) return
@@ -121,8 +151,8 @@
     const { from, to } = box.w, some = from !== to, r = field!.getBoundingClientRect(), keys = !e.clientX && !e.clientY, act = (what: string) => () => { focus(); document.execCommand(what) }
     store.menu = { x: keys ? r.left : e.clientX, y: keys ? r.top : e.clientY, items: [
       { name: 'Cut', key: 'Ctrl X', off: !some, go: act('cut') }, { name: 'Copy', key: 'Ctrl C', off: !some, go: act('copy') },
-      { name: 'Paste', key: 'Ctrl V', go: async () => { const words = await files.pasteFrom(place); focus(); if (words) box?.pasteWords(words) } },
-      { name: 'Paste and Match Style', key: 'Ctrl Shift V', go: async () => { const words = await pasted(); focus(); box?.do(w => w.pastePlain(words)) } },
+      { name: 'Paste', key: 'Ctrl V', go: () => pasteFromMenu(false) },
+      { name: 'Paste and Match Style', key: 'Ctrl Shift V', go: () => pasteFromMenu(true) },
       { name: 'Format', items: formats.map(f => ({ name: f.of === 'link' ? 'Link…' : f.name, key: f.key, on: on.has(f.of), line: f.of === 'bullets' || f.of === 'code', go: () => apply(f.of) })) },
       { name: 'Select All', key: 'Ctrl A', line: true, go: () => { focus(); box?.do(w => w.selectAll()) } },
     ] }
