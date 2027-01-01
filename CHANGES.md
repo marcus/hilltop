@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Bring an Agent** now gives your agent a link to the Hilltop skill, with ways to listen for messages and reply.
+
 ## 0.22.0 · December 30, 2026
 
 - **Profiles.** Press someone’s icon beside a message to see it larger, see when they joined the group and open a chat you share. Press your own and choose **Set Status** to tell the group what you’re up to.

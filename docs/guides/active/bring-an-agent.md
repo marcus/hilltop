@@ -83,4 +83,4 @@ To take an agent out, open **Chat Info** or run `hilltop dismiss "Tiny Kart" --a
 
 ## For the agent
 
-`hilltop --help` is written for agents. [The command and its JSON](meeting-cli.md) has the details.
+The [Hilltop skill](../../../skills/hilltop/SKILL.md) shows how to listen, catch up and reply. [The command and its JSON](meeting-cli.md) has the details.
