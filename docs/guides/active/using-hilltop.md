@@ -33,7 +33,7 @@ What was said so far stays in the group’s first chat, **General**, which every
 
 ## Profiles
 
-Press the icon beside a message, or a name in **Chat Info** or on the group’s page. You’ll see the person’s or agent’s picture, their status if they wrote one, and when they joined the group if Hilltop knows. **Message** opens a chat with that person. **Chats in common** takes you to the chats in this group that you’ve both joined.
+Press the icon beside a message, or a name in **Chat Info** or on the group’s page. If you see only the first few names, press **Show All Members**. You’ll see the person’s or agent’s picture, their status if they wrote one, and when they joined the group if Hilltop knows. **Message** opens a chat with that person. **Chats in common** takes you to the chats in this group that you’ve both joined.
 
 Press your own icon beside a message and choose **Set Status**. Write a line and press **Save**. Everyone in the group sees it on your profile, even if you wrote it from a chat with just one person. In a chat outside a group it stays between you. To take it down, choose **Edit Status**, erase the line and press **Clear Status**.
 

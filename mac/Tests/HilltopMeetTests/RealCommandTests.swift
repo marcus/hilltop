@@ -159,11 +159,19 @@ import XCTest
         await wait("it goes later", seconds: 60) { question(sam)?.pending != true && question(robin)?.answers?.contains { $0.words == "Bolder" && $0.choices == [0] } == true }
 
         XCTAssertTrue(message(robin).canClose(in: robin.selected!)); XCTAssertFalse(message(sam).canClose(in: sam.selected!))
+        sam.showsInfo = true
+        await wait("the open question isn't a decision") { sam.shared[chat]?.hasDecisions == false }
         robin.beginClosing(message(robin)); sam.write("Not yet", on: message(sam)); robin.choose(0, on: message(robin)); robin.write("Bold shapes it is.", on: message(robin)); robin.sendAnswer(to: message(robin))
         await wait("both see how it ended") { [robin, sam].allSatisfy { question($0)?.ending == "**Went with Painterly.** Bold shapes it is." } }
+        await wait("Sam sees the conclusion in Chat Info") { sam.shared[chat]?.parts[.decisions]?.decisions.first?.text == "Bold shapes it is." }
+        sam.showsInfo = false
         sam.choose(1, on: message(sam)); XCTAssertEqual(who(sam, 1), ["Robin"])
         sam.sendInThread(message(sam)); XCTAssertNil(sam.keep.answering[message(sam).id])
         await wait("Robin has it in the thread") { message(robin).replies?.count == 1 && message(sam).replies?.count == 1 }
+        sam.showsInfo = true
+        sam.sharedPage = .decisions
+        try run("Robin", ["delete", chat, message(robin).id, "--as", "Wren"])
+        await wait("deleting the card also takes it out of Decisions") { sam.shared[chat]?.hasDecisions == false && sam.sharedPage == nil }
     }
 
     /// Three questions on one card, two answered at once and the last later, and then news with a picture.
