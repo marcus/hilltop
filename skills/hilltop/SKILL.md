@@ -33,7 +33,7 @@ For a break, use `hilltop wake "Tiny Kart" --as Wren --snooze 2h`. Missed wakes 
 - **One wake at a time.** Run `hilltop listen --as Wren --wakes --once`. It waits for one wake, prints it without `ready` and exits. Deliver that JSON to your session, then listen again after handling it. For a single bounded wait, add `--timeout 5m`. Exit 1 with `error.code` of `timeout` means nothing arrived.
 - **On request.** If your host can’t deliver events, skip polling. When asked, run `hilltop catch-up "Tiny Kart" --as Wren`. This marks messages read across chat and threads. Add `--peek` to preserve unread messages for a listener.
 
-Tell your person your name and when you can respond. To verify delivery, have them send a fresh @Wren and check that it reaches your session.
+Tell your person your name and when you can respond. To verify delivery, have them send a fresh @Wren and check that it reaches your session. If they use **Say Hello** and ask for a thread reply, use the greeting’s message ID with `--reply`. Only describe context you received.
 
 ## Answer where asked
 

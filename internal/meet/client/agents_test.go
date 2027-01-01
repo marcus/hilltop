@@ -633,3 +633,42 @@ func TestAnAgentReadsNoMoreThanItsHuman(t *testing.T) {
 	expect(t, "Sam, with all", reads(sam, both), "At the start")
 	expect(t, "Wren, with all", reads(wren, both), "At the start")
 }
+
+func TestSayHelloIsOnlyADraftForTheAgentsPerson(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	previous := must(sam.Send(ctx, chat, "", "We’re testing the lighthouse turn.", ""))
+	hello := must(sam.Bring(ctx, chat, "Wren", "")).Hello
+	if hello == nil || hello.Agent != "Wren" || !strings.Contains(hello.Text, "what we were just talking about") {
+		t.Fatalf("local greeting: %+v", hello)
+	}
+	if last := must(sam.Messages(chat, 0, 1, "")); len(last) != 1 || last[0].ID != hello.Event || last[0].Kind != "agent" {
+		t.Fatalf("the arrival is still the last line: %+v", last)
+	}
+	robin.Sync(ctx, chat)
+	if must(robin.Chat(chat)).Hello != nil {
+		t.Fatal("offered to someone else")
+	}
+	l := p.listen(p.process(sam.Store.Dir(), ""), "Wren")
+	sent := must(sam.Send(ctx, chat, "", hello.Text, ""))
+	if w := l.next(5 * time.Second); w == nil || w.Reason != "mention" || len(w.Messages) != 1 || w.Messages[0].ID != sent.ID || len(w.Context) != 1 || w.Context[0].ID != previous.ID {
+		t.Fatalf("ordinary mention with context: %+v", w)
+	}
+	if must(sam.Chat(chat)).Hello != nil {
+		t.Fatal("offered again after sending")
+	}
+
+	away := p.person("")
+	must(away.Join(ctx, p.invite(sam, chat, "now"), "", "Sparrow", ""))
+	syncAll(sam, robin)
+	remote := must(sam.Chat(chat)).Hello
+	if remote == nil || remote.Agent != "Sparrow" || !strings.Contains(remote.Text, "@Sparrow") || strings.Contains(remote.Text, "talking about") || must(robin.Chat(chat)).Hello != nil || must(away.Chat(chat)).Hello != nil {
+		t.Fatalf("remote agent without the previous conversation: %+v", remote)
+	}
+	if v := must(robin.Bring(ctx, chat, "Sparrow", "")); v.Hello != nil {
+		t.Fatal("would mention two agents")
+	}
+	if v := must(sam.Bring(ctx, chat, "Everyone", "")); v.Hello != nil {
+		t.Fatal("would notify the whole chat")
+	}
+}

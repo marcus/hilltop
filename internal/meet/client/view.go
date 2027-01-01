@@ -53,6 +53,8 @@ type ChatView struct {
 	Icon *IconView `json:"icon,omitempty"`
 	// Asks is the newest question that waits for this person's answer.
 	Asks *Asks `json:"asks,omitempty"`
+	// Hello is an editable greeting beside the arrival of this person's agent.
+	Hello *Hello `json:"hello,omitempty"`
 }
 
 type Member struct {
@@ -80,6 +82,7 @@ type Member struct {
 	// here, and is left out when nobody can know.
 	Waiting   bool  `json:"waiting,omitempty"`
 	Listening *bool `json:"listening,omitempty"`
+	YourAgent bool  `json:"your_agent,omitempty"` // also when it joined from a computer of its own
 	// Contact is the same for one person in every group they are in.
 	Contact string `json:"contact,omitempty"`
 	// Replying is where they have said a reply is coming, while it still is.
@@ -202,6 +205,7 @@ type roster struct {
 
 type memberRow struct {
 	seat, invitedBy, state string
+	yourAgent              bool
 	joinedAt               int64
 	card                   Card
 	marks                  map[string]marks
@@ -292,6 +296,7 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		for by, n := invitedBy[m.seat], 0; by != "" && n < len(invitedBy); by, n = invitedBy[by], n+1 {
 			if name := whose[by].Person; name != "" {
 				m.card.Owner = name
+				m.yourAgent = by == ch.Seat
 				break
 			}
 		}
@@ -452,6 +457,7 @@ func (r *roster) members() []Member {
 		for _, a := range m.card.Agents {
 			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Picture: r.picture(m, a), Kind: "agent", Owner: owner, Mine: mine,
 				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"}
+			mem.YourAgent = r.ch.Person != "" && (mine || m.yourAgent)
 			mem.Status = m.card.Statuses[a]
 			// A local agent can have arrived long after its person.
 			mem.JoinedAt = r.agentJoined[Ref{m.seat, a}]
@@ -570,7 +576,10 @@ func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unkn
 	if err != nil {
 		return nil, false
 	}
-	ms := r.members()
+	return mentionsIn(r.members(), text)
+}
+
+func mentionsIn(ms []Member, text string) (out []Ref, unknown bool) {
 	sort.SliceStable(ms, func(i, j int) bool { return len(ms[i].Name) > len(ms[j].Name) })
 	lower := strings.ToLower(withoutCode(text))
 	seen := map[Ref]bool{}
@@ -957,6 +966,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		v.LastAt = ch.Created
 		if e, ok := newest(quietSQL); ok {
 			v.LastAt = e.at
+			v.Hello = v.greeting(e)
 		}
 		// An app reads on when the chat has gone further than its person has read.
 		// Reactions and edits are nothing to read, so those at the end don't count.

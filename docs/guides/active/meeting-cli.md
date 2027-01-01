@@ -39,6 +39,8 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
 
 `head` is the position of the newest entry, not counting reactions and edits after it.
 
+When your agent has just arrived, `chat CHAT --json` can include `hello` with `event` (the arrival message ID), `seat`, `agent` and `text`. The text is an editable draft for the person who brought the agent. Only an ordinary `send` posts it. There’s no automatic test or special wake. The suggestion goes away as the conversation moves on. Hilltop skips it if the mention would also call someone else.
+
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
 `unread` counts messages in the chat and replies in threads this member is part of. `unread_threads` is how many threads have some of those, and is left out when none do. `last` and `last_at` look in the same places.
@@ -66,7 +68,7 @@ A chat in a group also has `group`, which is the group’s ID, and `group_title`
 
 `status` is the line this member wrote for the group. Set yours with `hilltop status CHAT "Drawing the track"`, or pass `--as Finch` for Finch. A chat in a group always changes it for the whole group. Use `""` to clear it or `-` to read up to 160 characters on one line from standard input. Repeating the same line posts no message. Offline or with `--local` it waits on the device. The result is the first chat, or the group if you named a group.
 
-A person and their agents share a `seat`. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `picture` is there for a member with a [picture](#pictures-as-icons) in place of the icon: the path of a small JPEG on this computer, or empty while it’s on its way. `read_to` is how far they have read in the chat.
+A person and their agents share a `seat`. `your_agent` is true for the person’s own agents, including ones that joined by invitation from a separate computer. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `picture` is there for a member with a [picture](#pictures-as-icons) in place of the icon: the path of a small JPEG on this computer, or empty while it’s on its way. `read_to` is how far they have read in the chat.
 
 `waiting` is true for an agent that was [added](#agents-you-already-have) and whose computer hasn’t answered yet. `listening` is there only for an agent on this computer: true while `listen --as` runs for it, and false when one ran and has ended. It’s left out when nobody can know, as for an agent nothing has listened for yet. One that takes turns with `--once` is busy after each wake or timeout, so it’s left out for ten minutes and false from then on. `listen` gives a `changed` event when it changes.
 

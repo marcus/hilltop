@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // An agent lives on one computer and speaks from a seat. Mostly that is its
@@ -582,4 +583,62 @@ func (e ears) listen(c *Client) (news bool) {
 		})
 	}
 	return news
+}
+
+// Hello is a suggestion for the person who brought the agent. It never
+// writes to the conversation, marks anything read or starts a listener.
+type Hello struct {
+	Event string `json:"event"` // the arrival line to put it on
+	Ref
+	Text string `json:"text"`
+}
+
+// Only offer a greeting while the arrival is the latest thing in the chat.
+// A remote agent can have no earlier history. Ask about previous messages
+// only for an agent that shares this person's copy of the chat.
+func (v *ChatView) greeting(e entryRow) *Hello {
+	if v.State != Active || v.Me == "" || !e.pos.Valid || e.failed != "" {
+		return nil
+	}
+	target := Ref{Seat: e.seat}
+	switch e.kind {
+	case proto.Joined:
+		// A seat with just an agent joined by invitation.
+		for _, m := range v.Members {
+			if m.Seat == e.seat {
+				if m.Agent == "" || target.Agent != "" {
+					return nil
+				}
+				target.Agent = m.Agent
+			}
+		}
+	case "agent":
+		b := e.said()
+		target.Agent = b.Name
+		switch b.Action {
+		case "added":
+			target.Seat = b.Seat
+		case "brought":
+		default:
+			return nil
+		}
+	default:
+		return nil
+	}
+	for _, m := range v.Members {
+		if !m.YourAgent || m.Waiting || m.Seat != target.Seat || m.Agent != target.Agent {
+			continue
+		}
+		text := "Hi @" + m.Name + "! Can you reply in a thread so I know you can hear me?"
+		if m.Mine && v.Last != nil && v.Last.InChat {
+			text = "Hi @" + m.Name + "! Can you reply in a thread and tell me what we were just talking about?"
+		}
+		// An ordinary mention can name several members. Never suggest one
+		// that also calls someone else or notifies the whole chat.
+		refs, _ := mentionsIn(slices.Clone(v.Members), text)
+		if !forEveryone(text) && len(refs) == 1 && refs[0] == target {
+			return &Hello{Event: e.id, Ref: target, Text: text}
+		}
+	}
+	return nil
 }

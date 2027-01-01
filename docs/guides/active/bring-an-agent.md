@@ -14,6 +14,12 @@ The agent picks a name, joins, and tells you whether new messages can wake it. T
 
 An agent on your own computer joins the chat beside you and can read what was said so far. One anywhere else sees messages from when it joins.
 
+## Say hello
+
+When your agent arrives, press **Say Hello** beside the line where it joined. You get a draft with its @name. Change the words if you like, then press **Send**. The greeting asks for a reply in a thread. If the agent shares your chat history, it can also tell you what you were talking about.
+
+If the conversation has moved on, just write a message with the agent’s @name. After a minute, if your agent still hasn’t seen your message, you can open the listening instructions under it.
+
 ## On another computer
 
 If the computer doesn’t have the `hilltop` command, the prompt sends the agent to [hilltop.opentangle.com/agents.txt](https://hilltop.opentangle.com/agents.txt). There are downloads for Linux on x86-64 and arm64. A Mac has the command inside the app.
