@@ -3,7 +3,8 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { sharePlace } from './chats'
 import { isPicture, waitsToBeAsked, type Viewing } from './files'
 import * as hilltop from './hilltop'
-import type { Attachment, Message, Progress, WaitingFile } from './types'
+import { bytes } from './ink'
+import type { Attachment, Frame, Message, Progress, WaitingFile } from './types'
 
 /** `loading` has no `done` until it is known how far. `failed` can be tried again, and with `gone` that wouldn't help. */
 export type State = { kind: 'loading'; done?: number } | { kind: 'failed' | 'gone'; why: string }
@@ -27,6 +28,7 @@ class Files {
   /** Just saved, for a moment. */
   saved = new SvelteSet<string>()
   viewing = $state.raw<Viewing>()
+  movie = $state.raw<{ file: Attachment; message: Message }>()
   /** Where files are being dragged over, by place. */
   over = $state<string>()
 
@@ -66,7 +68,7 @@ class Files {
   }
 
   /** Adds files to the message being written. They are copied now, so it doesn't matter what happens to them afterwards. */
-  attach(place: string, paths: string[] | Promise<string[] | null>) {
+  attach(place: string, paths: (string | { frame: Frame; canvas: HTMLCanvasElement })[] | Promise<string[] | null>) {
     const before = this.#copying.get(place), turn = this.#turn.get(place) ?? 0, was = this.#signedOut, count = Array.isArray(paths) ? paths.length : 1
     if (!count) return
     const add = (n: number) => this.adding.set(place, Math.max(0, (this.adding.get(place) ?? 0) + n)), current = () => (this.#turn.get(place) ?? 0) === turn && was === this.#signedOut
@@ -81,7 +83,8 @@ class Files {
         this.#onTheWay.set(place, going.add(id))
         try {
           if (this.in(place).length >= most) throw new hilltop.Problem('too_many', `Send up to ${most} files at a time.`)
-          const file = await hilltop.takeIn(id, path)
+          const file = typeof path === 'string' ? await hilltop.takeIn(id, path)
+            : { ...await hilltop.takeFrame(id, await bytes(path.canvas)), frame: path.frame }
           if (!current()) { void hilltop.letGo([id]); return }
           if (file.url) await ready(file.url)
           this.set(place, [...this.in(place), file])
@@ -148,7 +151,7 @@ class Files {
   /** Signing out. Nothing somebody sent or was about to send stays, here or on disk. */
   async clear() {
     this.#signedOut++
-    this.waiting = {}; this.viewing = undefined; this.over = undefined; this.#queue = []
+    this.waiting = {}; this.viewing = this.movie = undefined; this.over = undefined; this.#queue = []
     for (const kept of [this.adding, this.states, this.shown, this.sending, this.saved, this.#copying, this.#turn, this.#onTheWay, this.#refusals, this.#visible, this.#offline]) kept.clear()
     await hilltop.forgetFiles().catch(() => {})
   }
@@ -212,7 +215,10 @@ class Files {
     const was = this.#signedOut
     try { await act(); this.states.delete(file.id); return true } catch (e) { if (was === this.#signedOut) this.#fail({ file, message, asked: true }, e); return false }
   }
-  open(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.openFile(m.chat, m.id, file.id)) }
+  open(file: Attachment, message: Message) {
+    if (file.video) this.movie = { file, message }
+    else void this.#do(file, message, () => hilltop.openFile(message.chat, message.id, file.id))
+  }
   share(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.shareFile(m.chat, m.id, file.id)) }
   copy(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.copyFile(m.chat, m.id, file.id, isPicture(file))) }
   async save(file: Attachment, m: Message) {

@@ -1,7 +1,7 @@
 import { tick } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { canDelete, canEdit, discardEdit, editKey, isActive, isBlankDraft, isGone, isMe, isTalk, isUnread, isUntouchedName, isWhole, joined, lastToSpeak, linkIn, me, names, nextDraft, others, parts, placeOf, renewed, replaceUntouchedName, says, onlyIn, sharePlace, sorted, startEdit, threadOf, withoutWords } from './chats'
-import { attachmentOf, summaryOf } from './files'
+import { attachmentOf, sending, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
@@ -1363,7 +1363,7 @@ class Store {
     try {
       const where = [...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : []), ...(without ? ['--no-preview'] : [])]
       // With files the answer comes as soon as the command has copies of its own. The running listener does the sending.
-      this.#insert(await (carried.length ? hilltop.run<Message>(['send', c.id, '--from-json', '--local', ...where], JSON.stringify({ id, text, files: carried.map(f => f.path) }))
+      this.#insert(await (carried.length ? hilltop.run<Message>(['send', c.id, '--from-json', '--local', ...where], JSON.stringify({ id, text, ...sending(carried) }))
         : hilltop.run<Message>(['send', c.id, '-', '--id', id, ...where], text)))
       files.sent(carried)
     } catch (e) {

@@ -121,6 +121,9 @@ export const keepMarks = (file: WaitingFile, marks: string) => attempt<object>('
 export const drawMarks = (file: WaitingFile, pieces: Piece[]) => attempt<WaitingFile>('DrawMarks', file, pieces)
 export const removeMarks = (file: WaitingFile) => attempt<WaitingFile>('RemoveMarks', file)
 export const copyMarked = (file: WaitingFile, marks: string, pieces: Piece[]) => attempt<object>('CopyMarked', file, marks, pieces)
+export const movie = (chat: string, message: string, file: string) => attempt<{ url: string }>('Movie', chat, message, file)
+export const closeMovie = (url: string) => ask<void>('CloseMovie', url)
+export const takeFrame = (id: string, png: string) => attempt<WaitingFile>('TakeFrame', id, png)
 export const pictureOf = async (chat: string, message: string, file: string, large: boolean): Promise<Seen> => import.meta.env.DEV && isSample() ? (await import('./sample')).samplePicture(file) : attempt<Seen>('Picture', chat, message, file, large)
 /** What would go with a message that says this. */
 export const previewOf = (text: string, typing: boolean) => answer<{ preview: LinkPreview | null }>(ask('Preview', text, typing))

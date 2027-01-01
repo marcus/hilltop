@@ -70,7 +70,7 @@ export async function piecesOf(m: Markup, first: number, size: Size): Promise<Pi
   }
   return out
 }
-const bytes = (canvas: HTMLCanvasElement) => new Promise<string>((done, fail) => canvas.toBlob(blob => {
+export const bytes = (canvas: HTMLCanvasElement) => new Promise<string>((done, fail) => canvas.toBlob(blob => {
   if (!blob) { fail(new Error('no drawing')); return }
   const read = new FileReader()
   read.onload = () => done((read.result as string).split(',')[1]!); read.onerror = () => fail(read.error)

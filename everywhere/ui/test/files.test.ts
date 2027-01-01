@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aboutOf, rowsOf, single, sizeText, summaryOf, symbolOf } from '../src/lib/files.ts'
+import { aboutOf, frameTime, rowsOf, sending, single, sizeText, summaryOf, symbolOf } from '../src/lib/files.ts'
 import type { Message } from '../src/lib/types.ts'
 
 const f = (name: string, more = {}) => ({ id: name, name, size: 1, ...more })
@@ -27,4 +27,14 @@ test('where a large file comes from', () => {
   assert.equal(about(true, { straight: true, path: '/x' }), '1.2 GB, goes while Hilltop is open')
   assert.equal(about(true, { straight: true }), '1.2 GB, straight from where you sent it')
   assert.equal(about(false, {}), '1.2 GB')
+})
+
+test('a frame stays with its picture as the draft changes', () => {
+  const frame = { message: 'turn', file: 'clip', ms: 3333, x: 0.7, y: 0.65 }
+  const still = { ...f('Frame.png'), path: 'a', frame }, other = { ...f('lap.csv'), path: 'b' }
+  assert.equal(frameTime(frame.ms), '0:03.333')
+  assert.equal(frameTime(60002), '1:00.002')
+  assert.deepEqual(sending([other, still]), { files: ['b', 'a'], frames: [null, frame] })
+  assert.deepEqual(sending([still]), { files: ['a'], frames: [frame] })
+  assert.equal(sending([other]).frames, undefined)
 })

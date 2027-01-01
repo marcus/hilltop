@@ -31,7 +31,8 @@ type WaitingFile struct {
 	Height int    `json:"height,omitempty"`
 	URL    string `json:"url,omitempty"`
 	// What was drawn on it, if anything was. See marks.go.
-	Marks *Marks `json:"marks,omitempty"`
+	Marks *Marks        `json:"marks,omitempty"`
+	Frame *client.Frame `json:"frame,omitempty"`
 	// Marks that couldn't be written down. It isn't sent without them, and it
 	// opens with them.
 	Unkept json.RawMessage `json:"unkept,omitempty"`

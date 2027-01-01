@@ -36,6 +36,7 @@
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
+  import Movie from './screens/Movie.svelte'
   import Pictures from './screens/Pictures.svelte'
   import SelectText from './screens/SelectText.svelte'
   import Settings from './screens/Settings.svelte'
@@ -117,7 +118,7 @@
       if (!allowsKeyBehindModal(e.key, e.ctrlKey && !e.altKey && !e.shiftKey)) return
     }
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
-    if (files.viewing || markup.open) return
+    if (files.viewing || files.movie || markup.open) return
     if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) { if (store.selected && isActive(store.selected) && !store.joining) store.addTo(store.selected, k.toLowerCase() === 'b') }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'n') { if (!isNew) store.beginGroup() }
@@ -186,6 +187,7 @@
   {/if}
   {#if info.of}{const c = $derived(store.chat(info.of))}{#if c}<Side chat={c} narrow done={() => info.close()} />{/if}{/if}
   {#if files.viewing}<Pictures />{/if}
+  {#if files.movie}{#key files.movie}<Movie {...files.movie} />{/key}{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
   {#if store.grouping}<NewGroup />{/if}
   {#if store.startingIn}{const g = $derived(store.group(store.startingIn))}{#if g}{#key g.id}<NewChat group={g} />{/key}{/if}{/if}

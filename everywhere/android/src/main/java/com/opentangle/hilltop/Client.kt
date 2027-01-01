@@ -50,6 +50,7 @@ class Client : Application() {
     var fileJobs = 0 // updated on the main thread, across screen recreation
     val files = Executors.newFixedThreadPool(2)
     fun importFile(data: String) = exchange("import", data.toByteArray()).decodeToString()
+    fun clip(path: String) = JSONObject(exchange("clip", path.toByteArray()).decodeToString())
     fun image(id: String) = exchange("image", id.toByteArray())
     fun link(address: String) = exchange("link", address.toByteArray()).decodeToString()
     fun updatePath() = exchange("update-path").decodeToString()

@@ -21,9 +21,11 @@ export interface MyAgent {
   chats?: string[]; groups?: string[]
 }
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
+export interface Frame { message: string; file: string; ms: number; x: number; y: number }
 export interface Attachment { id: string; name: string; type?: string; size: number
   /** Something to show rather than a row with a name. Its shape is known before it arrives. */
   picture?: boolean; width?: number; height?: number
+  video?: boolean; frame?: Frame
   /** The copy on this computer, once there is one. */
   path?: string
   /** The server has let go of it, and there is no copy here. */
@@ -46,6 +48,7 @@ export interface LinkPreview { url: string
 export interface Progress { message: string; file: string; done: number; total: number }
 /** A file in a message box, not sent yet. Hilltop has its own copy at `path`. */
 export interface WaitingFile { id: string; name: string; path: string; size: number; width?: number; height?: number; url?: string
+  frame?: Frame
   /** What was drawn on it, if anything was. The marks themselves are beside the file, with the picture as it came. */
   marks?: Marks
   /** Marks that couldn't be written down. It isn't sent without them, and it opens with them. */

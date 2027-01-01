@@ -207,3 +207,28 @@ func TestAPictureForAnIcon(t *testing.T) {
 		t.Error("the wrong file was served")
 	}
 }
+
+func TestClipIsSeekableOnlyWhileOpen(t *testing.T) {
+	h, from := shelf(t)
+	path := write(t, filepath.Join(from, "wheel.mp4"), []byte("0123456789"))
+	url := clipPath + "selected"
+	h.album.clips = map[string]Clip{url: {path, "video/mp4"}}
+	handler := Pictures(h, http.NotFoundHandler())
+	seek := func(url string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", url, nil)
+		r.Header.Set("Range", "bytes=3-5")
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	if w := seek(url); w.Code != 206 || w.Body.String() != "345" || w.Header().Get("Content-Range") != "bytes 3-5/10" {
+		t.Fatalf("seek: %d %s %v", w.Code, w.Body, w.Header())
+	}
+	if w := seek(clipPath + filepath.ToSlash(path)); w.Code != 404 {
+		t.Fatal("served a path")
+	}
+	h.CloseMovie(url)
+	if w := seek(url); w.Code != 404 {
+		t.Fatal("served a closed clip")
+	}
+}

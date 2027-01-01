@@ -35,7 +35,7 @@ export function symbolOf(f: Attachment): Symbol {
   const dot = f.name.lastIndexOf('.'), ending = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '', kind = kinds.find(k => k[0].includes(ending))?.[1] as Symbol | undefined
   if (isPicture(f) || kind === 'photo') return 'photo'
   const type = f.type?.split('/')[0]
-  return type === 'video' ? 'film' : type === 'audio' ? 'wave' : kind ?? 'file'
+  return f.video || type === 'video' ? 'film' : type === 'audio' ? 'wave' : kind ?? 'file'
 }
 
 /** The same words the command uses, for a message it hasn't seen yet. */
@@ -44,7 +44,14 @@ export function summaryOf(files: Attachment[]): string | undefined {
   if (files.length < 2) return pictures ? 'Picture' : files[0]?.name
   return pictures === files.length ? `${pictures} pictures` : `${files.length} files`
 }
-export const attachmentOf = (f: WaitingFile): Attachment => ({ id: f.id, name: f.name, size: f.size, picture: !!f.width, width: f.width, height: f.height })
+export const attachmentOf = (f: WaitingFile): Attachment => ({ id: f.id, name: f.name, size: f.size, frame: f.frame, picture: !!f.width, width: f.width, height: f.height })
+
+export function frameTime(ms: number): string {
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`
+}
+export function sending(files: WaitingFile[]) {
+  return { files: files.map(f => f.path), frames: files.some(f => f.frame) ? files.map(f => f.frame ?? null) : undefined }
+}
 
 /** A picture in the chat, in a thread or in the list of what was shared. */
 export interface Viewing { chat: string; message: string; file: string; thread?: string

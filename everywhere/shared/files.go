@@ -68,7 +68,7 @@ type Seen struct {
 	Outcome
 }
 
-// album holds the pictures the page may ask for, and nothing else. Each is a
+// album holds pictures and any video open in the player. Each picture is a
 // fresh copy: made by the command from what someone sent, or here from
 // something waiting in a message box.
 type album struct {
@@ -76,6 +76,7 @@ type album struct {
 	kept    map[string]string // drawn by the command, by where it is
 	waiting map[string]string // somebody's own file, drawn when it is first asked for
 	drawn   map[string][]byte
+	clips   map[string]Clip
 }
 
 const albumPath = "/picture/"
@@ -101,7 +102,7 @@ func (a *album) forget(id string) {
 func (a *album) clear() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.kept, a.waiting, a.drawn = nil, nil, nil
+	a.kept, a.waiting, a.drawn, a.clips = nil, nil, nil, nil
 }
 
 var plainFace = regexp.MustCompile(`^face-([0-9a-f]{64})$`)
@@ -147,9 +148,13 @@ func (a *album) keep(id string, data []byte) {
 	a.drawn[id] = data
 }
 
-// serve answers for pictures and leaves the rest to the screens.
+// serve answers for pictures and open clips, and leaves the rest to the screens.
 func (a *album) serve(rest http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, clipPath) {
+			a.clip(r.URL.Path).serve(w, r)
+			return
+		}
 		id, ok := strings.CutPrefix(r.URL.Path, albumPath)
 		if !ok {
 			rest.ServeHTTP(w, r)

@@ -100,6 +100,8 @@ func exchange(action string, data []byte) []byte {
 		file := os.NewFile(uintptr(source.FD), source.Name)
 		defer file.Close()
 		return message(shared.TakeStream(&client, source.ID, source.Name, file))
+	case "clip":
+		return message(shared.Video(&client, string(data)))
 	case "image":
 		return shared.Image(&client, string(data))
 	case "link":
@@ -212,6 +214,19 @@ func (r request) call(ctx context.Context) any {
 			return input
 		}
 		return ""
+	case "Movie":
+		if r.args(&chat, &messageID, &fileID) {
+			return client.Movie(chat, messageID, fileID)
+		}
+	case "CloseMovie":
+		if r.args(&input) {
+			client.CloseMovie(input)
+			return nil
+		}
+	case "TakeFrame":
+		if r.args(&id, &input) {
+			return client.TakeFrame(id, input)
+		}
 	case "Picture":
 		if r.args(&chat, &messageID, &fileID, &large) {
 			return client.Picture(chat, messageID, fileID, large)
