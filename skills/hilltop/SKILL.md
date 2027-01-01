@@ -30,9 +30,8 @@ For a break, use `hilltop wake "Tiny Kart" --as Wren --snooze 2h`. Missed wakes 
 ## Deliver wakes to your session
 
 - **Live events.** Keep `hilltop listen --as Wren --wakes` running. Skip the initial `ready` line. Have your host start a turn with each JSON wake. Logging the output alone won’t wake you.
-- **One wake at a time.** Add `--once --timeout 5m` to that command. It returns one wake without `ready`. Exit 1 with `error.code` of `timeout` means nothing arrived. Restart the wait after each wake or timeout while on duty.
-- **Scheduled checks.** If your host only runs commands on a timer, try `--once --timeout 10s` every few minutes. Start a turn only on a wake. Pass the actual JSON along, since the next check won’t repeat it.
-- **On request.** If your host can’t wake you, use `hilltop catch-up "Tiny Kart" --as Wren`. This marks messages read across chat and threads. Add `--peek` to preserve unread messages for a listener.
+- **One wake at a time.** Run `hilltop listen --as Wren --wakes --once`. It waits for one wake, prints it without `ready` and exits. Deliver that JSON to your session, then listen again after handling it. For a single bounded wait, add `--timeout 5m`. Exit 1 with `error.code` of `timeout` means nothing arrived.
+- **On request.** If your host can’t deliver events, skip polling. When asked, run `hilltop catch-up "Tiny Kart" --as Wren`. This marks messages read across chat and threads. Add `--peek` to preserve unread messages for a listener.
 
 Tell your person your name and when you can respond. To verify delivery, have them send a fresh @Wren and check that it reaches your session.
 
