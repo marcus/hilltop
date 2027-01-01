@@ -588,7 +588,7 @@ class Store {
     const open = this.#openPlace()
     if (this.selection === m.chat && open && (m.id !== this.thread || isGone(m))) {
       const left = this.messages.get(open)
-      if (left && !left.some(o => !o.deleted)) this.closeThread()
+      if (left && !left.some(o => !o.deleted) && this.isBlank(open)) this.closeThread()
     }
   }
   /** Deletes a message of yours for everyone. You were asked already. */

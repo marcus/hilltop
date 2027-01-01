@@ -934,3 +934,29 @@ func TestVideoFrameInAThread(t *testing.T) {
 		t.Fatalf("still after deletion: %+v", still)
 	}
 }
+
+func TestVideoDeletedWhileFrameIsInDraft(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	other := must(robin.Send(ctx, chat, "", "Lap times", ""))
+	for _, parent := range []string{"", other.ID} {
+		clip := must(robin.SendFiles(ctx, chat, "", "Watch the wheel", parent, []string{p.file("kart.mp4", []byte("clip"))}))
+		sam.Sync(ctx, chat)
+		frame := Frame{Message: clip.ID, File: clip.Files[0].ID, MS: 3333, X: 0.58, Y: 0.53}
+		draft := Extra{Reply: clip.Thread, Files: []string{p.file("wheel.png", aPicture(128, 96))}, Frames: []*Frame{&frame}}
+		must(robin.Delete(ctx, chat, "", clip.ID))
+		sam.Sync(ctx, chat)
+		sent := must(sam.SendWith(ctx, chat, "", "Right here", draft))
+		robin.Sync(ctx, chat)
+		got := must(robin.message(chat, sent.ID))
+		if got.Thread != clip.Thread || got.Text != "Right here" || len(got.Files) != 1 || got.Files[0].Frame == nil || *got.Files[0].Frame != frame {
+			t.Fatalf("draft after deletion: %+v", got)
+		}
+		if parent == "" {
+			draft.Reply = other.ID
+			if _, err := sam.SendWith(ctx, chat, "", "Wrong thread", draft); code(err) != "bad_frame" {
+				t.Fatalf("deleted clip in another thread: %v", err)
+			}
+		}
+	}
+}

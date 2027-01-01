@@ -47,7 +47,8 @@ extension ChatStore {
         if choosing?.message == m.id { choosing = nil }
         found?.messages.removeAll { $0.id == m.id }
         notifier?.deleted(m.id, in: m.chat)
-        // Nothing is left in the thread to answer. One with replies stays, also while they are still being read.
-        if selection == m.chat, m.id != thread || m.isGone, let place = openPlace, let left = messages[place], !left.contains(where: { $0.deleted != true }) { closeThread() }
+        // Keep the thread open while a reply is being written, even if its first message goes.
+        if selection == m.chat, m.id != thread || m.isGone, let place = openPlace, isBlank(in: place),
+           let left = messages[place], !left.contains(where: { $0.deleted != true }) { closeThread() }
     }
 }

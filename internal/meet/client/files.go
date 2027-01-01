@@ -113,15 +113,21 @@ func (a Attachment) video() bool {
 	return strings.HasPrefix(a.Type, "video/")
 }
 
-// Check the source while sending. A recipient may have only the reply,
-// for example after the original has been deleted.
+// A clip can disappear while the reply is still a draft. Deletion keeps
+// the thread but erases the file list, so check the file only on live messages.
 func (f Frame) inThread(tx *sql.Tx, chat, thread string) bool {
 	if !f.valid() || thread == "" {
 		return false
 	}
-	var raw string
+	var kind, raw string
+	if tx.QueryRow(`SELECT kind, body FROM entries WHERE chat=? AND id=? AND thread=?`, chat, f.Message, thread).Scan(&kind, &raw) != nil {
+		return false
+	}
+	if kind == "deleted" {
+		return true
+	}
 	var b Body
-	if tx.QueryRow(`SELECT body FROM entries WHERE chat=? AND id=? AND thread=? AND kind='message'`, chat, f.Message, thread).Scan(&raw) != nil || json.Unmarshal([]byte(raw), &b) != nil {
+	if kind != "message" || json.Unmarshal([]byte(raw), &b) != nil {
 		return false
 	}
 	files, _ := b.files()

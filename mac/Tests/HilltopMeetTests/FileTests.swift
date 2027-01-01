@@ -391,6 +391,19 @@ import XCTest
         await wait("nothing is left of it") { self.left(in: again).isEmpty }
     }
 
+    func testFrameDraftStaysOpenWhenTheVideoIsDeleted() async throws {
+        let store = await ready()
+        store.openThread("k4")
+        await wait("original message") { store.messages["kart/k4"]?.count == 1 }
+        let root = try XCTUnwrap(store.messages["kart/k4"]?.first)
+        let frame = VideoFrame(message: root.id, file: "clip", ms: 3333, x: 0.58, y: 0.53)
+        store.attach([.frame(image(320, 240), frame)], in: root.id)
+        await store.attached()
+        store.replace(root.withoutWords)
+        XCTAssertEqual(store.openPlace, "kart/k4")
+        XCTAssertEqual(store.waiting(in: "kart/k4").first?.frame, frame)
+    }
+
     func testFrameWaitsWithItsOwnPicture() async throws {
         let source = Sample.source(), store = await ready(source), place = "kart/k1"
         let clip = Attachment(id: "clip", name: "turn.mp4", size: 320, video: true)
