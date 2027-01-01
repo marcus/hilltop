@@ -889,3 +889,48 @@ func TestFileNames(t *testing.T) {
 		}
 	}
 }
+
+// A marked still travels independently, even when the clip is a reply and
+// the thread already has other pictures in it.
+func TestVideoFrameInAThread(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	root := must(robin.Send(ctx, chat, "", "Track tests", ""))
+	clip := must(robin.SendFiles(ctx, chat, "", "The bend", root.ID, []string{p.file("lap.mp4", []byte("clip"))}))
+	sam.Sync(ctx, chat)
+	if len(clip.Files) != 1 || !clip.Files[0].Video {
+		t.Fatalf("video: %+v", clip.Files)
+	}
+	frame := Frame{Message: clip.ID, File: clip.Files[0].ID, MS: 1150, X: 0.37, Y: 0.82}
+	pic := aPicture(128, 96)
+	paths := []string{p.file("notes.txt", []byte("text")), p.file("frame.png", pic)}
+	x := Extra{Reply: root.ID, Files: paths, Frames: []*Frame{nil, &frame}}
+	sam.Local = true
+	made := must(sam.SendWith(ctx, chat, "", "Right here", x))
+	if !made.Pending || made.Files[0].Frame != nil || made.Files[1].Frame == nil || *made.Files[1].Frame != frame {
+		t.Fatalf("waiting offline: %+v", made)
+	}
+	sam.Local = false
+	sam.Sync(ctx, chat)
+	robin.Sync(ctx, chat)
+	got := must(robin.message(chat, made.ID))
+	if got.Thread != root.ID || len(got.Files) != 2 || got.Files[1].Frame == nil || *got.Files[1].Frame != frame || got.Files[0].Frame != nil {
+		t.Fatalf("received: %+v", got)
+	}
+	wrong := must(robin.Send(ctx, chat, "", "Other thread", ""))
+	sam.Sync(ctx, chat)
+	x.Reply = wrong.ID
+	if _, err := sam.SendWith(ctx, chat, "", "", x); code(err) != "bad_frame" {
+		t.Fatalf("wrong thread: %v", err)
+	}
+	x.Reply = clip.ID
+	frame.X = 1.2
+	if _, err := sam.SendWith(ctx, chat, "", "", x); code(err) != "bad_frame" {
+		t.Fatalf("outside picture: %v", err)
+	}
+	must(robin.Delete(ctx, chat, "", clip.ID))
+	still := must(robin.Fetch(ctx, chat, made.ID, got.Files[1].ID, "", nil))
+	if len(still) != 1 || !bytes.Equal(read(still[0].Path), pic) || still[0].Frame == nil || still[0].Frame.MS != 1150 {
+		t.Fatalf("still after deletion: %+v", still)
+	}
+}

@@ -475,7 +475,11 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
   --no-preview    Leave out the preview of a link in it. Otherwise this computer
                   looks at the page, once, and the preview goes along. The site
                   sees this computer's address, and nobody else's.
-  --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
+  --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.
+                  For a marked still in a reply, also give "frames" in file order.
+                  Each item is null or {"message":"…","file":"…","ms":1250,"x":0.4,"y":0.6}.
+                  Use the original video’s message and file IDs, milliseconds
+                  from the start, and fractions from the top left of the video.`,
 	},
 	"ask": {
 		flags: []string{"to", "choice", "several", "id", "reply", "also-to-chat"},

@@ -1194,6 +1194,7 @@ type Extra struct {
 	Reply      string   // the ID of the message it answers, in that one's thread
 	AlsoToChat bool     // shows a reply in the chat too
 	Files      []string // the paths of files to send with it
+	Frames     []*Frame // optional, in Files order, nil for ordinary files
 	NoPreview  bool     // its links go without a preview
 
 	ask  *Ask      // see Ask
@@ -1267,10 +1268,6 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			}
 		}
 		b := Body{Kind: "message", Agent: who, Text: text, Everyone: forEveryone(text)}
-		for _, a := range files {
-			raw, _ := json.Marshal(a)
-			b.Attachments = append(b.Attachments, raw)
-		}
 		b.put(card)
 		if reply != "" {
 			var pos int64
@@ -1281,6 +1278,20 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			// Whoever answers has read the thread that far. It says nothing
 			// about the rest of the chat.
 			c.markRead(tx, ch, who, 0, 0, b.Thread, pos)
+		}
+		if len(x.Frames) != 0 && len(x.Frames) != len(files) {
+			return fail("bad_frame", "Give one frame per file, using null for an ordinary file.")
+		}
+		for i, a := range files {
+			if len(x.Frames) > 0 && x.Frames[i] != nil {
+				frame := x.Frames[i]
+				if !a.isPicture() || !frame.inThread(tx, ch.ID, b.Thread) {
+					return fail("bad_frame", "A frame needs a picture and a video in the thread you’re replying to.")
+				}
+				a.Frame, _ = json.Marshal(frame)
+			}
+			raw, _ := json.Marshal(a)
+			b.Attachments = append(b.Attachments, raw)
 		}
 		if x.Seen != "" {
 			// One that is not here says nothing, and is no reason to refuse the words.

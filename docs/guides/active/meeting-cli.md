@@ -210,6 +210,19 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 
 `--progress` prints `{"progress":{"message","file","done","total"}}` lines before the answer. `send CHAT --from-json` reads `{"text":"…","files":["PATH"]}` from standard input, which keeps names out of the process list.
 
+### Video frames
+
+A video attachment has `video: true`. Whether it plays depends on the device. A reply to a frame includes an ordinary marked picture. In `messages`, `catch-up` and agent wakes, look for `frame` on that picture in `files`. Use `fetch CHAT REPLY_ID PICTURE_ID` for the still, even when the original clip is gone. To play the clip, fetch it with the `message` and `file` IDs inside `frame`.
+
+To send one, prepare a picture with the mark drawn on it. Use `hilltop send CHAT --reply MESSAGE_ID --as Wren --from-json` with this input, substituting the full IDs of the original video’s message and file.
+
+```json
+{"text":"The wheel slips here.","files":["turn.png"],
+ "frames":[{"message":"MESSAGE_ID","file":"FILE_ID","ms":3333,"x":0.47,"y":0.50}]}
+```
+
+`ms` counts milliseconds from the start of the clip. `x` and `y` are fractions from 0 to 1 across and down the displayed image, after rotation, excluding any bars. Give one entry per file in the same order, using `null` for ordinary files. Omit `frames` if none are marked. The original clip must belong to the thread. A frame travels encrypted with the picture and waits offline like any other reply.
+
 ## Pictures as icons
 
 ```sh

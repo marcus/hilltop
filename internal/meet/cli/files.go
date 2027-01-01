@@ -19,30 +19,33 @@ import (
 // limit of its own, so this only ends one that would never finish.
 const moving = 24 * time.Hour
 
-// what reads the message to send: its text, the paths of its files, and an optional ID.
-func what(a *args, stdin io.Reader) (text string, files []string, id string, err error) {
+// outgoing is the message box, including the optional mark on each picture.
+type outgoing struct {
+	ID     string          `json:"id"`
+	Text   string          `json:"text"`
+	Files  []string        `json:"files"`
+	Frames []*client.Frame `json:"frames"`
+}
+
+func what(a *args, stdin io.Reader) (out outgoing, err error) {
 	const howto = "send CHAT TEXT [--file PATH] [--reply ID]"
 	if err := a.need(1, howto); err != nil {
-		return "", nil, "", err
+		return out, err
 	}
 	if a.flags["from-json"] != "" {
-		var in struct {
-			ID    string   `json:"id"`
-			Text  string   `json:"text"`
-			Files []string `json:"files"`
+		if json.NewDecoder(io.LimitReader(stdin, 8<<20)).Decode(&out) != nil {
+			return out, usage(`--from-json reads {"text":"…","files":["PATH"]} from standard input.`)
 		}
-		if json.NewDecoder(io.LimitReader(stdin, 8<<20)).Decode(&in) != nil {
-			return "", nil, "", usage(`--from-json reads {"text":"…","files":["PATH"]} from standard input.`)
-		}
-		return in.Text, in.Files, in.ID, nil
+		return out, nil
 	}
 	if len(a.files) == 0 {
 		if err := a.need(2, howto); err != nil {
-			return "", nil, "", err
+			return out, err
 		}
 	}
-	text, err = words(a.pos[2:], stdin)
-	return text, a.files, "", err
+	out.Files = a.files
+	out.Text, err = words(a.pos[2:], stdin)
+	return out, err
 }
 
 // words is a message's text as given, or from standard input when that is -.
@@ -139,6 +142,9 @@ func printFiles(w io.Writer, m client.Message) {
 			kind += fmt.Sprintf(" %d of %d", i+1, len(m.Files)) // photos from a phone share a name
 		}
 		line := "    " + kind + ": " + one(f.Name) + ", " + client.SizeText(f.Size)
+		if frame := f.Frame; frame != nil {
+			line += fmt.Sprintf(", at %d:%02d.%03d in the video (fetch %s %s %s)", frame.MS/60000, frame.MS/1000%60, frame.MS%1000, short(m.Chat), short(frame.Message), frame.File)
+		}
 		switch {
 		case f.Path != "":
 			line += ", at " + one(f.Path)

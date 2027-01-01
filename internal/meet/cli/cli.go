@@ -783,23 +783,23 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(found, func() { printFound(stdout, found) })
 	case "send":
-		text, files, id, err := what(a, stdin)
+		out, err := what(a, stdin)
 		if err != nil {
 			return err
 		}
 		if flagID := a.flags["id"]; flagID != "" {
-			if id != "" && id != flagID {
+			if out.ID != "" && out.ID != flagID {
 				return usage("Pass a message ID with --id or in --from-json, not two different ones.")
 			}
-			id = flagID
+			out.ID = flagID
 		}
-		x := client.Extra{ID: id, Seen: a.flags["seen"], Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files, NoPreview: a.flags["no-preview"] != ""}
+		x := client.Extra{ID: out.ID, Seen: a.flags["seen"], Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: out.Files, Frames: out.Frames, NoPreview: a.flags["no-preview"] != ""}
 		if x.AlsoToChat && x.Reply == "" {
 			return usage("--also-to-chat goes with --reply. Without --reply a message is in the chat already.")
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM) // cut short, it lets go of its files
 		defer stop()
-		m, err := c.SendWith(ctx, a.pos[1], as, text, x)
+		m, err := c.SendWith(ctx, a.pos[1], as, out.Text, x)
 		if err != nil {
 			return err
 		}

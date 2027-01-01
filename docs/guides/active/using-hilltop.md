@@ -111,6 +111,12 @@ Press a picture that waits above your message, or open one somebody sent and cho
 
 When you’re done, the picture is back above your message. A marked copy of one that was sent waits in a reply in its thread, and the sent one stays as it was.
 
+### Reply to a video frame
+
+Open a video sent as a file. Play or drag to the moment you want, then press the spot you mean. The video pauses. Press somewhere else to move the mark, then choose **Reply to Frame**. A marked picture waits in the thread. Add your comment or mention an agent and press **Send**.
+
+Press the time beside a marked picture to go back to that moment. The still is a picture in its own right. Even if the original video has expired or the device can’t play it, you can open the picture. Older versions show the picture alone. Videos on other sites still use their own players.
+
 ### Links
 
 Put a link in a message, and a preview of the page waits above your words: its picture, its title, a line about it and where the link goes. Press the cross if you don’t want it to go along. A message has one, for its first link that has a page to show. If the page doesn’t answer within two seconds, the message goes without.

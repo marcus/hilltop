@@ -33,14 +33,15 @@ import (
 
 // Attachment is how a message carries a file. Only members can read it.
 type Attachment struct {
-	ID     string `json:"id"`
-	Key    []byte `json:"key"`
-	Name   string `json:"name"`
-	Type   string `json:"type,omitempty"`
-	Size   int64  `json:"size"`
-	SHA256 []byte `json:"sha256"`
-	Width  int    `json:"width,omitempty"` // of a picture, the right way up
-	Height int    `json:"height,omitempty"`
+	ID     string          `json:"id"`
+	Key    []byte          `json:"key"`
+	Name   string          `json:"name"`
+	Type   string          `json:"type,omitempty"`
+	Size   int64           `json:"size"`
+	SHA256 []byte          `json:"sha256"`
+	Width  int             `json:"width,omitempty"` // of a picture, the right way up
+	Height int             `json:"height,omitempty"`
+	Frame  json.RawMessage `json:"frame,omitempty"` // optional so an unknown format still shows the picture
 
 	ref string // what front ends and folders call it
 }
@@ -84,6 +85,54 @@ func (a Attachment) isPicture() bool { return a.Width > 0 }
 // straight is true for a file too large for the server to keep. See straight.go.
 func (a Attachment) straight() bool { return a.Size > proto.FileBytes }
 
+// Frame travels with a marked still. Message and File are the public IDs
+// of the original clip in this thread. X and Y are fractions from the top
+// left of the displayed picture, after rotation and without letterboxing.
+type Frame struct {
+	Message string  `json:"message"`
+	File    string  `json:"file"`
+	MS      int64   `json:"ms"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+}
+
+func (f Frame) valid() bool {
+	return proto.ValidID(f.Message, 16) && proto.ValidID(f.File, 16) &&
+		f.MS >= 0 && f.X >= 0 && f.X <= 1 && f.Y >= 0 && f.Y <= 1
+}
+
+// File type hints vary by platform. The player decides what it can play.
+func (a Attachment) video() bool {
+	if a.isPicture() {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(a.Name)) {
+	case ".mov", ".mp4", ".m4v", ".webm":
+		return true
+	}
+	return strings.HasPrefix(a.Type, "video/")
+}
+
+// Check the source while sending. A recipient may have only the reply,
+// for example after the original has been deleted.
+func (f Frame) inThread(tx *sql.Tx, chat, thread string) bool {
+	if !f.valid() || thread == "" {
+		return false
+	}
+	var raw string
+	var b Body
+	if tx.QueryRow(`SELECT body FROM entries WHERE chat=? AND id=? AND thread=? AND kind='message'`, chat, f.Message, thread).Scan(&raw) != nil || json.Unmarshal([]byte(raw), &b) != nil {
+		return false
+	}
+	files, _ := b.files()
+	for _, file := range files {
+		if file.ref == f.File && file.video() {
+			return true
+		}
+	}
+	return false
+}
+
 // File is a file as every front end sees it.
 type File struct {
 	ID   string `json:"id"`
@@ -92,9 +141,11 @@ type File struct {
 	Size int64  `json:"size"`
 	// Picture means an app can show it. Width and Height are its shape, known
 	// before it arrives.
-	Picture bool `json:"picture,omitempty"`
-	Width   int  `json:"width,omitempty"`
-	Height  int  `json:"height,omitempty"`
+	Picture bool   `json:"picture,omitempty"`
+	Video   bool   `json:"video,omitempty"`
+	Frame   *Frame `json:"frame,omitempty"`
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
 	// Path is the copy on this computer, once there is one.
 	Path string `json:"path,omitempty"`
 	// Expires is when the server lets go of it. Gone means it has, and there
@@ -158,7 +209,13 @@ func (c *Client) kept(chat string, a Attachment) string {
 }
 
 func (c *Client) fileView(chat string, a Attachment, at int64, sent bool) File {
-	f := File{ID: a.ref, Name: a.Name, Type: a.Type, Size: a.Size, Picture: a.isPicture(), Width: a.Width, Height: a.Height, Path: c.kept(chat, a), Straight: a.straight()}
+	f := File{ID: a.ref, Name: a.Name, Type: a.Type, Size: a.Size, Picture: a.isPicture(), Video: a.video(), Width: a.Width, Height: a.Height, Path: c.kept(chat, a), Straight: a.straight()}
+	if f.Picture && len(a.Frame) > 0 {
+		var frame Frame
+		if json.Unmarshal(a.Frame, &frame) == nil && frame.valid() {
+			f.Frame = &frame
+		}
+	}
 	if sent {
 		f.Expires = at + (proto.FileDays * 24 * time.Hour).Milliseconds()
 		f.Gone = f.Path == "" && f.Expires <= c.now()
