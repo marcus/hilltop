@@ -91,6 +91,7 @@ struct PhoneMessage: View {
         OpenLinks(text: message.text)
         if let store, !message.isPlaceholder {
             ForEach((message.files ?? []).filter { $0.gone != true }) { file in
+                if let frame = file.frame { ShowInVideo(store: store, message: message, frame: frame) }
                 Button("Open \(file.name)") { open(file) }
                 Button("Share \(file.name)") { store.share(file, of: message) }
             }
@@ -107,7 +108,7 @@ struct PhoneMessage: View {
     /// One picture or file without words, which is then what a tap is for.
     private var opensItsFile: Bool { message.text.isEmpty && message.files?.count == 1 && message.files?.first?.gone != true && !message.isPlaceholder && message.replies == nil }
     private func open(_ file: Attachment) {
-        if file.isPicture { store?.view(file, of: message, in: thread) } else { Task { await store?.files.open(file, of: message) } }
+        if file.isPicture { store?.view(file, of: message, in: thread) } else { store?.openFile(file, of: message) }
     }
     private var face: some View {
         // The icon someone has now, or the one they left with.

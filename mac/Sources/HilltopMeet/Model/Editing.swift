@@ -42,6 +42,10 @@ extension ChatStore {
     var canEditLast: Bool { selected.map { lastOfMine(in: thread, $0) != nil } ?? false }
     private func lastOfMine(in thread: Message.ID?, _ chat: Chat) -> Message? { messages[Self.place(chat.id, thread)]?.last { $0.canEdit(in: chat) } }
 
+    func pauseEdit(in place: String) {
+        if let edit = keep.edits.removeValue(forKey: place) { setAside(edit, in: place) }
+    }
+
     public func cancelEdit(in place: String) { keep.edits[place] = nil }
 
     public func saveEdit(in place: String) {

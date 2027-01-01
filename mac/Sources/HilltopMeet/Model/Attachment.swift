@@ -8,6 +8,8 @@ public struct Attachment: Codable, Identifiable, Equatable, Sendable {
     public var size: Int64
     /// Something to show rather than a row with a name. Its shape is known before it arrives.
     public var picture: Bool?
+    public var video: Bool?
+    public var frame: VideoFrame?
     public var width: Int?
     public var height: Int?
     /// The copy on this device, once there is one.
@@ -73,6 +75,18 @@ extension Message {
     }
 }
 
+/// A picture can point back into a video, even when the message with that video isn't on screen.
+public struct VideoFrame: Codable, Equatable, Sendable {
+    let message: Message.ID, file: Attachment.ID
+    let ms: Int
+    /// Fractions of the upright picture from its top left.
+    let x, y: Double
+
+    static func time(_ ms: Int) -> String {
+        String(format: "%d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+    }
+}
+
 /// How much of a file has gone.
 public struct FileProgress: Codable, Equatable, Sendable {
     public var message: Message.ID
@@ -94,7 +108,7 @@ public struct FreshPicture: Codable, Equatable, Sendable {
 /// Sending and getting files. The same rules as messages, in the same command.
 public protocol FileSource: Sendable {
     /// Returns as soon as the command has its own copies. Progress and the end of it come as events.
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool, frames: [VideoFrame?]?) async throws -> Message
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message
     /// Drops a message that hasn't gone.
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws
@@ -106,15 +120,15 @@ public protocol FileSource: Sendable {
 
 public extension FileSource {
     func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
-        try await send(text, files: files, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil, preview: true)
+        try await send(text, files: files, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil, preview: true, frames: nil)
     }
 }
 
 extension CommandSource {
     // Names and text travel on standard input. The running listener does the sending.
-    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message {
-        struct Outgoing: Encodable { var id: String?; var text: String; var files: [String] }
-        let input = try JSONEncoder().encode(Outgoing(id: id, text: text, files: files.map(\.path)))
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool, frames: [VideoFrame?]?) async throws -> Message {
+        struct Outgoing: Encodable { var id: String?; var text: String; var files: [String]; var frames: [VideoFrame?]? }
+        let input = try JSONEncoder().encode(Outgoing(id: id, text: text, files: files.map(\.path), frames: frames))
         let sent: Message = try await run(["send", chat, "--from-json", "--local"] + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []) + (preview ? [] : ["--no-preview"]), input: String(decoding: input, as: UTF8.self))
         return sent.printable
     }

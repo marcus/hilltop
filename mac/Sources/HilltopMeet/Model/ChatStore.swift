@@ -108,7 +108,7 @@ public final class ChatStore {
     public var selection: Chat.ID? {
         didSet {
             guard selection != oldValue else { return }
-            closeMarkUp()
+            movie = nil; closeMarkUp()
             // The list leads to a chat, not back to a thread you had open in it.
             if restsOnList, let oldValue, keep.threads[oldValue] != nil { keep.threads[oldValue] = nil }
             opened(); looked()
@@ -130,14 +130,14 @@ public final class ChatStore {
     private var isCovered: Bool { restsOnList && thread != nil }
     var memberPage: MemberPage? { didSet { if memberPage == nil { uncovered(by: oldValue) } } }
     /// Something is over the chat, or in its place, so what comes in there hasn't been read.
-    private var isAway: Bool { memberPage != nil || isMoving || joining != nil || starting || startingIn != nil || browsingIn != nil || groupPage != nil }
+    private var isAway: Bool { movie != nil || memberPage != nil || isMoving || joining != nil || starting || startingIn != nil || browsingIn != nil || groupPage != nil }
     private func uncovered(by page: Any?) { if page != nil { looked(); markRead(); markThreadRead() } }
     @ObservationIgnored private var isMoving = false
     /// Every way to a chat, or to a page over the chats, goes through here. All that covers them closes, then you go, and only what is in sight after both has been read.
     /// A new page that covers a chat belongs in `isAway` and here.
     func move(_ step: () -> Void = {}) {
         isMoving = true; pendingNotice = nil
-        memberPage = nil; joining = nil; starting = false; startingIn = nil; browsingIn = nil; groupPage = nil; adding = nil
+        movie = nil; memberPage = nil; joining = nil; starting = false; startingIn = nil; browsingIn = nil; groupPage = nil; adding = nil
         step()
         isMoving = false
         looked(); markRead(); markThreadRead()
@@ -145,6 +145,7 @@ public final class ChatStore {
     /// The page behind a link in each message box, by `place`.
     var previews: [String: LinkPreview] = [:]
     var playing: Playing?
+    var movie: Movie? { didSet { if movie == nil { uncovered(by: oldValue) } } }
     /// Addresses another app shared. They go under the words.
     @ObservationIgnored var sharedLinks: [String] = []
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
@@ -1040,7 +1041,7 @@ public final class ChatStore {
         await adds?.value
         do {
             let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id, preview: without == nil)
-                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id, preview: without == nil)
+                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id, preview: without == nil, frames: carried.contains { $0.frame != nil } ? carried.map(\.frame) : nil)
             files.carry(placeholder, to: sent); drop(carried)
             insert(answer: sent)
             // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.

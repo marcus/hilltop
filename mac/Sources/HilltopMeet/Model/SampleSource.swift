@@ -312,7 +312,7 @@ public actor SampleSource: ShareSource {
         }
         return try await send(answer.text, to: answer.chat, replyingTo: answer.thread, alsoToChat: false, id: answer.id, preview: true)
     }
-    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?, preview: Bool) async throws -> Message {
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?, preview: Bool, frames: [VideoFrame?]?) async throws -> Message {
         try check()
         if let sent = talk[chat]?.first(where: { $0.id == chosenID }) { return sent }
         let i = try index(chat), m = list[i].me!
@@ -320,7 +320,7 @@ public actor SampleSource: ShareSource {
         for url in files {
             // Keeps its own copy, like the command.
             let file = try await WaitingRoom.take(.file(url), into: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
-            var a = file.attachment; a.id = id("f")
+            var a = file.attachment; a.id = id("f"); a.frame = frames?[carried.count]
             let kept = WaitingRoom.place(file, in: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
             a.path = kept.path; shelf[a.id] = kept; carried.append(a)
         }

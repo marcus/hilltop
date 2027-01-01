@@ -11,7 +11,13 @@ struct MessageFiles: View {
             let below = (message.files ?? []).filter { $0.placed != true || !message.isCard }
             let pictures = below.filter { $0.isPicture && $0.gone != true }, rows = below.filter { !$0.isPicture || $0.gone == true }
             VStack(alignment: .leading, spacing: 4) {
-                if !pictures.isEmpty {
+                if pictures.contains(where: { $0.frame != nil }) {
+                    // A time stays with its own picture, even when several arrive together.
+                    ForEach(pictures) { file in
+                        MosaicLayout(shapes: [file.shape]) { PictureTile(store: store, file: file, message: message) }
+                        if let frame = file.frame { ShowInVideo(store: store, message: message, frame: frame) }
+                    }
+                } else if !pictures.isEmpty {
                     MosaicLayout(shapes: pictures.map(\.shape)) {
                         // What you sent is another file once it has gone. It is the same picture, in the same place.
                         ForEach(pictures) { PictureTile(store: store, file: $0, message: message).transition(.identity) }
@@ -160,7 +166,7 @@ struct FileRow: View {
     }
 
     var body: some View {
-        Button { Task { await store.files.open(file, of: message) } } label: {
+        Button { store.openFile(file, of: message) } label: {
             HStack(spacing: 12) {
                 Image(systemName: file.symbol).font(theme.type.toolSymbol).imageScale(.large).foregroundStyle(Color(gone == nil ? theme.accent : theme.secondary)).frame(width: 24)
                     .dynamicTypeSize(...DynamicTypeSize.large)
@@ -293,7 +299,7 @@ struct FileChoices: View {
     @Environment(\.inThread) private var thread
     let store: ChatStore, file: Attachment, message: Message
     var body: some View {
-        Button("Open") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
+        Button("Open") { if file.isPicture { store.view(file, of: message, in: thread) } else { store.openFile(file, of: message) } }
         Button("Save to Downloads") { store.saveToDownloads(file, of: message) }
         Button("Copy") { store.copy(file, of: message) }
     }

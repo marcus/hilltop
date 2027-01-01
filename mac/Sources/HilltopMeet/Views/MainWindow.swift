@@ -15,8 +15,9 @@ public struct MainWindow: View {
 
         var body: some View {
             ZStack {
-                screen.accessibilityHidden(store.viewing != nil || store.marking != nil)
+                screen.disabled(store.movie != nil).accessibilityHidden(store.viewing != nil || store.marking != nil || store.movie != nil)
                 if let (message, file) = store.viewed { PictureViewer(store: store, message: message, file: file).transition(.opacity).accessibilityHidden(store.marking != nil) }
+                if let movie = store.movie { MovieViewer(store: store, movie: movie).id(movie.id) }
                 if let marking = store.marking { MarkUpView(store: store, marking: marking).id(ObjectIdentifier(marking)).transition(.identity) }
             }
                 .animation(store.viewing?.from == nil ? motion.quick : nil, value: store.viewing == nil)

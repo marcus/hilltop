@@ -10,6 +10,7 @@ public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
     /// Of a picture, the right way up.
     public var width: Int?
     public var height: Int?
+    public var frame: VideoFrame?
     /// What was drawn on it, if anything was.
     public var marks: Marks?
     /// Marks that couldn't be written down. It isn't sent without them, and it opens with them.
@@ -38,7 +39,7 @@ public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
     var isMarked: Bool { marks != nil || unkept != nil }
 
     var attachment: Attachment {
-        Attachment(id: id, name: name.printable(), size: size, picture: width != nil, width: width, height: height)
+        Attachment(id: id, name: name.printable(), size: size, picture: width != nil, frame: frame, width: width, height: height)
     }
 }
 
@@ -47,6 +48,7 @@ public enum Incoming: Sendable {
     case file(URL)
     /// A picture with no file behind it, such as a screenshot on the clipboard.
     case picture(Data)
+    case frame(CGImage, VideoFrame)
     /// One that takes a moment to get here, such as a photo that is still in iCloud. It comes in a folder of its own, which is ours to clear away.
     case later(@Sendable () async throws -> URL)
     /// The same for something that is a picture to whoever chose it: from a photo library, a camera or a copied image.
@@ -86,7 +88,7 @@ enum WaitingRoom {
     static func turnAway(_ item: Incoming) {
         switch item {
         case .later(let arrive), .photo(let arrive): Task.detached { if let url = try? await arrive() { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }.cancel()
-        case .file, .picture: break
+        case .file, .picture, .frame: break
         }
     }
 
@@ -101,6 +103,13 @@ enum WaitingRoom {
                 let url = try await arrive()
                 defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
                 file.name = try copy(url, into: folder)
+            case .frame(let image, let frame):
+                file.frame = frame
+                let url = folder.appendingPathComponent(file.name)
+                guard let marked = frame.draw(on: image),
+                      let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw unreadable("that frame") }
+                CGImageDestinationAddImage(out, marked, nil)
+                guard CGImageDestinationFinalize(out) else { throw unreadable("that frame") }
             case .picture(let data):
                 if kind(of: CGImageSourceCreateWithData(data as CFData, nil)) == .png { try data.write(to: folder.appendingPathComponent(file.name)) }
                 else if !redraw(CGImageSourceCreateWithData(data as CFData, nil), as: .png, to: folder.appendingPathComponent(file.name)) { throw unreadable("that picture") }

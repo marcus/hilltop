@@ -100,7 +100,7 @@ import Observation
         guard await store.finishMarks(in: Self.place) else { problem = store.problem; return nil }
         let words = NumberedList.sent(words, at: store.keep.lists[Self.place]).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            return try await source.send(([words] + links).filter { !$0.isEmpty }.joined(separator: "\n"), files: store.waiting(in: Self.place).map(store.place), to: to, replyingTo: nil, alsoToChat: false, id: id, preview: !store.goesWithoutPreview(in: Self.place))
+            return try await source.send(([words] + links).filter { !$0.isEmpty }.joined(separator: "\n"), files: store.waiting(in: Self.place).map(store.place), to: to, replyingTo: nil, alsoToChat: false, id: id, preview: !store.goesWithoutPreview(in: Self.place), frames: nil)
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
 
