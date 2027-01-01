@@ -32,8 +32,8 @@
   $effect(() => store.cover(covered))
   // A thread takes its place, also when it comes with the chat you go to.
   $effect(() => { if (thread) info.close() })
-  // So does a message someone goes to, where Chat Info covers the chat. The message box is there to write in a moment later.
-  $effect(() => { if (store.heading && informed && narrow) { info.close(); if (!phone) void tick().then(write) } })
+  // Where Chat Info covers the chat, close it before the phone transcript consumes the destination.
+  $effect.pre(() => { if (store.heading && informed && narrow) { info.close(); if (!phone) void tick().then(write) } })
   /** Closes Chat Info or the group's page. The keyboard goes back to the message box if it was in there. */
   function dismiss() { const inside = document.activeElement?.closest('aside'); info.close(); if (inside && !phone) void tick().then(write) }
   const alone = $derived(isEmpty(chat))

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { about, absence, audience, canDelete, isGone, withoutWords, whose } from '../src/lib/chats.ts'
+import { about, absence, audience, canDelete, compactRoster, isGone, withoutWords, whose } from '../src/lib/chats.ts'
 import { aloneGroup, aloneHeading, cannotAdd, chatsInGroup, chatsOf, countLine, directWith, emptyNewChat, everyGroup, groupLetters, invited, isAlone, isListed, isNewChatReady, isStranded, isWholeGroup, knownPeople, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, onlyChat, orderedGroups, removalFrom, roomsOf, settleNewChat, sidebarLines, stranded, tileColor, whoIsIn } from '../src/lib/groups.ts'
 import { cleanUsername, invitationLine, invitationTitle, isInvitationGone } from '../src/lib/invitations.ts'
 import type { Chat, ChatGroup, Member, Message, MyAgent } from '../src/lib/types.ts'
@@ -16,6 +16,13 @@ const synth: ChatGroup = { id: 'g-synth', title: 'Pocket Synth', state: 'active'
 
 const chat = (id: string, title: string, more: Partial<Chat> = {}): Chat => ({
   id, title, state: 'active', members: [sam, robin], unread: 0, pending: 0, head: 2, last_at: 1000, ...more,
+})
+
+test('the compact roster keeps a person with their agents and bounds one very large group', () => {
+  const roster = [[sam, wren], [lee], [robin, finch]]
+  assert.deepEqual(compactRoster(roster, 4), [[sam, wren], [lee]])
+  assert.deepEqual(compactRoster(roster, 5), roster)
+  assert.deepEqual(compactRoster(roster, 1), [[sam]])
 })
 
 test('the list has pinned chats, groups with their chats, and people', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { detailOf, linksIn, nameOfShared, sharedIn, titleOfShared } from '../src/lib/shared.ts'
+import { decisionsIn, detailOf, linksIn, nameOfShared, sharedIn, titleOfShared } from '../src/lib/shared.ts'
 import type { Message } from '../src/lib/types.ts'
 
 const said = (text: string, files?: Message['files']): Message => ({ id: 'k1', chat: 'c', pos: 1, at: 1, kind: 'message', text, files, from: { seat: 's', name: 'Robin', label: 'Robin' } })
@@ -14,4 +14,13 @@ test('each thing is listed with its kind, and code is code', () => {
 })
 test('it is named after what there is', () => {
   assert.deepEqual([titleOfShared(['pictures', 'files', 'links']), titleOfShared(['files', 'links']), titleOfShared(['links'])], ['Pictures, Files and Links', 'Files and Links', 'Links'])
+})
+
+test('decisions keep the question destination but page in closing order', () => {
+  const first = { id: 'q1', pos: 1, thread: 'q1', in_chat: true, chat: 'c', at: 40, closed_pos: 4, title: 'Last **turn**', text: 'Keep the **lighthouse**.' }
+  const next = { ...first, id: 'q2', pos: 2, in_chat: false, at: 30, closed_pos: 3, title: 'Track width', text: 'Widen the exit by one kart.' }
+  const { items, before } = decisionsIn([first, next], 2)
+  assert.deepEqual(items, [{ ...first, title: 'Last turn', text: 'Keep the lighthouse.' }, next])
+  assert.equal(before, 3)
+  assert.equal(decisionsIn([next], 2).before, undefined)
 })

@@ -1,11 +1,21 @@
 import { brief, isMe } from './chats.ts'
 import { isPicture } from './files.ts'
 import { nameOf, opens, shown } from './links.ts'
-import { blocks, words } from './markdown.ts'
+import { blocks, said, words } from './markdown.ts'
+import type { Destination } from './found'
 import type { Attachment, Message } from './types'
 
 export const sharedKinds = ['pictures', 'files', 'links'] as const
 export type SharedKind = typeof sharedKinds[number]
+export type SharedPage = SharedKind | 'decisions'
+
+/** The position and ID lead to the question. Only paging uses where it closed. */
+export interface Decision extends Destination { pos: number; in_chat: boolean; closed_pos: number; at: number; title: string; text: string }
+export function decisionsIn(rows: Decision[], limit: number) {
+  const items = rows.map(d => ({ ...d, title: said(d.title), text: said(d.text) }))
+  return { items, read: rows.length, before: rows.length < limit ? undefined : rows.at(-1)?.closed_pos }
+}
+
 export const nameOfKind = (k: SharedKind) => k[0]!.toUpperCase() + k.slice(1)
 /** “Pictures, Files and Links”, or those there are. */
 export function titleOfShared(kinds: SharedKind[]): string { const n = kinds.map(nameOfKind); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n.at(-1) : n[0] ?? '' }
