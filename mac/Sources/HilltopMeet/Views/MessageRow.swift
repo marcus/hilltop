@@ -18,8 +18,8 @@ struct MessageRow: View {
     var now = Date()
     /// You're changing its words.
     var editing = false
-    /// Who it names and hasn't seen it, in words.
-    var unseen: String?
+    var unseen: Overlooked?
+    @State private var helping = false
     /// Opens the message's thread. Nil in a thread, where you're there already.
     var onReply: (() -> Void)?
     @State private var hovering = false
@@ -50,7 +50,7 @@ struct MessageRow: View {
                         if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                         if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                         Outcome(message: message)
-                        if let unseen { NotSeenYet(words: unseen) }
+                        if let unseen { NotSeenYet(unseen: unseen, helping: $helping) }
                         ReactionPills(chat: chat, message: message, thread: thread)
                         if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
                     }.accessibilityHidden(hasCard)
@@ -85,6 +85,7 @@ struct MessageRow: View {
 
     /// What VoiceOver can do with it.
     @ViewBuilder private var spokenActions: some View {
+        if unseen?.yours.isEmpty == false { Button("How to Help") { helping = true } }
         if let store, let id = message.from?.id, chat.members.contains(where: { $0.id == id }) {
             Button("Show Profile") { store.memberPage = MemberPage(room: chat.id, member: id) }
         }
@@ -149,7 +150,7 @@ struct MessageRow: View {
         for file in message.files ?? [] where file.placed != true || !hasCard { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let page = message.preview { parts.append(page.spoken) }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
-        if let unseen { parts.append(unseen) }
+        if let unseen { parts.append(unseen.words) }
         if let replies = message.replies, onReply != nil { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -245,15 +246,4 @@ private struct StaysInSight: ViewModifier {
 private struct PreviewControls: EnvironmentKey { static let defaultValue: Message.ID? = nil }
 extension EnvironmentValues {
     public var previewControls: Message.ID? { get { self[PreviewControls.self] } set { self[PreviewControls.self] = newValue } }
-}
-
-/// Something that happened, such as someone joining.
-struct EventRow: View {
-    @Environment(\.theme) private var theme
-    let message: Message
-    let visit: (Message.Opened) -> Void
-    var body: some View {
-        EventLine(message: message, visit: visit)
-            .padding(.leading, Metrics.icon + Metrics.gutter).frame(maxWidth: .infinity, alignment: .leading)
-    }
 }

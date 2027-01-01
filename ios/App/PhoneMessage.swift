@@ -15,8 +15,8 @@ struct PhoneMessage: View {
     var continues = false
     var icon = Self.icon
     var repliesToPrevious = false
-    /// Who it names and hasn't seen it, in words.
-    var unseen: String?
+    var unseen: Overlooked?
+    @State private var helping = false
     /// In its thread, so what it answers is right there.
     var inThread = false
     /// Opens the message's thread to read, and to reply. Nil where there is none to open.
@@ -71,6 +71,7 @@ struct PhoneMessage: View {
 
     /// What VoiceOver can do with it.
     @ViewBuilder private var spokenActions: some View {
+        if unseen?.yours.isEmpty == false { Button("How to Help") { helping = true } }
         if let store, let id = message.from?.id, chat.members.contains(where: { $0.id == id }) {
             Button("Show Profile") { store.memberPage = MemberPage(room: chat.id, member: id) }
         }
@@ -137,7 +138,7 @@ struct PhoneMessage: View {
                 if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil) }
                 if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil) }
                 Outcome(message: message)
-                if let unseen { NotSeenYet(words: unseen) }
+                if let unseen { NotSeenYet(unseen: unseen, helping: $helping) }
                 ReactionPills(chat: chat, message: message, thread: thread)
                 if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
             }.accessibilityHidden(hasCard)
@@ -171,7 +172,7 @@ struct PhoneMessage: View {
         parts += [message.deleted == true ? Message.gone : message.introduced(in: chat) ?? MessageBlock.spoken(message.text)] + (message.files ?? []).filter { !hasCard || $0.placed != true }.map(spoken) + [message.preview?.spoken ?? ""]
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
-        if let unseen { parts.append(unseen) }
+        if let unseen { parts.append(unseen.words) }
         if !inThread, let replies = message.replies { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }

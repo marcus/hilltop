@@ -4,6 +4,26 @@ import XCTest
 @MainActor final class JourneyTests: XCTestCase {
     private lazy var app = XCUIApplication()
 
+    func testSayHello() throws {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "hello"
+        app.launch()
+        let hello = app.buttons["Say Hello to Wren"], box = app.textViews["message"]
+        appears(hello, "Wren’s arrival")
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        tap(hello)
+        appears(app.keyboards.firstMatch, "the keyboard")
+        let greeting = "Hi @Wren! Can you reply in a thread so I know you can hear me?"
+        XCTAssertEqual(box.stringValue, greeting)
+        XCTAssertFalse(hello.exists)
+        box.typeText(" Thanks!")
+        XCTAssertEqual(box.stringValue, greeting + " Thanks!")
+        keep("hello-editable")
+        tap(app.buttons["Send"])
+        appears(element("Thanks!"), "the greeting")
+        XCTAssertEqual(box.stringValue, "")
+    }
+
     func testMemberProfile() throws {
         continueAfterFailure = false
         app.launchEnvironment["HILLTOP_SCENE"] = "groups-general"

@@ -16,6 +16,8 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var kind: Kind
     public var owner: String?
     public var mine: Bool?
+    /// Includes an agent of yours on a computer of its own.
+    public var yourAgent: Bool?
     public var state: String
     public var invitedBy: String?
     public var joinedAt: Int64?
@@ -254,6 +256,10 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     /// Those in the chat now, longest-standing first.
     public var members: [Member]
     public var last: Message?
+    struct Hello: Codable, Equatable, Sendable {
+        let event: Message.ID, seat: String, agent: String, text: String
+    }
+    var hello: Hello?
     /// A question that waits for you, until you answer it. Reading it isn't enough.
     public var asks: Asks?
     /// The last line in the list as VoiceOver says it. A question that waits for you stays there until it is gone.
@@ -301,7 +307,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     /// Without what changes with every message, for a row that shows none of it.
     var still: Chat {
         var chat = self
-        chat.last = nil; chat.asks = nil; chat.unread = 0; chat.unreadThreads = nil; chat.pending = 0; chat.head = 0; chat.lastAt = nil; chat.changed = nil; chat.markedUnread = nil
+        chat.hello = nil; chat.last = nil; chat.asks = nil; chat.unread = 0; chat.unreadThreads = nil; chat.pending = 0; chat.head = 0; chat.lastAt = nil; chat.changed = nil; chat.markedUnread = nil
         for i in members.indices { chat.members[i].readTo = 0; chat.members[i].replying = nil }
         return chat
     }

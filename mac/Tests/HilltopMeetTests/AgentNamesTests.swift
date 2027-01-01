@@ -11,6 +11,30 @@ import XCTest
         XCTAssertTrue(done(), what)
     }
 
+    func testHelloOnlyTakesAnEmptyBoxOnThatArrival() async throws {
+        let source = Sample.hello(), store = await open(source)
+        let hello = try XCTUnwrap(store.hello(in: "kart"))
+        func stale() {
+            let before = store.keep
+            store.sayHello(hello, in: "kart")
+            XCTAssertEqual(store.keep, before)
+        }
+        store.write(" ", in: "kart"); stale(); store.write("", in: "kart")
+        store.files.adding["kart"] = 1; stale(); store.files.adding["kart"] = nil
+        store.keep.files["kart"] = [WaitingFile(name: "turn.jpg", size: 7)]; stale(); store.keep.files["kart"] = nil
+        store.keep.edits["kart"] = Edit(message: "k1", text: "change"); stale(); store.keep.edits["kart"] = nil
+        store.openThread("k1"); stale(); store.closeThread()
+        store.selection = Sample.others.first!.id; stale()
+        store.selection = "kart"; await store.reload("kart")
+        store.messages["kart"]?.removeLast(); stale(); await store.reload("kart")
+        store.sayHello(hello, in: "kart")
+        XCTAssertEqual(store.keep.drafts["kart"], hello.text)
+        store.write("", in: "kart")
+        let saved = try JSONEncoder().encode(store.keep)
+        store.keep = try JSONDecoder().decode(Keepsake.self, from: saved)
+        XCTAssertNil(store.hello(in: "kart")); stale()
+    }
+
     func testTheNameIsThereAndGoesForGood() async {
         let store = await open()
         store.reply(to: "k4")
@@ -113,7 +137,13 @@ import XCTest
         XCTAssertNil(says(ask, ask.date.addingTimeInterval(59)), "not before a minute")
         XCTAssertEqual(chat.looksAgain(in: [ask], at: ask.date), ask.date.addingTimeInterval(60)); XCTAssertNil(chat.looksAgain(in: [ask], at: later))
         XCTAssertEqual(says(ask, later), "Finch and Wren haven’t seen this yet")
+        let remote = try XCTUnwrap(chat.members.firstIndex { $0.id == wren.id })
+        chat.members[remote].mine = false
+        chat.members[remote].yourAgent = true
+        XCTAssertFalse(chat.members[remote].isMyAgent)
+        XCTAssertEqual(chat.overlooked(in: [ask], at: later)?.yours, ["Wren"])
         var seen = ask; seen.seenByRefs = [.init(seat: wren.seat, agent: wren.agent)]
+        XCTAssertEqual(chat.overlooked(in: [seen], at: later)?.yours, [])
         XCTAssertEqual(says(seen, later), "Finch hasn’t seen this yet")
         var answer = ask; answer.id = "k9"; answer.from = author(finch); answer.mentions = nil
         XCTAssertNil(says(seen, later, then: [answer]), "an answer is a sign")

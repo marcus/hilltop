@@ -885,6 +885,26 @@ public enum Sample {
         SampleSource(name: "Sam", chats: (fresh ? [editor] : []) + [kart] + others,
                      messages: Dictionary(uniqueKeysWithValues: [("kart", kartTalk)] + others.map { ($0.id, [$0.last!]) }), now: { now })
     }
+    /// Sam invited an agent on another computer.
+    public static func hello(long: Bool = false, sent: Bool = false, seen: Bool = false) -> SampleSource {
+        let name = long ? "Wren from the Lighthouse Turn and the Last Corner of the Track" : "Wren"
+        var wren = Member(seat: "remote", agent: name, name: name, icon: room[3].icon, kind: .agent, owner: "Sam")
+        wren.yourAgent = true
+        var chat = kart
+        chat.members = [room[0], room[2], wren]
+        let joined = Message(id: "joined", chat: chat.id, pos: 2, at: at(9, 47).milliseconds, kind: "joined", text: "\(wren.label) joined, invited by Sam")
+        let text = "Hi @\(name)! Can you reply in a thread so I know you can hear me?"
+        var talk = [kartTalk[0], joined]
+        chat.last = talk.first
+        if sent {
+            let ask = Message(id: "ask", chat: chat.id, pos: 3, at: at(9, 48).milliseconds, kind: "message", from: author("Sam", chat.members), text: text,
+                              mentions: [author(name, chat.members)], seenByRefs: seen ? [.init(seat: wren.seat, agent: name)] : [])
+            chat.last = ask; talk.append(ask)
+        } else { chat.hello = .init(event: joined.id, seat: wren.seat, agent: name, text: text) }
+        chat.head = talk.last!.pos!; chat.lastAt = talk.last!.at
+        return SampleSource(name: "Sam", chats: [chat] + others, messages: [chat.id: talk], now: { now })
+    }
+
     public static let link = "https://chat.example.org/join#sample"
     public static let invitation = Invitation(title: "Tiny Kart", text: "Robin invited you to Tiny Kart", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-kart")
     public static let deviceLink = "https://hilltop.example/join#device0000000000000000000000000000000000000"

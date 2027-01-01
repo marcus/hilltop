@@ -100,6 +100,12 @@ struct PhoneComposer: View {
         .onChange(of: store.marking?.leaving) { if store.resumesWriting(in: place) { box.view?.becomeFirstResponder() } }
         // The menu it was chosen from still has the screen for a moment.
         .onChange(of: store.asked) { if edit != nil { Task { try? await Task.sleep(for: .milliseconds(50)); box.view?.becomeFirstResponder() } } }
+        .onChange(of: store.keep.greeted) { old, new in
+            if let event = new[place], event != old[place], store.selection == place, store.thread == nil { box.view?.becomeFirstResponder() }
+        }
+        .onChange(of: link != nil || !writing.on.isEmpty, initial: true) { _, preparing in
+            if thread == nil, store.selection == place { store.preparingDraft = preparing ? place : nil }
+        }
         .onChange(of: store.sends[place]) { if text.wrappedValue.isEmpty { writing.clear() } }
     }
 

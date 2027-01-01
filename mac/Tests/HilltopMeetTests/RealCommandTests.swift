@@ -69,6 +69,26 @@ import XCTest
     }
     private func talk(_ store: ChatStore) -> [Message] { store.selection.flatMap { store.messages[$0] } ?? [] }
 
+    func testSayHelloAndHearBackInTheThread() async throws {
+        let sam = try await person("Sam")
+        defer { sam.stop() }
+        await sam.start()
+        let chat = try XCTUnwrap(sam.selection)
+        sam.write("Try the lighthouse turn first.", in: chat); await sam.send()
+        try run("Sam", ["bring", chat, "--agent", "Wren"])
+        await wait("Wren arrives") { sam.hello(in: chat) != nil }
+        let hello = try XCTUnwrap(sam.hello(in: chat))
+        XCTAssertEqual(sam.selected?.members.first { $0.name == "Wren" }?.yourAgent, true)
+        sam.sayHello(hello, in: chat)
+        XCTAssertEqual(sam.keep.drafts[chat], hello.text)
+        await sam.send()
+        await wait("the greeting is in the chat") { self.talk(sam).last?.mentions?.first?.name == "Wren" }
+        let ask = try XCTUnwrap(talk(sam).last)
+        try run("Sam", ["send", chat, "--as", "Wren", "--reply", ask.id, "The lighthouse turn."])
+        await wait("the answer is in its thread") { self.talk(sam).last?.replies?.from.first?.name == "Wren" }
+        XCTAssertNil(sam.selected?.overlooked(in: talk(sam), at: ask.date.addingTimeInterval(65)))
+    }
+
     /// Answered in a notification: in the chat, in a thread, without a server, and once you're no longer in the chat.
     func testAnsweringNotifications() async throws {
         let robin = try await person("Robin"), sam = try await person("Sam"), told = Told()

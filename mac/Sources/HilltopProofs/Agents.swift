@@ -5,6 +5,11 @@ import SwiftUI
 /// `HilltopProofs DIR --agents`: agents that wait for their name and agents that don't, one that hasn't seen a message, and a message being edited.
 @MainActor func agents(to out: URL) async throws {
     let smallest = NSSize(width: 760, height: 520), full = NSSize(width: 1728, height: 1117)
+    for (name, source) in [("hello", Sample.hello()), ("hello-long", Sample.hello(long: true)), ("hello-sent", Sample.hello(sent: true)), ("hello-seen", Sample.hello(sent: true, seen: true))] {
+        let chat = await store(source)
+        try await shoot(MainWindow(store: chat), name, to: out, size: smallest)
+        if name == "hello" { try await shoot(MainWindow(store: chat), name + "-full", to: out, size: full) }
+    }
     let source = Sample.source(), s = await store(source), sam = s.selected!.me!
     func both(_ name: String) async throws { try await shoot(MainWindow(store: s), name, to: out); try await shoot(MainWindow(store: s), name + "-smallest", to: out, size: smallest) }
     s.showsInfo = true
