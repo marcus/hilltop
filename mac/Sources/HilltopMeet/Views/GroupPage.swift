@@ -150,6 +150,7 @@ struct RowMenu<Items: View>: View {
 struct MemberList: View {
     @Environment(\.theme) private var theme
     let store: ChatStore, room: Chat
+    var roster: [MemberGroup]?
     /// This is the group's own page.
     var group: ChatGroup?
     #if os(macOS)
@@ -159,7 +160,7 @@ struct MemberList: View {
     #endif
     var body: some View {
         VStack(alignment: .leading, spacing: Self.between) {
-            ForEach(room.groupedRoster) { some in
+            ForEach(roster ?? room.groupedRoster) { some in
                 VStack(alignment: .leading, spacing: Self.within) {
                     MemberRow(store: store, room: room, member: some.lead, group: group)
                     if !some.agents.isEmpty {

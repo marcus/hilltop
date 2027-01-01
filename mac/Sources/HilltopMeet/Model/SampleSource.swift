@@ -227,8 +227,16 @@ public actor SampleSource: ShareSource {
     public func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) -> SharedMessages {
         let sent = (talk[chat] ?? []).filter { $0.isTalk && $0.pos.map { $0 < before ?? .max } == true }.reversed()
         func some(_ one: SharedKind, _ has: (Message) -> Bool) -> [Message] { kind == nil || kind == one ? Array(sent.filter(has).prefix(limit)) : [] }
+        // Sample chats have no separate close events. Their closing times stand in for positions.
+        let decisions = (talk[chat] ?? []).compactMap { m -> Decision? in
+            guard kind == nil || kind == .decisions, let q = m.question, let end = q.closed, end.at < before ?? .max else { return nil }
+            let text = end.text ?? (end.choices ?? []).map { q.options[$0].text }.joined(separator: ", ")
+            guard !text.isEmpty else { return nil }
+            return Decision(chat: chat, id: m.id, pos: m.pos, thread: m.thread, inChat: m.showsInChat,
+                            closedPos: end.at, at: end.at, title: q.title, text: text)
+        }.sorted { $0.closedPos > $1.closedPos }
         return SharedMessages(pictures: some(.pictures) { !$0.pictures.isEmpty }, files: some(.files) { $0.files?.contains { !$0.isPicture } == true },
-                              links: some(.links) { $0.text.contains("://") || $0.text.contains("www.") })
+                              links: some(.links) { $0.text.contains("://") || $0.text.contains("www.") }, decisions: Array(decisions.prefix(limit)))
     }
     /// Why search doesn't work, if it doesn't.
     private var unsearchable: ChatProblem?

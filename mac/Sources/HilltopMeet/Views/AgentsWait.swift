@@ -81,7 +81,7 @@ struct AgentsWait: View {
         #else
         Toggle(isOn: on) {
             HStack(spacing: 12) {
-                Self.symbol.font(.toolSymbol).frame(width: 40)
+                Self.symbol.font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 40)
                 Text(Self.title).font(.button)
             }.foregroundStyle(Color(theme.ink))
         }.tint(Color(theme.button)).frame(minHeight: 52)

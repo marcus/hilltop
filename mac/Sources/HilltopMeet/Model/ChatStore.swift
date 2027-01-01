@@ -32,7 +32,7 @@ public final class ChatStore {
     /// The group you're starting a chat in.
     public var startingIn: ChatGroup.ID? { didSet { if startingIn == nil { uncovered(by: oldValue) } } }
     /// A group's page over the list, on an iPhone.
-    public var groupPage: ChatGroup.ID? { didSet { if groupPage == nil { uncovered(by: oldValue) } } }
+    public var groupPage: ChatGroup.ID? { didSet { if groupPage == nil { uncovered(by: oldValue) } else { sharedPage = nil } } }
     /// Chat Info shows the page of the chat's group.
     public var showsGroup = false
     /// It leads back there, because that is where it was opened.
@@ -147,7 +147,9 @@ public final class ChatStore {
     public var starting = false { didSet { if !starting, oldValue { uncovered(by: true) } } }
     public internal(set) var isStarting = false
     /// One panel at a time, so this closes a thread.
-    public var showsInfo = false { didSet { if showsInfo { if !oldValue { sharedPage = nil; showsGroup = false }; if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention(); refreshShared() } } }
+    public var showsInfo = false { didSet { if showsInfo { if !oldValue { sharedPage = nil; showsGroup = false }; if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshChatInfo() } } }
+    /// On a phone Chat Info can also be reached inside Group Info.
+    func refreshChatInfo() { refreshLinks(); refreshAttention(); refreshShared() }
     /// What was shared in each chat, once its Chat Info has been open.
     var shared: [Chat.ID: SharedList] = [:]
     @ObservationIgnored var readingShared: Set<Chat.ID> = []
@@ -516,7 +518,7 @@ public final class ChatStore {
         // The first chat can come from a command line while the window is still greeting you.
         if selection == nil, !restsOnList { selection = chat.id }
         giveIcons()
-        if showsInfo, chat.id == selection { refreshLinks(); refreshAttention(); refreshShared() }
+        if chat.id == selection, showsInfo || groupPage != nil && group(of: chat)?.id == groupPage { refreshChatInfo() }
         if chat.id == selection { markMissed(); markRead() }
         openPending()
     }
@@ -820,7 +822,7 @@ public final class ChatStore {
         if selected?.isDirect != false { showsGroup = false }
         keep.selection = id; if let group = selected.flatMap(group(of:)) { keep.lastGroup = group.id }
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
-        if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention(); refreshShared() }
+        if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshChatInfo() }
         if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
     }
 

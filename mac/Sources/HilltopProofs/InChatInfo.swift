@@ -20,7 +20,7 @@ import SwiftUI
     let plenty = try await open(Sample.plenty(drawings))
     try await shoot(MainWindow(store: plenty), "info", to: out, size: usual)
     try await shoot(MainWindow(store: plenty), "info-smallest", to: out, size: smallest)
-    for kind in SharedKind.allCases {
+    for kind in SharedKind.allCases where kind != .decisions {
         plenty.sharedPage = kind
         try await Task.sleep(for: .milliseconds(150))
         try await shoot(MainWindow(store: plenty), kind.rawValue, to: out, size: usual)
@@ -32,4 +32,20 @@ import SwiftUI
     try await shoot(MainWindow(store: few), "few", to: out, size: usual)
     let none = try await open(Sample.source())
     try await shoot(MainWindow(store: none), "none", to: out, size: usual)
+    for count in [4, 12, 50] {
+        let sample = try await open(Sample.decisions(drawings[2], members: count))
+        try await shoot(MainWindow(store: sample), "members-\(count)", to: out, size: usual)
+        if count == 4 {
+            sample.sharedPage = .decisions
+            try await shoot(MainWindow(store: sample), "decisions", to: out, size: usual)
+        } else if count == 12 {
+            sample.keep.textStep = 5
+            try await shoot(MainWindow(store: sample), "members-large-text", to: out, size: smallest)
+        } else {
+            try await shoot(MainWindow(store: sample), "members-smallest", to: out, size: smallest)
+            try await shoot(MainWindow(store: sample), "members-full", to: out, size: NSSize(width: 1512, height: 982))
+        }
+    }
+    let whole = try await open(Sample.decisions(drawings[2], members: 50, whole: true))
+    try await shoot(MainWindow(store: whole), "whole", to: out, size: usual)
 }

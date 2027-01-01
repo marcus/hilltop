@@ -575,6 +575,49 @@ import XCTest
         XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
     }
 
+    func testBigChatInfo() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "decisions-50"
+        app.launchEnvironment["HILLTOP_LOOK"] = "dark"
+        app.launch()
+        let all = app.buttons["Show All Members"]
+        appears(all, "the roster preview")
+        XCTAssertLessThan(app.buttons["Decisions"].frame.minY, app.buttons["Pictures, Files and Links"].frame.minY)
+        keep("compact")
+        tap(all)
+        appears(app.buttons["Show Fewer Members"], "the whole roster")
+        app.swipeUp()
+        keep("expanded")
+        tap(app.buttons["Show Fewer Members"])
+        appears(all, "the roster preview")
+        keep("collapsed")
+    }
+
+    func testDecisions() throws {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "decisions-group"
+        app.launch()
+        appears(app.navigationBars["Group Info"], "the group")
+        tap(app.buttons["Chat Info, Track Art"])
+        appears(app.navigationBars["Chat Info"], "the chat")
+        keep("group-chat-info")
+        tap(app.buttons["Decisions"])
+        let page = app.navigationBars["Decisions"]
+        appears(page, "the conclusions")
+        keep("decisions")
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep the lighthouse.'")).firstMatch)
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        appears(element("Last turn"), "the question in the chat")
+        keep("decision-chat")
+        tap(app.buttons["Chat Info"].firstMatch)
+        tap(app.buttons["Decisions"])
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Widen the exit by one kart.'")).firstMatch)
+        appears(app.navigationBars["Thread"], "the original thread")
+        appears(element("Track width"), "the question in the thread")
+        keep("decision-thread")
+    }
+
     /// A picture in Chat Info goes to its message, in its thread or a long way back.
     func testGoingToWhatWasShared() {
         continueAfterFailure = false

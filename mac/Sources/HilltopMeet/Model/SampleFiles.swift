@@ -56,6 +56,34 @@ extension Sample {
         ], ["page0": corner, "page1": small, "page2": three[0], "page3": three[1]])
     }
 
+    /// Chat Info with both shared pages. The older question was settled last.
+    public static func decisions(_ corner: Drawing, members count: Int = 4, whole: Bool = false) -> SampleSource {
+        var chat = kart
+        chat.title = count == 12 ? "Track Art and Playtesting for the Last Corner by the Lighthouse" : "Track Art"
+        chat.members = Array(room.prefix(4))
+        let more = ["Avery Montgomery-Rodriguez from the animation and scenery team", "Kit", "Lee", "Marin", "Noor", "Tove", "Polly", "Kai"]
+        for n in 4..<count {
+            let name = n - 4 < more.count ? more[n - 4] : "Racer \(n)"
+            chat.members.append(Member(seat: name, name: name, kind: .person, canRemove: true))
+        }
+        if count > 6 { chat.members[1].listening = false }
+        var group = kartGroup
+        group.general = "general"; group.members = chat.members
+        if !whole { group.members.append(Member(seat: "Cleo", name: "Cleo", kind: .person)) }
+        chat.group = group.id; chat.listed = true
+        var general = chat
+        general.id = "general"; general.title = "General"; general.members = group.members; general.last = nil; general.head = 0
+        var turn = said(1, "Finch", -1460, "Last turn", [])
+        turn.question = Question(title: turn.text, closed: .init(by: turn.from!, text: "Keep the **lighthouse**. Lose the tunnel.", at: clock(42).milliseconds))
+        var width = said(3, "Wren", -1440, "Track width", [], in: "p2")
+        width.question = Question(title: width.text, closed: .init(by: width.from!, text: "Widen the exit by one kart.", at: clock(-1430).milliseconds))
+        let talk = [turn, said(2, "Robin", -1450, "How much room do we need for two karts?", []), width,
+                    said(4, "Sam", 43, "The new corner is in [the track plan](https://tinykart.example/track).", [picture("corner", corner)]),
+                    said(5, "Robin", 47, "Lap times with the wider exit.", [file("laps", "laps.csv", 48200)])]
+        chat.last = talk.last; chat.head = 5
+        return SampleSource(name: "Sam", chats: [chat, general], messages: [chat.id: talk], groups: [group], files: ["corner": corner.url], now: { now })
+    }
+
     /// Weeks of pictures, files and links, some of them in a thread.
     public static func plenty(_ drawings: [Drawing]) -> SampleSource {
         let people = ["Robin", "Lee", "Finch", "Juniper", "Sam"], names = ["laps-build-48.csv", "kart-wheels.blend", "drift.lua", "Playtest notes from the second week of December.pdf", "engine.wav"]

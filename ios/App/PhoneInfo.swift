@@ -21,7 +21,7 @@ struct PhoneInfo: View {
                 if let chat = chat ?? store.selected {
                     SharedInChat(store: store, chat: chat)
                         .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page)))
-                        .navigationTitle(store.shared[chat.id]?.title ?? "").navigationBarTitleDisplayMode(.inline)
+                        .navigationTitle(store.shared[chat.id]?.title(for: store.sharedPage) ?? "").navigationBarTitleDisplayMode(.inline)
                 }
             }
             .navigationDestination(for: InfoStep.self) { step in
@@ -39,7 +39,7 @@ struct PhoneInfo: View {
                         IconGrid(choices: .letters(group)) { file in Task { await store.setGroupIcon(.picture(file), of: id) } } choose: { color in Task { await store.setGroupIcon(.color(color), of: id) } }
                     }
                 case .group(let id): if let group = store.group(id) { PhoneGroup(store: store, group: group) { dismiss() } }
-                case .chat(let id): if let chat = store.chat(id) { InfoPage(store: store, chat: chat) }
+                case .chat(let id): if let chat = store.chat(id) { InfoPage(store: store, chat: chat).onAppear { store.refreshChatInfo() } }
                 }
             }
         }
@@ -104,6 +104,7 @@ private struct InfoName: View {
     let id: String, saved: String, kind: String
     var centered = false
     let rename: (String) async -> Void
+    @Environment(\.dynamicTypeSize) private var size
     @FocusState private var naming: Bool
     private var title: Binding<String> {
         Binding { store.keep.nameDrafts[id] ?? saved } set: { value in
@@ -118,9 +119,9 @@ private struct InfoName: View {
             // As wide as the pencil, so that the name is in the middle.
             if centered, !naming { Color.clear.frame(width: 44, height: 1) }
             TextField("\(kind) name", text: title, prompt: Text("\(kind) name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
-                .font(.panelTitle).foregroundStyle(Color(theme.ink)).lineLimit(1...3).multilineTextAlignment(centered ? .center : .leading).submitLabel(.done).focused($naming).accessibilityLabel("\(kind) name")
+                .font(.panelTitle).foregroundStyle(Color(theme.ink)).lineLimit(size.isAccessibilitySize && !centered ? nil : 3).multilineTextAlignment(centered ? .center : .leading).submitLabel(.done).focused($naming).accessibilityLabel("\(kind) name")
             if !naming {
-                Button { naming = true } label: { Image(systemName: "pencil").foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }.accessibilityLabel("Rename \(kind)")
+                Button { naming = true } label: { Image(systemName: "pencil").dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }.accessibilityLabel("Rename \(kind)")
             }
         }
         .frame(minHeight: 44)
@@ -143,7 +144,7 @@ private struct InfoPage: View {
 
     var body: some View {
             ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 24) {
                     if let problem = store.problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                     if chat.isActive || store.group(of: chat) != nil {
                         VStack(alignment: .leading, spacing: 0) {
@@ -153,14 +154,15 @@ private struct InfoPage: View {
                             }
                         }
                     }
-                    members
+                    ChatMembers(store: store, chat: chat)
                     if !links.isEmpty { OpenInvitations(store: store, links: links, place: chat.id) }
-                    let choices = chat.isActive && (chat.hasAgents || store.permission != nil)
-                    if choices || store.shared[chat.id]?.kinds.isEmpty == false {
+                    SharedRows(store: store, chat: chat)
+                    let notices = store.permission == .off || store.permission != nil && store.attention[chat.id] != nil
+                    if chat.isActive, chat.hasAgents || notices {
                         VStack(alignment: .leading, spacing: 8) {
-                            SharedRow(store: store, chat: chat)
-                            if chat.isActive, chat.hasAgents { AgentsWait(store: store, chat: chat) }
-                            if chat.isActive, store.permission != nil { notifications }
+                            SheetHeading("Settings")
+                            if notices { notifications }
+                            if chat.hasAgents { AgentsWait(store: store, chat: chat) }
                         }
                     }
                     if chat.isActive, !store.isGeneral(chat) { leave }
@@ -170,20 +172,6 @@ private struct InfoPage: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page)))
             .navigationTitle("Chat Info").navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var members: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if store.isWhole(chat), let group = store.group(of: chat) {
-                SheetHeading("Everyone in \(group.title)")
-                EveryoneHere(chat: chat)
-                // Icons alone can’t say which agent won’t answer.
-                ForEach(chat.members.filter { $0.absence != nil }) { MemberRow(store: store, room: chat, member: $0) }
-            } else {
-                SheetHeading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
-                MemberList(store: store, room: chat)
-            }
-        }
     }
 
     @ViewBuilder private var notifications: some View {
@@ -207,12 +195,12 @@ private struct InfoPage: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: snoozed != nil || now.mode == "nothing" ? "bell.slash" : "bell").font(.toolSymbol).frame(width: 40)
+                    Image(systemName: snoozed != nil || now.mode == "nothing" ? "bell.slash" : "bell").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 40)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Notifications").font(.button)
                         Text(state).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     }.frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.up.chevron.down").font(.detail.weight(.medium)).foregroundStyle(Color(theme.secondary))
+                    Image(systemName: "chevron.up.chevron.down").font(.detail.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.secondary))
                 }.foregroundStyle(Color(theme.ink)).frame(minHeight: 52).contentShape(Rectangle())
             }
             .accessibilityLabel("Notifications").accessibilityValue(state)
@@ -225,7 +213,7 @@ private struct InfoPage: View {
     }
 
     private var leave: some View {
-        LeaveButton(title: "Leave Chat") { if store.wayBack(to: chat) == nil { Task { await store.leave() } } else { leaving = true } }
+        InfoChoice(title: "Leave Chat", symbol: "rectangle.portrait.and.arrow.right", role: .destructive) { if store.wayBack(to: chat) == nil { Task { await store.leave() } } else { leaving = true } }
         .confirmationDialog("Leave \(chat.title)?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Leave Chat", role: .destructive) { Task { await store.leave() } }
         } message: { Text(store.wayBack(to: chat) ?? "") }

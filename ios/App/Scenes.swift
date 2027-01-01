@@ -23,6 +23,8 @@ enum Scenes {
         case "sharing", "search-file", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
+        case "decisions", "decisions-group", "decisions-12", "decisions-50", "decisions-whole":
+            source = Sample.decisions(art.tall, members: scene == "decisions-12" ? 12 : ["decisions-50", "decisions-whole"].contains(scene) ? 50 : 4, whole: scene == "decisions-whole")
         case "shared", "shared-files", "shared-links", "shared-info": source = Sample.plenty([art.corner, art.tall, art.white] + art.three)
         case "pages", "pages-waiting": source = Sample.pages(corner: art.corner, small: art.small, three: art.three)
         case "picture-tall": source = Sample.tall(art.tall)
@@ -198,6 +200,11 @@ enum Scenes {
             case "search", "search-file", "search-nothing", "search-off":
                 if scene == "search-off" { await source.stopSearch("Search isn’t available right now. This device may be full.") }
                 store.search = ["search": "the", "search-file": "laps.csv", "search-nothing": "windmill"][scene] ?? "tiny"
+            case let scene where scene.hasPrefix("decisions"):
+                store.permission = .on
+                store.show("kart")
+                try? await Task.sleep(for: .milliseconds(300))
+                if scene == "decisions-group" { store.showInfo(ofGroup: "g-kart") } else { store.showsInfo = true }
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "shared", "shared-files", "shared-links", "shared-info":
                 store.show("kart"); store.showsInfo = true

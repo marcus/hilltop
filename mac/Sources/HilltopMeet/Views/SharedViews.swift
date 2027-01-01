@@ -1,27 +1,19 @@
 import SwiftUI
 
-/// The way from Chat Info to everything shared in the chat. It isn't there when there is nothing.
-struct SharedRow: View {
-    @Environment(\.theme) private var theme
+/// The two pages under Shared here. Leave out whatever is empty.
+struct SharedRows: View {
     let store: ChatStore, chat: Chat
-    #if os(macOS)
-    private static let icon: CGFloat = 22, gap: CGFloat = 10, height: CGFloat = 24, end: CGFloat? = 24
-    #else
-    private static let icon: CGFloat = 40, gap: CGFloat = 12, height: CGFloat = 52, end: CGFloat? = nil
-    #endif
-
     var body: some View {
-        if let list = store.shared[chat.id], let first = list.kinds.first {
-            Button { store.sharedPage = first } label: {
-                HStack(spacing: Self.gap) {
-                    Image(systemName: first == .links ? "link" : first == .files ? "doc" : "photo.on.rectangle").font(theme.type.toolSymbol).frame(width: Self.icon)
-                    Text(list.title).font(theme.type.button).multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward").font(theme.type.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary)).frame(width: Self.end)
+        if let list = store.shared[chat.id], list.hasDecisions || !list.kinds.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SheetHeading("Shared here")
+                if list.hasDecisions {
+                    InfoChoice(title: SharedKind.decisions.title, symbol: "checkmark.circle") { store.sharedPage = .decisions }
                 }
-                .foregroundStyle(Color(theme.ink)).frame(minHeight: Self.height).contentShape(Rectangle())
+                if let first = list.kinds.first {
+                    InfoChoice(title: list.title, symbol: first == .links ? "link" : first == .files ? "doc" : "photo.on.rectangle") { store.sharedPage = first }
+                }
             }
-            .buttonStyle(.plain)
         }
     }
 }
@@ -39,9 +31,9 @@ struct SharedInChat: View {
     #endif
 
     var body: some View {
-        let list = store.shared[chat.id], kinds = list?.kinds ?? [], kind = store.sharedPage.flatMap { kinds.contains($0) ? $0 : nil } ?? kinds.first
+        let list = store.shared[chat.id], kinds = list?.kinds ?? [], kind = store.sharedPage
         VStack(spacing: 0) {
-            if kinds.count > 1 {
+            if kind != .decisions, kinds.count > 1 {
                 let choice = Picker("Show", selection: Binding { kind } set: { store.sharedPage = $0 }) { ForEach(kinds, id: \.self) { Text($0.title).tag(Optional($0)) } }.labelsHidden()
                 // The segments never grow, so very large text gets a menu.
                 Group { if size.isAccessibilitySize { choice.pickerStyle(.menu) } else { choice.pickerStyle(.segmented) } }.padding(.horizontal, 20).padding(.top, Self.above).padding(.bottom, 4)
@@ -70,12 +62,44 @@ struct SharedInChat: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private func each(_ part: SharedList.Part, _ kind: SharedKind) -> some View {
-        ForEach(part.items) { item in
-            Group { if kind == .pictures { SharedTile(store: store, item: item) } else { SharedLine(store: store, item: item) } }
-                // The next ones are there before you get to them.
-                .onAppear { if item.id == part.items.dropLast(12).last?.id || item.id == part.items.last?.id { store.loadOlderShared(kind, in: chat.id) } }
+    @ViewBuilder private func each(_ part: SharedList.Part, _ kind: SharedKind) -> some View {
+        if kind == .decisions {
+            ForEach(part.decisions) { decision in
+                DecisionLine(store: store, decision: decision)
+                    .onAppear { loadMore(near: decision.id, in: part.decisions, kind) }
+            }
+        } else {
+            ForEach(part.items) { item in
+                Group { if kind == .pictures { SharedTile(store: store, item: item) } else { SharedLine(store: store, item: item) } }
+                    .onAppear { loadMore(near: item.id, in: part.items, kind) }
+            }
         }
+    }
+
+    private func loadMore<T: Identifiable>(near id: T.ID, in items: [T], _ kind: SharedKind) {
+        if id == items.dropLast(12).last?.id || id == items.last?.id { store.loadOlderShared(kind, in: chat.id) }
+    }
+}
+
+private struct DecisionLine: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
+    let store: ChatStore, decision: Decision
+    @State private var hovering = false
+
+    var body: some View {
+        Button { store.go(to: decision) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(decision.conclusion).font(theme.type.button).foregroundStyle(Color(theme.ink))
+                Text(decision.detail(store.now(), stacked: size.isAccessibilitySize)).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+            }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(8).frame(minHeight: 44)
+            .background(Color(theme.page).opacity(hovering ? 1 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }
+        .accessibilityHint("Shows the question")
     }
 }
 

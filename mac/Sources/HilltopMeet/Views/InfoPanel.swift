@@ -47,7 +47,7 @@ struct InfoPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 2) {
                 ToolButton("Back to Chat Info", symbol: "chevron.backward") { store.sharedPage = nil }
-                heading(store.shared[chat.id]?.title ?? "")
+                Text(store.shared[chat.id]?.title(for: store.sharedPage) ?? "").font(theme.type.chatTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 ToolButton("Close Chat Info", symbol: "xmark") { store.showsInfo = false }
             }
@@ -56,9 +56,6 @@ struct InfoPanel: View {
         }
     }
 
-    private func heading(_ t: String) -> some View {
-        Text(t).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
-    }
     /// Nine in the morning, when a day usually starts.
     static func tomorrow(after now: Date, calendar: Calendar = .current) -> Date {
         calendar.date(bySettingHour: 9, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: 1, to: now)!)!
@@ -75,57 +72,61 @@ private struct InfoPage: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 2) {
                 if chat.isDirect || store.isGeneral(chat) { Text(chat.title).font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).frame(minHeight: 28).accessibilityAddTraits(.isHeader) }
-                else if chat.isActive { NameField(store: store, id: chat.id, saved: chat.savedTitle, kind: "Chat") { if store.selection == chat.id { await store.rename(to: $0) } } } else { heading("Chat Info") }
+                else if chat.isActive { NameField(store: store, id: chat.id, saved: chat.savedTitle, kind: "Chat") { if store.selection == chat.id { await store.rename(to: $0) } } } else { SheetHeading("Chat Info") }
                 Spacer(minLength: 0)
                 ToolButton("Close Chat Info", symbol: "xmark") { store.showsInfo = false }
             }
             .padding(.leading, 20).padding(.trailing, 12).padding(.top, 16)
             if let group = store.group(of: chat) { GroupLink(chat: chat, group: group) { store.fromChatInfo = true; store.showsGroup = true }.padding(.horizontal, 20).padding(.top, 2) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    members
-                    if !links.isEmpty { OpenInvitations(store: store, links: links, place: chat.id) }
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ScrollView { roster(compact: false) }
+                        .overlay(alignment: .top) { SoftEdge(.top) }.overlay(alignment: .bottom) { SoftEdge(.bottom) }
+                        .frame(minHeight: 104, idealHeight: 104)
+                    actions.fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 20).padding(.vertical, SoftEdge.height).frame(maxWidth: .infinity, alignment: .leading)
+                // A short window with larger type needs the whole page to scroll.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) { roster(compact: true); actions }
+                }
+                .overlay(alignment: .top) { SoftEdge(.top) }.overlay(alignment: .bottom) { SoftEdge(.bottom) }
             }
-            .overlay(alignment: .top) { SoftEdge(.top) }.overlay(alignment: .bottom) { SoftEdge(.bottom) }
-            if chat.isActive || store.shared[chat.id]?.kinds.isEmpty == false {
-                VStack(alignment: .leading, spacing: 12) {
-                    SharedRow(store: store, chat: chat)
-                    if chat.isActive {
-                        if chat.hasAgents { AgentsWait(store: store, chat: chat) }
+        }
+    }
+
+    private func roster(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ChatMembers(store: store, chat: chat, compact: compact)
+            if chat.isActive, let links = store.links[chat.id], !links.isEmpty {
+                OpenInvitations(store: store, links: links, place: chat.id)
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, SoftEdge.height).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            SharedRows(store: store, chat: chat)
+            if chat.isActive {
+                if chat.hasAgents || store.permission == .off || store.attention[chat.id] != nil {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SheetHeading("Settings")
                         notifications
-                        if !store.isGeneral(chat) { LeaveButton(title: "Leave Chat") { Task { await store.leave() } } }
+                        if chat.hasAgents { AgentsWait(store: store, chat: chat) }
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
+                if !store.isGeneral(chat) {
+                    InfoChoice(title: "Leave Chat", symbol: "rectangle.portrait.and.arrow.right", role: .destructive) { Task { await store.leave() } }
+                }
             }
         }
-    }
-
-    private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }
-    private func heading(_ t: String) -> some View {
-        Text(t).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
-    }
-
-    private var members: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if store.isWhole(chat), let group = store.group(of: chat) {
-                heading("Everyone in \(group.title)")
-                EveryoneHere(chat: chat)
-                // Icons alone can’t say which agent won’t answer.
-                ForEach(chat.members.filter { $0.absence != nil }) { MemberRow(store: store, room: chat, member: $0) }
-            } else {
-                heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
-                MemberList(store: store, room: chat)
-            }
-        }
+        .padding(.horizontal, 20).padding(.bottom, 20)
     }
 
     @ViewBuilder private var notifications: some View {
         VStack(alignment: .leading, spacing: 6) {
             if store.permission == .off {
-                heading("Notifications")
+                SheetHeading("Notifications")
                 Text("Off for Hilltop on this Mac").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                 SystemNotices().buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
             } else if let now = store.attention[chat.id] {

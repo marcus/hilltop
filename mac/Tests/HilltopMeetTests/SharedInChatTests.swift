@@ -68,6 +68,55 @@ import XCTest
         XCTAssertNil(store.shared["kart"]?.parts[.links]?.before)
     }
 
+    func testDecisionsUseBothPositionsAndStayOutOfThePicker() async throws {
+        let json = #"{"pictures":[],"links":[],"files":[],"decisions":[{"id":"k3","chat":"kart","thread":"k2","in_chat":false,"pos":3,"closed_pos":84,"at":1000,"title":"**Last turn**","text":"Keep the **lighthouse**."}]}"#
+        let decoded: SharedMessages = try CommandSource.read(Data(json.utf8))
+        let one = try XCTUnwrap(decoded.decisions.first)
+        XCTAssertEqual(one.conclusion, "Keep the lighthouse.")
+        XCTAssertEqual(one.detail(Date(milliseconds: 1000)), "Last turn · Today")
+        XCTAssertFalse(one.showsInChat)
+        XCTAssertEqual(one.closedPos, 84)
+        let talk = (1...65).map { n -> Message in
+            var m = said(n, "Turn", thread: n == 3 ? "k2" : nil)
+            m.question = Question(title: "Turn", closed: .init(by: m.from!, text: "Exit \(n)", at: Int64(1000 - n)))
+            return m
+        }
+        let (store, _) = await opened(talk)
+        defer { store.stop() }
+        XCTAssertEqual(store.shared["kart"]?.kinds, [])
+        XCTAssertEqual(store.shared["kart"]?.parts[.decisions]?.before, 940)
+        store.sharedPage = .decisions
+        store.loadOlderShared(.decisions, in: "kart")
+        await until { store.shared["kart"]?.parts[.decisions]?.before == nil }
+        let all = try XCTUnwrap(store.shared["kart"]?.parts[.decisions]?.decisions)
+        XCTAssertEqual(all.map(\.id), talk.map(\.id))
+        store.go(to: try XCTUnwrap(all.last))
+        await until { store.landing?.reading.message == "k65" }
+        XCTAssertEqual(store.landing?.reading.message, "k65")
+        XCTAssertTrue(store.showsInfo)
+        store.go(to: one)
+        await until { store.thread != nil }
+        XCTAssertEqual(store.thread, "k2")
+        XCTAssertEqual(store.landing?.reading.message, "k3")
+        XCTAssertFalse(store.showsInfo)
+    }
+
+    func testDecisionAppearsOnCloseAndReturnsToInfoOnDelete() async throws {
+        var card = said(2, "Last turn")
+        card.question = Question(title: card.text)
+        let (store, source) = await opened([said(1, "https://example.org"), card])
+        defer { store.stop() }
+        XCTAssertEqual(store.shared["kart"]?.hasDecisions, false)
+        _ = try await source.close(question: card.id, in: card.chat, with: .init(text: "Widen it."))
+        await until { store.shared["kart"]?.hasDecisions == true }
+        XCTAssertEqual(store.shared["kart"]?.parts[.decisions]?.decisions.first?.conclusion, "Widen it.")
+        store.sharedPage = .decisions
+        _ = try await source.delete(card.id, in: card.chat)
+        await until { store.sharedPage == nil }
+        XCTAssertNil(store.sharedPage)
+        XCTAssertEqual(store.shared["kart"]?.kinds, [.links])
+    }
+
     func testGoingToAMessage() async throws {
         let talk = [said(1, "Far back", files: [corner])] + (2...300).map { said($0, "Lap \($0)") } + [said(301, "In a thread", files: [laps], thread: "k1")]
         let (store, _) = await opened(talk)
