@@ -118,7 +118,7 @@
       if (!allowsKeyBehindModal(e.key, e.ctrlKey && !e.altKey && !e.shiftKey)) return
     }
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
-    if (files.viewing || files.movie || markup.open) return
+    if (files.viewing || markup.open) return
     if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) { if (store.selected && isActive(store.selected) && !store.joining) store.addTo(store.selected, k.toLowerCase() === 'b') }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'n') { if (!isNew) store.beginGroup() }

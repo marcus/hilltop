@@ -172,7 +172,7 @@ class Store {
 
   thread = $derived(this.selection ? this.threads[this.selection] : undefined)
   selected = $derived(resolveChat(this.chats, this.looking, this.selection))
-  hasModal = $derived(hasActiveModal(this))
+  hasModal = $derived(!!files.movie || hasActiveModal(this))
   unread = $derived(this.chats.filter(isUnread).length)
   /** The group you're in, or were in last. */
   usualGroup = $derived.by(() => {
@@ -789,6 +789,7 @@ class Store {
     this.#openNotified(p.chat, p.thread)
   }
   #openNotified(id: string, thread?: string) {
+    files.movie = undefined
     if (id.startsWith('invite/')) { this.notified(); this.listing = true; void this.refreshInvitations(); return }
     if (!this.chats.some(c => c.id === id)) {
       this.#pendingNotice = { chat: id, thread }
@@ -845,7 +846,8 @@ class Store {
   #shouldNotify(id: string) { return !this.#isLooking(id) && this.chats.some(c => c.id === id && isUnread(c)) }
   looked() { this.#looked() }
   closeModal() {
-    if (this.memberPage) this.memberPage = undefined
+    if (files.movie) files.movie = undefined
+    else if (this.memberPage) this.memberPage = undefined
     else if (this.deleting) this.deleting = undefined
     else if (this.leavingGroup) this.leavingGroup = undefined
     else if (this.browsingIn) { this.browsingIn = undefined; this.wrong('') }

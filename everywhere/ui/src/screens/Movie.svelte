@@ -16,7 +16,7 @@
   const source = $derived({ message: file.frame?.message ?? message.id, file: file.frame?.file ?? file.id })
   const canReply = $derived(store.selected && isActive(store.selected) && message.pos !== undefined)
   let panel: HTMLDialogElement, video = $state<HTMLVideoElement>()!
-  let url = $state(''), problem = $state(''), unsupported = $state(false)
+  let url = $state(''), problem = $state(''), unavailable = $state(false)
   let playing = $state(false), loaded = $state(false), seeking = $state(false)
   let duration = $state(0), position = $state(0), ms = $state(0), aspect = $state(1)
   let point = $state<{ x: number; y: number }>()
@@ -32,7 +32,11 @@
     void hilltop.movie(message.chat, source.message, source.file).then(clip => {
       if (gone) void hilltop.closeMovie(clip.url)
       else url = clip.url
-    }).catch(e => (problem = hilltop.problemOf(e).message))
+    }).catch(e => {
+      const { code, message } = hilltop.problemOf(e)
+      unavailable = ['no_file', 'no_files', 'no_message', 'file_gone'].includes(code)
+      problem = unavailable ? 'This video is no longer available.' : message
+    })
     return () => {
       gone = true
       off()
@@ -40,7 +44,7 @@
       if (url) void hilltop.closeMovie(url)
     }
   })
-  function failed() { unsupported = true; problem = 'Hilltop can’t play this video.' }
+  function failed() { problem = 'Hilltop can’t play this video.' }
   async function outside(save: boolean) {
     try {
       await (save ? hilltop.saveFile : hilltop.openFile)(message.chat, source.message, source.file)
@@ -133,10 +137,10 @@
   {#if problem}
     <div class="error">
       <p role="alert">{problem}</p>
-      {#if unsupported}
+      {#if url}
         <button class="act" onclick={() => outside(false)}>Open in Another App</button>
         <button class="act" onclick={() => outside(true)}>Save to Downloads</button>
-      {:else}
+      {:else if !unavailable}
         <button class="act" onclick={() => (files.movie = { file, message })}>Try Again</button>
       {/if}
     </div>

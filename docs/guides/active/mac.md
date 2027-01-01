@@ -28,7 +28,7 @@ Try a change to it with a copy of its own, never with the real name. `mac-share.
 
 ## Files and pictures
 
-What waits in the message box is copied beside the drafts, so it survives a quit and the original can be moved or deleted. The app never decodes a picture someone else sent. The command writes a fresh copy of each, and the app draws that copy. A picture passed on from one chat to another waits in the message box under its name, and shows once it’s sent. Any other file opens in Quick Look, when someone clicks it. [Sending files](../../plans/active/files.md) has the reasons.
+What waits in the message box is copied beside the drafts, so it survives a quit and the original can be moved or deleted. The app never decodes a picture someone else sent. The command writes a fresh copy of each, and the app draws that copy. A picture passed on from one chat to another waits in the message box under its name, and shows once it’s sent. Videos open in Hilltop so you can [reply to a frame](using-hilltop.md#reply-to-a-video-frame). Other files open in Quick Look. [Sending files](../../plans/active/files.md) has the reasons.
 
 `Attachment.swift` is what the app asks the command for. `FileShelf` fetches pictures as they come into view and holds the decoded ones. `WaitingFile.swift` takes in what someone adds, and `Mosaic.swift` lays several pictures out. None of them needs AppKit. `Handover.swift` is the Mac’s paste, drag and drop.
 
@@ -70,6 +70,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Numbered list, bulleted list, quote | ⇧⌘7, ⇧⌘8, ⇧⌘9. Tab and ⇧Tab move an item in and out. |
 | Code, code block | ⇧⌘C, ⌥⌘C |
 | In a large picture | ← and → for the others, ⌘S to save, Esc or Space to close |
+| With the video focused | Space to mark the center, arrow keys to move the mark, Esc to close |
 | Reply to the latest message in a thread, then step back to earlier ones | ⌘R, again |
 | Open the next thread with new replies | ⇧⌘T |
 | Move through the conversation | Page Up, Page Down, Home, End, also from the message box |

@@ -121,7 +121,7 @@ Press the time beside a marked picture to go back to that moment. The still is a
 
 Put a link in a message, and a preview of the page waits above your words: its picture, its title, a line about it and where the link goes. Press the cross if you don’t want it to go along. A message has one, for its first link that has a page to show. If the page doesn’t answer within two seconds, the message goes without.
 
-Press a card to open the page. A video plays right in the message when you press play, from YouTube, from Vimeo or as a file. If a site doesn’t allow that, its page opens instead.
+Press a card to open the page. For links to YouTube, Vimeo or a video file, press play to watch right in the message. If a site doesn’t allow that, its page opens instead.
 
 Changing a message so that the link is gone takes the preview away. Changing it to another link doesn’t make a new one. [Who sees what](#privacy)
 
