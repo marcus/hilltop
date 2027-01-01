@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A picture seen up close.
@@ -134,5 +135,36 @@ extension ChatStore {
         let all = gallery
         guard let viewing, let i = all.firstIndex(where: { $0.file.id == viewing.file && $0.message.id == viewing.message }), all.indices.contains(i + by) else { return }
         self.viewing = Viewing(message: all[i + by].message.id, file: all[i + by].file.id, thread: viewing.thread, among: viewing.among, part: viewing.part)
+    }
+}
+
+/// The thread is where the reply waits. The video itself may be in any message there.
+struct Movie: Identifiable {
+    let id = UUID()
+    let chat: Chat.ID, thread: Message.ID
+    let message: Message.ID, file: Attachment.ID
+    let frame: VideoFrame?
+}
+
+extension ChatStore {
+    func openFile(_ file: Attachment, of message: Message) {
+        guard file.video == true else { Task { await files.open(file, of: message) }; return }
+        guard !message.isPlaceholder else { return }
+        showMovie(of: message, file: file.id)
+    }
+
+    func showMovie(of message: Message, file: Attachment.ID, at frame: VideoFrame? = nil) {
+        guard selection == message.chat else { return }
+        playing = nil
+        movie = Movie(chat: message.chat, thread: message.threadID, message: frame?.message ?? message.id, file: file, frame: frame)
+    }
+
+    func reply(to movie: Movie, image: CGImage, frame: VideoFrame) {
+        guard self.movie?.id == movie.id, selection == movie.chat, selected?.canWrite == true else { return }
+        self.movie = nil
+        pauseEdit(in: Self.place(movie.chat, movie.thread))
+        replying = movie.thread
+        openThread(movie.thread)
+        attach([.frame(image, frame)], in: movie.thread)
     }
 }

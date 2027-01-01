@@ -27,6 +27,7 @@ struct PhoneRoot: View {
         .animation(motion.quick, value: store.isNew)
         .background(Dressed(appearance: store.keep.appearance))
         .environment(store)
+        .fullScreenCover(item: $store.movie) { movie in MovieViewer(store: store, movie: movie) }
         .quickLookPreview(Bindable(store.files).looking)
     }
 }

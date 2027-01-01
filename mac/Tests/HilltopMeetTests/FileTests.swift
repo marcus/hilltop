@@ -391,6 +391,43 @@ import XCTest
         await wait("nothing is left of it") { self.left(in: again).isEmpty }
     }
 
+    func testFrameWaitsWithItsOwnPicture() async throws {
+        let source = Sample.source(), store = await ready(source), place = "kart/k1"
+        let clip = Attachment(id: "clip", name: "turn.mp4", size: 320, video: true)
+        let reply = Message(id: "nested", chat: "kart", pos: 4, at: 0, kind: "message", text: "", thread: "k1", files: [clip])
+        let frame = VideoFrame(message: reply.id, file: clip.id, ms: 3333, x: 0.47, y: 0.51)
+        XCTAssertEqual(Int(frame.seekTime * 24), 80, "3.333 seconds alone would be the previous frame")
+        store.write("Waiting", in: place)
+        store.attach([.picture(data(image(80, 50), .png)), .file(try write("laps.csv", Data("1".utf8)))], in: "k1")
+        store.openFile(clip, of: reply)
+        let movie = try XCTUnwrap(store.movie)
+        store.reply(to: movie, image: image(320, 240), frame: frame)
+        await store.attached()
+        XCTAssertEqual(store.openPlace, place)
+        XCTAssertEqual(store.waiting(in: place).map(\.frame), [nil, nil, frame])
+        store.detach(store.waiting(in: place)[0], from: place)
+        store.stop()
+
+        let again = await ready(source)
+        XCTAssertEqual(again.keep.drafts[place], "Waiting")
+        XCTAssertEqual(again.waiting(in: place).map(\.frame), [nil, frame])
+        again.markUp(try XCTUnwrap(again.waiting(in: place).last), in: place)
+        await wait("ready to draw") { again.marking?.editor != nil }
+        let editor = try XCTUnwrap(again.marking?.editor)
+        editor.pick(.arrow)
+        editor.press(.init(at: CGPoint(x: 20, y: 20)), reach: 4)
+        editor.drag([.init(at: CGPoint(x: 90, y: 70))]); editor.lift()
+        again.closeMarkUp()
+        await again.send(in: "k1")
+        XCTAssertEqual(again.messages[place]?.last?.files?.map(\.frame), [nil, frame])
+
+        again.openFile(clip, of: reply)
+        again.selection = "Mika"
+        XCTAssertNil(again.movie)
+        again.reply(to: movie, image: image(320, 240), frame: frame)
+        XCTAssertTrue(again.waiting(in: place).isEmpty)
+    }
+
     // MARK: Arriving
 
     private func incoming(_ n: Int, size: Int64 = 1000) -> (Message, Attachment) {
@@ -525,7 +562,7 @@ private actor Pictures: FileSource {
         return try ready[file]!.get()
     }
     func fetch(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, to folder: URL?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL { throw ChatProblem(code: "unused", message: "") }
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool, frames: [VideoFrame?]?) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws {}
 }

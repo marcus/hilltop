@@ -99,7 +99,8 @@ struct MessageRow: View {
         OpenLinks(text: message.text)
         if let store, !message.isPlaceholder {
             ForEach((message.files ?? []).filter { $0.gone != true }) { file in
-                Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
+                if let frame = file.frame { ShowInVideo(store: store, message: message, frame: frame) }
+                Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { store.openFile(file, of: message) } }
                 #if os(macOS)
                 Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
                 #endif

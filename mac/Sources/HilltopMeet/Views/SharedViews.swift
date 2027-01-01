@@ -186,7 +186,7 @@ private struct SharedChoices: View {
         case .file(let file):
             if file.gone != true {
                 #if os(macOS)
-                if !file.isPicture { Button("Open") { Task { await store.files.open(file, of: item.message) } } }
+                if !file.isPicture { Button("Open") { store.openFile(file, of: item.message) } }
                 Button("Save to Downloads") { store.saveToDownloads(file, of: item.message) }
                 Button("Copy") { store.copy(file, of: item.message) }
                 #elseif !SHARING

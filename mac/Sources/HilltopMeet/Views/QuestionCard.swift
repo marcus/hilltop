@@ -463,7 +463,7 @@ private struct ChoiceView: View {
             .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
             .accessibilityAddTraits(can ? .isButton : .isStaticText).accessibilityAddTraits(isOn && went == nil || went == true ? .isSelected : [])
             .accessibilityAction { if can { choose() } }
-            .accessibilityActions { if isPicture { Button("Show Picture", action: look) } else if let file { Button("Open \(file.name)") { Task { await store.files.open(file, of: message) } } } }
+            .accessibilityActions { if isPicture { Button("Show Picture", action: look) } else if let file { Button("Open \(file.name)") { store.openFile(file, of: message) } } }
     }
 
     @ViewBuilder private var content: some View {

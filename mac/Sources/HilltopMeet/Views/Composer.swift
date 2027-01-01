@@ -23,7 +23,7 @@ struct Composer: View {
     private var isEditing: Bool { store.keep.edits[place].map { edit in store.messages[place]?.contains { $0.id == edit.message } == true } ?? false }
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// The thread's message box has the keyboard while it is open.
-    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread || isEditing ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
+    private var focus: AnyHashable? { store.browsing || store.movie != nil || store.viewing != nil || store.marking != nil || store.thread != thread || isEditing ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
 
     private var names: [Mention] {
         guard let mention, mention != dismissed else { return [] }

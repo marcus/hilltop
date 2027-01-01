@@ -71,7 +71,7 @@ struct EditBox: View {
     @State private var writing = Writing()
     private var place: String { ChatStore.place(message.chat, thread) }
     private var text: Binding<String> { Binding { store.keep.edits[place]?.text ?? message.text } set: { store.keep.edits[place]?.text = $0 } }
-    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread ? nil : AnyHashable([place, message.id, "\(store.asked)"]) }
+    private var focus: AnyHashable? { store.browsing || store.movie != nil || store.viewing != nil || store.marking != nil || store.thread != thread ? nil : AnyHashable([place, message.id, "\(store.asked)"]) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
