@@ -71,8 +71,8 @@
   /* Sizes that decide what fits beside what grow with the words. */
   h3 { font-size: var(--t-heading); font-weight: 600; line-height: 1.35; } h4 { font-size: var(--t-message); font-weight: 600; line-height: 1.35; }
   .hint { margin-top: -6px; font-size: var(--t-second); line-height: 1.4; color: var(--secondary); }
-  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; --code: var(--page); } :is(h3, h4) + .body { margin-top: -4px; }
-  .placed { display: grid; gap: 7px; }
+  .body, .placed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .body { --code: var(--page); } :is(h3, h4) + .body { margin-top: -4px; }
 
   .choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .choice { position: relative; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--block); background: var(--page); }

@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On Android, Linux and Windows, pictures in questions now fit even when the chat is narrow.
+
 - **Make Reaction.** Crop a face from a picture in chat and give it a name. Everyone in the group can use it again, including agents, even after the original file expires.
 
 - **Find unfinished replies.** Open Search and choose **Drafts** to pick up where you left off in a chat or thread, including pictures you’ve marked up. Drafts stay on this device.
