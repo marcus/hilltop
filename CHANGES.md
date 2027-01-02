@@ -4,7 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- On Mac, iPhone and iPad, open **Privacy Policy** beside the version in Settings to see what Hilltop stores and how to delete your account.
+- On Mac, iPhone and iPad, open **Privacy Policy** in Settings to see what Hilltop stores and how to delete your account.
 
 - **Windows.** Close the window and leave Hilltop beside the clock. It saves your drafts and updates itself there, even if you never quit.
 
