@@ -7,6 +7,31 @@ import release
 website = importlib.import_module("publish-site")
 linux = importlib.import_module("linux-release")
 android = importlib.import_module("android-release")
+coordinator = importlib.import_module("release-all")
+
+
+class AllApps(unittest.TestCase):
+    def test_rehearsal_uses_the_new_version_and_continues_after_a_failure(self):
+        calls = []
+        def build(tree, platform, how, dry):
+            calls.append((tree, platform, how, dry))
+            if platform == 'windows': return {'ok': False, 'problem': 'No installer'}
+            return {'ok': True, 'commit': 'candidate', 'version': '1.2.3'}
+        with patch.object(coordinator, 'launch', build), patch.object(coordinator, 'rehearsal') as checkout:
+            checkout.return_value.__enter__.return_value = 'candidate tree'
+            result = coordinator.release_all('minor', True, None)
+            checkout.assert_called_once_with('candidate')
+        self.assertFalse(result['ok'])
+        self.assertEqual(calls[0], (release.ROOT, 'mac', 'minor', True))
+        self.assertEqual(calls[1:], [('candidate tree', p, 'minor', True) for p in ('linux', 'windows', 'android', 'testflight')])
+
+    def test_mac_failure_stops_publication_and_retry_is_selective(self):
+        with patch.object(coordinator, 'launch', return_value={'ok': False, 'problem': 'Stopped'}) as build:
+            self.assertFalse(coordinator.release_all('minor', False, None)['ok'])
+            build.assert_called_once_with(release.ROOT, 'mac', 'minor', False)
+            build.reset_mock()
+            coordinator.release_all('patch', False, ['android'])
+            build.assert_called_once_with(release.ROOT, 'android', 'patch', False)
 
 
 class Writing(unittest.TestCase):

@@ -69,6 +69,11 @@ ios-check:
 release:
 	@./scripts/release.py $(V)
 
+# All platforms, including TestFlight. Rehearse with make release-all-dry-run.
+.PHONY: release-all release-all-dry-run
+release-all release-all-dry-run:
+	@python3 -B scripts/release-all.py $(if $(filter release-all-dry-run,$@),--dry-run) $(V) $(if $(ONLY),--only $(ONLY))
+
 # The same for Linux, in its own time.
 .PHONY: linux-release
 linux-release:

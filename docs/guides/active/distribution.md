@@ -4,6 +4,17 @@ Hilltop supports Apple silicon and macOS 14 or later. The app contains its match
 
 The apps for [Linux](linux-releases.md), [Windows](windows-releases.md) and [Android](android-releases.md) have their own releases.
 
+## All platforms
+
+`make release-all-dry-run V=minor` rehearses the next minor release from the last local commit. It builds, signs and checks the apps, including notarization on Mac, without publishing or uploading to TestFlight. The other apps build from the Mac rehearsal commit, so they see the proposed version. The iPhone rehearsal has its own folder, `iphone-dry`.
+
+When a public release is approved, `make release-all V=minor` publishes the Mac and server first. Omit `V` for a patch. A failure there stops the run because the other apps depend on that server and version. Next come Linux, Windows, Android and the usual [TestFlight build](iphone.md#testflight). Each uses its own release command in turn so that two never publish the website at once. A failure in one of these leaves the others free to finish. This command does not submit to the App Store or Google Play.
+
+Progress goes to standard error. Standard output is one JSON object with a result for each attempted platform. The command exits with an error if any failed.
+
+- If a result includes `resume`, run that command to finish publishing the same build. After finishing a stopped Mac release, run `make release-all ONLY="linux windows android testflight"`.
+- To retry a failed build, name just the apps you need, for example `make release-all ONLY="windows android"`. This builds from the current Mac version and leaves completed platforms alone.
+
 ## Release
 
 Add a line under **Next** in [CHANGES.md](../../../CHANGES.md) with each change someone would notice. When `main` holds what you want people to have:

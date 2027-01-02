@@ -318,7 +318,7 @@ def release(config, dry):
     there = None if dry else apple.build(app, number)
     if there: say('this build is already at Apple')
     else:
-        work = Path(config['work_dir']).expanduser() / 'iphone'
+        work = Path(config['work_dir']).expanduser() / ('iphone-dry' if dry else 'iphone')
         shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
         tree = work / 'hilltop'
         run('git', 'worktree', 'add', '-q', '--detach', tree, commit)

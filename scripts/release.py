@@ -477,6 +477,7 @@ def main(kind=Release, about=__doc__):
     ask.add_argument('--dry-run', action='store_true')
     ask.add_argument('--resume', metavar='X.Y.Z')
     a = ask.parse_args()
+    recovery = {}
     if a.how not in ('patch', 'minor', 'major') and not re.fullmatch(r'\d+\.\d+\.\d+', a.how): ask.error('say patch, minor, major or a version such as 0.9.0')
     try:
         if not CONFIG.exists(): raise Stop(f'Put the signing and publishing settings in {CONFIG}. The distribution guide lists them.')
@@ -485,13 +486,16 @@ def main(kind=Release, about=__doc__):
         if a.resume:
             if not (release.dir / 'release.json').exists(): raise Stop(f'There is no finished build of {a.resume} here.')
         else: release.prepare(a.how, a.dry_run)
-        if not a.dry_run: release.publish()
+        if not a.dry_run:
+            if not release.record['dry_run']:
+                recovery = {'resume': f'python3 -B scripts/{Path(sys.argv[0]).name} --resume {release.version}'}
+            release.publish()
         print(json.dumps({'ok': True, 'version': release.version, 'commit': release.record['commit'], 'published': not a.dry_run, 'files': str(release.out),
                           'seconds': int(time.monotonic() - started), **({} if a.dry_run else {'notes': f'https://github.com/{REPO}/releases/tag/{release.tag}'})}))
     except (Stop, KeyboardInterrupt) as e:
         stop_children()
         e = causes[0] if causes else e
-        print(json.dumps({'ok': False, 'problem': str(e) or 'Stopped.'}, ensure_ascii=False)); sys.exit(1)
+        print(json.dumps({'ok': False, 'problem': str(e) or 'Stopped.', **recovery}, ensure_ascii=False)); sys.exit(1)
 
 
 if __name__ == '__main__': main()
