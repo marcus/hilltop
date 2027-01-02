@@ -248,6 +248,12 @@ import Testing
         #expect(store.selected?.isOpen == true && store.messages["trailer"]?.count == 2)
         #expect(names(store).contains("  Trailer") && !store.chats.contains { $0.id == "trailer" })
         #expect(await source.elsewhere.contains { $0.id == "trailer" })
+        var general = try #require(store.chat("kart"))
+        general.art = [ReactionArt(id: "kite", name: "Flying-2", picture: "kite.jpg")]
+        store.update(general)
+        let preview = try #require(store.selected)
+        #expect(preview.art == general.art && preview.isOpen)
+        #expect(store.messages["trailer"]?.first?.canReact(in: preview) == false)
         // It goes from the list when you go elsewhere.
         store.show("kart")
         #expect(store.looking == nil && !names(store).contains("  Trailer"))

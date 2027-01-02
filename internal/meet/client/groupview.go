@@ -452,7 +452,29 @@ func (c *Client) lookInside(ctx context.Context, o *nearby) (*Client, error) {
 	err = func() error {
 		type member struct{ seat, card, by, state string }
 		var members []member
+		type artRow struct {
+			id, name, hash string
+			pos            sql.NullInt64
+		}
+		var art []artRow
 		if err := c.Store.View(func(tx *sql.Tx) error {
+			// The pictures are already in the shared profile directory. Copy
+			// their names and order too, including local additions on the way.
+			images, err := tx.Query(`SELECT id,name,hash,pos FROM group_art WHERE chat=? AND id<>'' ORDER BY rowid`, first.ID)
+			if err != nil {
+				return err
+			}
+			defer images.Close()
+			for images.Next() {
+				var a artRow
+				if err := images.Scan(&a.id, &a.name, &a.hash, &a.pos); err != nil {
+					return err
+				}
+				art = append(art, a)
+			}
+			if err := images.Err(); err != nil {
+				return err
+			}
 			rows, err := tx.Query(`SELECT seat, card, invited_by, state FROM members WHERE chat=? ORDER BY joined, rowid`, first.ID)
 			if err != nil {
 				return err
@@ -468,6 +490,11 @@ func (c *Client) lookInside(ctx context.Context, o *nearby) (*Client, error) {
 			return err
 		}
 		if err := mem.Update(func(tx *sql.Tx) error {
+			for _, a := range art {
+				if _, err := tx.Exec(`INSERT INTO group_art(chat,id,name,hash,pos) VALUES(?,?,?,?,?)`, first.ID, a.id, a.name, a.hash, a.pos); err != nil {
+					return err
+				}
+			}
 			for i, m := range members {
 				if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, invited_by, joined, state) VALUES(?,?,?,?,?,?)`, first.ID, m.seat, m.card, m.by, i, m.state); err != nil {
 					return err

@@ -36,7 +36,10 @@ import SwiftUI
     s.showInfo(ofGroup: ChatGroup.of("Sketchpad app")); try await window(s, "one-chat-page"); s.showInfo(of: "Sketchpad app"); try await window(s, "one-chat-info")
     // Somebody asked you into a group, in the chat with the two of you.
     s.showsInfo = false; s.show("Mika"); try await window(s, "invitation-card")
-    // An open chat from outside.
+    // An open chat from outside, with a picture reaction from the group.
+    let flag = try Drawings.flag(UUID().uuidString + ".png", in: FileManager.default.temporaryDirectory)
+    defer { try? FileManager.default.removeItem(at: flag.url) }
+    s = await store(Sample.groups(flag: flag.url))
     await s.refreshOpenChats(kart)
     if let trailer = s.openChats[kart]?.first(where: { $0.id == "trailer" }) { s.visit(trailer, in: Sample.kartGroup) }
     try await window(s, "looking-inside")

@@ -123,6 +123,19 @@ func (c *Client) chooseArt(tx *sql.Tx, ch *chatRow, who, name, hash string, on [
 	if _, err := actor(tx, first, who); err != nil {
 		return Artwork{}, err
 	}
+	a, err := c.resolveArt(tx, first, name, hash, on)
+	if err != nil || hash == "" || a.Picture != "" {
+		return a, err
+	}
+	if _, err := tx.Exec(`INSERT INTO group_art(chat,id,name,hash) VALUES(?,?,?,?)`, first.ID, a.ID, a.Name, hash); err != nil {
+		return Artwork{}, err
+	}
+	return a, changeArt(tx, first.ID)
+}
+
+// resolveArt checks a name without adding a picture or changing membership.
+// A new square has no picture path in the group's list yet.
+func (c *Client) resolveArt(tx *sql.Tx, first *chatRow, name, hash string, on []onMessage) (Artwork, error) {
 	all, err := c.artwork(tx, first.ID)
 	if err != nil {
 		return Artwork{}, err
@@ -157,10 +170,7 @@ func (c *Client) chooseArt(tx *sql.Tx, ch *chatRow, who, name, hash string, on [
 	if len(all) >= proto.MaxArt {
 		return Artwork{}, fail("art_full", "This group has no room for another reaction.")
 	}
-	if _, err := tx.Exec(`INSERT INTO group_art(chat,id,name,hash) VALUES(?,?,?,?)`, first.ID, id, name, hash); err != nil {
-		return Artwork{}, err
-	}
-	return Artwork{ID: id, Name: name}, changeArt(tx, first.ID)
+	return Artwork{ID: id, Name: name}, nil
 }
 
 // Send additions independently. A server without this feature still carries
@@ -252,4 +262,45 @@ func (c *Client) hasPendingArt(id string) bool {
 		return tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM group_art WHERE chat=? AND pos IS NULL)`, id).Scan(&pending)
 	})
 	return pending
+}
+
+// Writing can join an open chat, or bring an agent into one. Only in
+// those cases do we need to check the name before the write transaction.
+// Read the message too: an older server can carry a name on the message
+// without having the picture in group state.
+func (c *Client) prepareArt(ctx context.Context, ref, as, message, name, hash string) error {
+	if ch, _, err := c.find(ref); err == nil && ch.State == Active {
+		if ch.Group == "" {
+			return nil
+		}
+		c.Sync(ctx, ch.Group)
+		if !ch.Open || as == "" || c.Store.View(func(tx *sql.Tx) error { _, err := actor(tx, ch, as); return err }) == nil {
+			return nil
+		}
+	}
+	read, done, err := c.Reading(ctx, ref)
+	if err != nil {
+		return err
+	}
+	defer done()
+	ch, err := read.Find(ref)
+	if err != nil {
+		return err
+	}
+	first, err := read.ofGroup(ch)
+	if err != nil {
+		return err
+	}
+	return read.Store.View(func(tx *sql.Tx) error {
+		id, _, _, err := findMessage(tx, ch.ID, message)
+		if err != nil {
+			return err
+		}
+		on, _, err := reactionsOn(tx, ch.ID, id)
+		if err != nil {
+			return err
+		}
+		_, err = read.resolveArt(tx, first, name, hash, on)
+		return err
+	})
 }

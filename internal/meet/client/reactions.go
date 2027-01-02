@@ -200,8 +200,8 @@ func (c *Client) MakeReaction(ctx context.Context, ref, as, message, name, path 
 func (c *Client) react(ctx context.Context, ref, as, message, emoji string, remove bool, hash string) (*Message, error) {
 	custom := !oneEmoji(emoji)
 	if custom {
-		if ch, err := c.Find(ref); err == nil && ch.Group != "" {
-			c.Sync(ctx, ch.Group)
+		if err := c.prepareArt(ctx, ref, as, message, emoji, hash); err != nil {
+			return nil, err
 		}
 	}
 	return c.say(ctx, ref, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {

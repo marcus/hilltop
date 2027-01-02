@@ -74,11 +74,15 @@ export function takePendingNotice(pending: PendingNotice | undefined, chats: Cha
 export function hasActiveChat(chats: Chat[], id: string): boolean {
   return chats.some(c => c.id === id && isActive(c))
 }
-export function resolveChat(chats: Chat[], looking: Chat | undefined, id?: string): Chat | undefined {
+export function resolveChat(chats: Chat[], looking: Chat | undefined, id: string | undefined, groups: ChatGroup[]): Chat | undefined {
   if (!id) return undefined
   const mine = chats.find(c => c.id === id)
   if (mine && isActive(mine)) return mine
-  if (looking?.id === id) return looking
+  if (looking?.id === id) {
+    // Use the reactions in General without taking its membership or unread state.
+    const first = groups.find(g => g.id === looking.group)?.general
+    return { ...looking, art: chats.find(c => c.id === first)?.art }
+  }
   return mine
 }
 

@@ -42,6 +42,7 @@ enum Scenes {
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
         case "groups-browse-empty": source = Sample.groups(onlyGeneral: true)
+        case "groups-looking": source = Sample.groups(flag: art.small.url)
         case let scene where scene.hasPrefix("groups"): source = Sample.groups()
         case let scene where scene.hasPrefix("hello"):
             source = Sample.hello(long: scene.hasSuffix("-long"), sent: scene.hasPrefix("hello-sent") || scene == "hello-seen", seen: scene == "hello-seen")

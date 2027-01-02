@@ -225,7 +225,7 @@ extension Sample {
 
     /// Tiny Kart with five chats and a direct one, a small second group, and two chats by themselves.
     /// With `onlyGeneral`, no other chat in them is open.
-    public static func groups(onlyGeneral: Bool = false) -> SampleSource {
+    public static func groups(onlyGeneral: Bool = false, flag: URL? = nil) -> SampleSource {
         let started = Message(id: "k9", chat: "kart", pos: 9, at: at(9, 49).milliseconds, kind: "opened", text: "Lee started Trailer", opened: .init(chat: "trailer", title: "Trailer"))
         let talk = kartTalk.map { said in
             var m = said
@@ -249,12 +249,16 @@ extension Sample {
             chat("synth", "General", in: synthGroup, said: [("Juniper", "The knobs turn with one finger now.", at(18, 40, daysAgo: 1))]),
             chat("presets", "Presets", in: synthGroup, said: [("Pip", "Forty presets load in 80 milliseconds. The old way took two seconds.", at(13, 15, daysAgo: 3))]),
         ]
-        let away = [
+        var away = [
             chat("trailer", "Trailer", in: kartGroup, ["Lee", "Kit"], said: [
                 ("Lee", "Thirty seconds, no more. I’d open on the last corner.", at(9, 49)), ("Kit", "Then the title comes in as the kart lands.", at(9, 50))]),
             chat("music", "Music", in: kartGroup, ["Robin", "Finch"], said: [
                 ("Robin", "A banjo for the farm track?", at(10, 0, daysAgo: 4)), ("Finch", "I found three loops we may use. All of them are 120 beats a minute.", at(10, 2, daysAgo: 4))]),
         ]
+        if let flag {
+            general.art = [ReactionArt(id: "finish", name: "Finish line", picture: flag.path)]
+            away[0].1[1].reactions = [.init(emoji: "Finish line", by: [author("Lee", kartPeople)], art: "finish")]
+        }
         // One asks you in, and you ask the other.
         let mika = others[1], asks = [("Tiny Kart", "g-kart", "Sam", "kart", at(8, 58)), ("Comic Reader", "g-comic", "Mika", nil, at(9, 2))].enumerated().map { i, a in
             var m = Message(id: "mika-\(i)", chat: mika.id, pos: Int64(i + 2), at: a.4.milliseconds, kind: "message", from: author(a.2, mika.members), text: "**Join \(a.0)**\n\n[Join](https://chat.example.org/join#\(a.1))")

@@ -171,7 +171,7 @@ class Store {
   places = new Map<string, Place>()
 
   thread = $derived(this.selection ? this.threads[this.selection] : undefined)
-  selected = $derived(resolveChat(this.chats, this.looking, this.selection))
+  selected = $derived(this.chat(this.selection))
   hasModal = $derived(!!files.movie || hasActiveModal(this))
   unread = $derived(this.chats.filter(isUnread).length)
   /** The group you're in, or were in last. */
@@ -187,7 +187,7 @@ class Store {
   only(g?: ChatGroup) { return g && onlyChat(this.chats, g, this.looking) }
   /** Whether a chat stands for its whole group: General, or the only one. */
   isWhole(c: Chat, g = this.groupOf(c)) { return !!g && (isGeneral(c, g) || this.only(g)?.id === c.id) }
-  chat(id?: string) { return resolveChat(this.chats, this.looking, id) }
+  chat(id?: string) { return resolveChat(this.chats, this.looking, id, this.groups) }
 
   #icon = ''
   #profile = $state.raw<{ name: string; icon: string; picture?: string }>({ name: '', icon: '' })

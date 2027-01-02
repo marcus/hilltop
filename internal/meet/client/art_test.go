@@ -106,17 +106,20 @@ func TestArtworkAddedOffline(t *testing.T) {
 
 func TestReactionThroughAnOlderServer(t *testing.T) {
 	p := newPlace(t)
-	robin, sam, chat := p.two()
+	robin, sam, first := p.two()
+	chat := must(robin.StartIn(ctx, first, Starting{Title: "Sprites"})).ID
 	m := must(robin.Send(ctx, chat, "", "First flight", ""))
 	old := &olderServer{on: true}
 	robin.HTTP = &http.Client{Transport: old, Timeout: 5 * time.Second}
 	robin.takes = map[string]proto.Health{}
 	must(robin.MakeReaction(ctx, chat, "", m.ID, "Flying", p.file("kite.png", aPicture(100, 100))))
-	sam.Sync(ctx, chat)
-	if len(must(sam.Chat(chat)).Art) != 0 {
+	sam.Sync(ctx, "")
+	if len(must(sam.Chat(first)).Art) != 0 {
 		t.Fatal("an older server has the picture")
 	}
-	shows(t, sam, chat, "", m.ID, "Flying Robin", "by name")
+	if sam.nearby(chat) == nil {
+		t.Fatal("expected an unjoined chat")
+	}
 	must(sam.React(ctx, chat, "", m.ID, "Flying", false))
 	shows(t, sam, chat, "", m.ID, "Flying Robin,Sam*", "text pill works")
 	old.on = false
@@ -139,4 +142,48 @@ func TestListenerCarriesGroupArt(t *testing.T) {
 		a := must(sam.Chat(chat)).Art
 		return len(a) == 1 && a[0].Name == "Flying" && !a[0].Pending
 	})
+}
+
+func TestGroupReactionBeforeJoining(t *testing.T) {
+	p, robin, sam, first := kart(t)
+	start := must(robin.Send(ctx, first, "", "First flight", ""))
+	chat := must(robin.StartIn(ctx, first, Starting{Title: "Sprites"})).ID
+	m := must(robin.Send(ctx, chat, "", "Look at the jump.", ""))
+	// Robin's post carries the original name. Its group name now has a number.
+	robin.Local = true
+	must(robin.MakeReaction(ctx, chat, "", m.ID, "Flying", p.file("kite.png", aPicture(100, 100))))
+	must(sam.MakeReaction(ctx, first, "", start.ID, "Flying", p.file("bird.png", aPicture(120, 130))))
+	robin.Local = false
+	robin.Sync(ctx, "")
+	sam.Sync(ctx, "")
+	read, done, err := sam.Reading(ctx, chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := must(read.Chat(chat))
+	shows(t, read, chat, "", m.ID, "Flying-2 Robin", "name from the group")
+	done()
+	if v.State != Open || len(v.Art) != 2 || v.Art[1].ID != v.Last.Reactions[0].Art || len(read2(v.Art[1].Picture)) == 0 {
+		t.Fatal(v.Art)
+	}
+	wrong := func() {
+		t.Helper()
+		if _, err := sam.React(ctx, chat, "Finch", m.ID, "wrong name", false); code(err) != "bad_emoji" {
+			t.Fatal(err)
+		}
+		if _, err := sam.MakeReaction(ctx, chat, "Finch", m.ID, "Flying", p.file("third.png", aPicture(64, 64))); code(err) != "reaction_taken" {
+			t.Fatal(err)
+		}
+	}
+	wrong()
+	if sam.nearby(chat) == nil {
+		t.Fatal("an invalid name joined the chat")
+	}
+	must(sam.React(ctx, chat, "", m.ID, "Flying-2", false))
+	wrong()
+	if len(must(sam.Chat(chat)).Agents) != 0 {
+		t.Fatal("an invalid name brought the agent")
+	}
+	must(sam.React(ctx, chat, "Finch", m.ID, "Flying-2", false))
+	shows(t, sam, chat, "Finch", m.ID, "Flying-2 Robin,Sam,Finch*", "valid reactions join")
 }

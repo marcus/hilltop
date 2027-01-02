@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hasTalked } from '../src/lib/chats.ts'
+import { canReact, hasTalked } from '../src/lib/chats.ts'
 import { matching } from '../src/lib/found.ts'
 import { chatsInGroup } from '../src/lib/groups.ts'
 import {
@@ -97,7 +97,11 @@ test('leaving an open chat still allows looking inside and rejoining it', () => 
   assert.equal(hasActiveChat([general, mkChat('sound', 'Sound')], 'sound'), true)
 
   // Looking inside Sound must win over the retained left copy.
-  assert.equal(resolveChat([general, leftSound], openSound, 'sound')?.state, 'open')
+  general.art = [{ id: 'kite', name: 'Flying-2', picture: 'kite.jpg' }]
+  const preview = resolveChat([general, leftSound], openSound, 'sound', [kart])!
+  assert.equal(preview.state, 'open')
+  assert.deepEqual(preview.art, general.art)
+  assert.equal(canReact(preview, { chat: 'sound', id: 'm', kind: 'message', pos: 1, at: 1, text: 'Look up' }), false)
   const rows = chatsInGroup([general, leftSound], kart, openSound)
   assert.deepEqual(rows.map(c => [c.id, c.state]), [['gen', 'active'], ['sound', 'open']])
 })

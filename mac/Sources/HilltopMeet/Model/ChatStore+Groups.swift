@@ -53,8 +53,17 @@ extension ChatStore {
     func group(of chat: Chat) -> ChatGroup? { chat.group == nil && chat.isAlone ? chat.asGroup : group(chat.group) }
     /// To stand beside the name of the chat. One that is all of its group has the same name.
     func groupTitle(beside chat: Chat) -> String? { group(of: chat).flatMap { $0.isAlone ? nil : $0.title } }
-    /// Also one you only look inside.
-    func chat(_ id: Chat.ID?) -> Chat? { id.flatMap { id in chats.first { $0.id == id } ?? (looking?.id == id ? looking : nil) } }
+    /// A preview borrows the group's current reactions, even if the group
+    /// changed while the chat was open. It keeps its own membership.
+    func chat(_ id: Chat.ID?) -> Chat? {
+        guard let id else { return nil }
+        if let chat = chats.first(where: { $0.id == id }) { return chat }
+        guard var preview = looking, preview.id == id else { return nil }
+        if let first = group(preview.group)?.general {
+            preview.art = chats.first { $0.id == first }?.art
+        }
+        return preview
+    }
 
     /// Pinned chats, then each group with its chats, then the people you write to. All of it keeps its place, whatever is said where.
     var lines: [ChatLine] {
