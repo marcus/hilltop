@@ -163,6 +163,7 @@ Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the li
 - In **Notifications**, turn on alerts or choose a sound for this device. The play button beside it plays it again. Pick **None** for alerts without sound.
 - In **Devices**, choose **Add a Device** to have the same chats on another Mac, iPhone or iPad. The first time, you choose a username and password. Then point the iPhone’s camera at the code, or choose **I Already Use Hilltop** on the other device, and approve it here. A device that already has chats of its own brings them along. **Open to Invitations** says whether people can invite you by your username. You can also set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
 - On Mac, **Updates** shows your version and checks for a new one.
+- Choose **Privacy Policy** in **Updates** on Mac or at the bottom of Settings on iPhone and iPad to see what Hilltop stores.
 
 To make text bigger or smaller on a Mac, press ⌘+ or ⌘−, or use the **View** menu. ⌘0 goes back to the usual size. An iPhone follows the text size you chose for it.
 

@@ -390,6 +390,8 @@ private struct Version: View {
             }
         }
         .padding(.top, 16)
+        Link("Privacy Policy", destination: URL(string: "https://hilltop.opentangle.com/#privacy")!)
+            .buttonStyle(.link).font(theme.type.control).padding(.top, 16)
     }
 }
 #endif

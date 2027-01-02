@@ -58,7 +58,13 @@ struct PhoneSettings: View {
                         note("Set notifications for each chat in Chat Info.")
                     }
                     PhoneDevicesSection(store: store, sheet: $deviceSheet)
-                    Section {} footer: { note("Hilltop \(Self.version)").multilineTextAlignment(.center).frame(maxWidth: .infinity) }
+                    Section {} footer: {
+                        VStack(spacing: 0) {
+                            Link("Privacy Policy", destination: URL(string: "https://hilltop.opentangle.com/#privacy")!)
+                                .font(.secondaryText).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
+                            note("Hilltop \(Self.version)")
+                        }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    }
                 }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .font(.control).foregroundStyle(Color(theme.ink)).tint(Color(theme.accent))
