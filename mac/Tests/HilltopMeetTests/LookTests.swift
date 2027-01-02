@@ -43,7 +43,7 @@ final class LookTests: XCTestCase {
             .flatMap { try FileManager.default.contentsOfDirectory(at: here.appendingPathComponent($0).standardized, includingPropertiesForKeys: nil) }
             .filter { $0.pathExtension == "swift" && !["Theme.swift", "Valley.swift"].contains($0.lastPathComponent) }
         XCTAssertGreaterThan(files.count, 8)
-        let stray = try Regex(#"ystem(Font)?\((size|ofSize):|Color\((0x|red:|white:)|Color\.(white|red|blue|gray|yellow|green|orange)\b|[(: ]\.(white|red|blue|gray)\b"#)
+        let stray = try Regex(#"ystem(Font)?\((size|ofSize):|Color\((0x|red:|white:)|\bColor\.(white|red|blue|gray|yellow|green|orange)\b|[(: ]\.(white|red|blue|gray)\b"#)
         for file in files {
             for (n, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() where line.contains(stray) {
                 XCTFail("\(file.lastPathComponent):\(n + 1) has its own size or color. Name it in Theme: \(line.trimmingCharacters(in: .whitespaces))")

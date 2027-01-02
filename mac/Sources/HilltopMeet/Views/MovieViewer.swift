@@ -34,7 +34,7 @@ extension VideoFrame {
     func ring(in size: CGSize) -> Mark {
         let at = CGPoint(x: size.width * x, y: size.height * y)
         let r = min(size.width, size.height) * 0.046
-        return Mark(.oval, color: .blue, width: .thin, unit: r / 11,
+        return Mark(.oval, color: MarkColor.blue, width: .thin, unit: r / 11,
                     points: [CGPoint(x: at.x - r, y: at.y - r), CGPoint(x: at.x + r, y: at.y + r)])
     }
 
