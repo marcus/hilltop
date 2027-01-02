@@ -177,7 +177,7 @@ class Linux(unittest.TestCase):
         def run(cmd, *args, cwd=self.here, **more):
             if cmd == 'git':
                 return real(cmd, *args, cwd=cwd, **more)
-            if cmd == 'gh' and args[0] == 'release' and str(args[2]).startswith('arch-'):
+            if cmd == 'gh' and args[0] == 'release' and (args[2] == 'apt' or str(args[2]).startswith('arch-')):
                 here = self.arch.get(args[2])
                 if args[1] == 'view': return json.dumps({'assets': [{'name': n} for n in here]}) if here is not None else ''
                 if args[1] == 'create': self.arch[args[2]] = {}
@@ -188,10 +188,11 @@ class Linux(unittest.TestCase):
             if cmd == 'gh' and args[1] == 'create': self.assets.update({Path(a).name: Path(a).read_bytes() for a in args if Path(str(a)).is_file() and Path(str(a)).suffix != '.md'})
             return ''
         def fetch(url):
-            if '/arch-' in url: return self.arch[url.split('/')[-2]][url.rsplit('/', 1)[1]]
+            if '/arch-' in url or '/apt/' in url: return self.arch[url.split('/')[-2]][url.rsplit('/', 1)[1]]
             return self.assets.get(url.rsplit('/', 1)[1]) or ' '.join(self.assets).encode()
         def build(made, tree):
             for name in made.files: (made.out / name).write_text(name)
+            for name in ('Packages', 'InRelease'): (made.out / name).write_text(f'{name} {made.version}')
             for arch in linux.ARCH:
                 (made.out / f'arch-{arch}').mkdir()
                 for name in (made.package(arch), f'{made.package(arch)}.sig', 'hilltop.db', 'hilltop.files'): (made.out / f'arch-{arch}' / name).write_text(f'{name} {made.version}')
@@ -232,6 +233,8 @@ class Linux(unittest.TestCase):
         self.settings.write_text('HILLTOP_VERSION=1.3.0\nHILLTOP_BUILD=43\n'); self.commit()
         self.assertEqual(self.release(), '1.3.0')
         self.assertEqual(self.git('tag', cwd=self.origin).split(), ['linux-v1.2.3', 'linux-v1.2.3.1', 'linux-v1.3.0'])
+        self.assertEqual(self.arch['apt']['InRelease'], b'InRelease 1.3.0')
+        self.assertEqual(sorted(self.arch['apt']), ['InRelease', 'Packages', *(f'hilltop_{v}_{cpu}.deb' for v in ('1.2.3.1', '1.3.0') for cpu in linux.CPUS)])
         # pacman finds the new one, and someone with an older list the one before it.
         self.assertEqual(sorted(self.arch['arch-aarch64']), sorted(['hilltop.db', 'hilltop.files', *(f'hilltop-{v}-1-aarch64.pkg.tar.zst{sig}' for v in ('1.2.3.1', '1.3.0') for sig in ('', '.sig'))]))
         self.assertEqual(self.arch['arch-x86_64']['hilltop.db'], b'hilltop.db 1.3.0')

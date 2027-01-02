@@ -28,6 +28,21 @@ put THIRD_PARTY_NOTICES.md doc/hilltop/THIRD_PARTY_NOTICES.md
 put ../THIRD_PARTY_NOTICES.md doc/hilltop/THIRD_PARTY_NOTICES-command.md
 
 [[ -n "$deb" ]] || exit 0
+# Keep the repository and its key together. Removing the package removes
+# the link too, so APT stops checking it. Only this source trusts the key.
+mkdir -p "$out/etc/apt/sources.list.d" "$out/usr/share/hilltop"
+sourcefile="$out/usr/share/hilltop/hilltop.sources"
+cat > "$sourcefile" <<END
+Types: deb
+URIs: https://github.com/marcus/hilltop/releases/download/apt
+Suites: /
+Architectures: $(dpkg --print-architecture)
+Signed-By:
+END
+sed -n '/^-----BEGIN PGP PUBLIC KEY BLOCK-----$/,/^-----END PGP PUBLIC KEY BLOCK-----$/p' ../site/arch.sh |
+  sed 's/^$/./;s/^/ /' >> "$sourcefile"
+ln -s /usr/share/hilltop/hilltop.sources "$out/etc/apt/sources.list.d/hilltop.sources"
+
 mkdir "$out/DEBIAN"
 cat > "$out/DEBIAN/control" <<END
 Package: hilltop

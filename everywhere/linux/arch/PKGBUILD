@@ -17,6 +17,8 @@ sha256sums_aarch64=(@ARM64@)
 
 package() {
   bsdtar -xf data.tar.xz -C "$pkgdir" ./usr
+  rm "$pkgdir/usr/share/hilltop/hilltop.sources"
+  rmdir "$pkgdir/usr/share/hilltop"
   mkdir "$pkgdir/usr/share/licenses"
   mv "$pkgdir/usr/share/doc/hilltop" "$pkgdir/usr/share/licenses/$pkgname"
   rmdir "$pkgdir/usr/share/doc"

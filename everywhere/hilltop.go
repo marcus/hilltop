@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"sync"
 	"sync/atomic"
 
@@ -52,15 +51,6 @@ type Beginning struct {
 	// Empty in a copy that was built from source.
 	Version string `json:"version"`
 	Update  Update `json:"update"`
-	// The package was downloaded by hand, so nothing on this computer looks for a newer one.
-	ByHand bool `json:"byHand"`
-}
-
-// byHand is true on Debian and Ubuntu, where Hilltop comes as a file. On Arch
-// it comes from Hilltop's own repository and updates with the system.
-func byHand() bool {
-	_, err := os.Stat("/var/lib/dpkg/info/hilltop.list")
-	return err == nil
 }
 
 // Begin is called once each time the page loads.
@@ -68,7 +58,7 @@ func (h *Hilltop) Begin() Beginning {
 	front, update := h.inFront(), h.Updating()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version, Update: update, ByHand: byHand()}
+	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version, Update: update}
 	h.link = ""
 	b.Kept = shared.Kept()
 	h.appearance = appearanceIn(b.Kept)

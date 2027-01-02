@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkForUpdate, openLink } from '../lib/hilltop'
+  import { checkForUpdate } from '../lib/hilltop'
   import { store } from '../lib/store.svelte'
   import icon from '../../../icon.png'
 
@@ -27,9 +27,6 @@
     {#if store.update.state === 'ready'}<button class="act first" onclick={() => void store.restartToUpdate()}>Restart to Update</button>
     {:else if store.update.state === 'checking' || store.update.state === 'downloading'}<span class="busy"><span class="spin"></span></span>
     {:else}<button class="act" onclick={() => void checkForUpdate()}>Check for Updates</button>{/if}
-  {:else if store.byHand}
-    <p class="plain">This copy doesn’t update itself. New versions are on Hilltop’s website.</p>
-    <button class="act" onclick={() => void openLink('https://hilltop.opentangle.com/#linux')}>Open Website</button>
   {:else}
     <p class="plain">{store.version && !store.isWindows ? (isAndroid ? 'Google Play keeps Hilltop up to date.' : 'Your system’s package manager keeps Hilltop up to date.') : 'This copy was built from source and doesn’t update itself.'}</p>
   {/if}

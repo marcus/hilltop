@@ -15,6 +15,7 @@ import release
 from release import REPO, SITE, Stop, digest, fetch, run, say, together
 
 CPUS = ('amd64', 'arm64')
+HOST = 'arm64' if platform.machine() in ('arm64', 'aarch64') else 'amd64'
 ARCH = {'x86_64': 'amd64', 'aarch64': 'arm64'}  # what Arch calls them
 
 
@@ -29,7 +30,7 @@ class Linux(release.Beside):
     def words(self):
         return (f'**Omarchy and Arch:** `curl -fsSL {SITE}/arch.sh | bash`. It updates with your system.\n\n'
                 f'**Ubuntu 24.04, Debian 13 and newer:** download `{self.debs["amd64"]}` below and open it. On an ARM computer, take `{self.debs["arm64"]}`. '
-                'To update, do the same with a newer one.')
+                'From then on, Hilltop updates with your system.')
 
     # Before anything is public
 
@@ -58,7 +59,13 @@ class Linux(release.Beside):
         recipe = (linux / 'arch/PKGBUILD').read_text().replace('@VERSION@', self.version)
         for cpu in CPUS: recipe = recipe.replace(f'@{cpu.upper()}@', sums[cpu])
         (self.out / 'PKGBUILD').write_text(recipe)
-        together(arch=self.arch, trial=self.trial)
+        # A flat APT repository fits in one persistent GitHub release, like pacman's.
+        run('docker', 'run', '--rm', '-v', f'{self.out}:/out', '-w', '/out',
+            f'hilltop-linux-build:{HOST}',
+            'sh', '-ec', 'apt-ftparchive packages . > Packages; apt-ftparchive -o APT::FTPArchive::Release::Origin=Hilltop release . > /tmp/Release; cp /tmp/Release .',
+            log=log('apt'))
+        self.arch()
+        self.trial()
 
     def arch(self):
         """Make the Arch packages from the files made here, sign them, and make the list that pacman reads."""
@@ -73,19 +80,23 @@ class Linux(release.Beside):
             cd /home/maker""" for arch, cpu in ARCH.items())
         run(*self.config['arch_key'], 'docker', 'run', '--rm', '-i', '--init', '--platform', 'linux/amd64', '-v', f'{self.out}:/out', 'archlinux:base-devel', 'bash', '-euc', f"""
             base64 -d | gpg --batch --import
+            gpg --batch --clearsign --output /out/InRelease /out/Release
             useradd -m maker; cd /home/maker{each}
             x86_64/pkg/hilltop/usr/bin/hilltop --help > /dev/null""", log=self.dir / 'arch.log')
-        say('the Arch packages are made and signed')
+        say('the Arch packages and APT index are signed')
 
     def package(self, arch): return f'hilltop-{self.version}-1-{arch}.pkg.tar.zst'
 
     def trial(self):
         """Install the package on a clean Ubuntu, open the app where nobody sees it, and wait until it has drawn something."""
-        cpu = 'arm64' if platform.machine() in ('arm64', 'aarch64') else 'amd64'
+        cpu = HOST
         # WebKit keeps web pages in a sandbox of its own, and can't make one inside a plain container.
         run('docker', 'run', '--rm', '--init', '--privileged', '--platform', f'linux/{cpu}', '-v', f'{self.out}:/out', 'ubuntu:24.04', 'bash', '-euc', f'''
             export DEBIAN_FRONTEND=noninteractive HILLTOP_HOME=/tmp/hilltop
             apt-get update -qq; apt-get install -y -qq --no-install-recommends /out/{self.debs[cpu]} dbus-daemon imagemagick xauth xvfb > /dev/null
+            sed 's|^URIs: .*|URIs: file:/out|' /etc/apt/sources.list.d/hilltop.sources > /tmp/trial.sources
+            apt-get -o Dir::Etc::sourcelist=/tmp/trial.sources -o Dir::Etc::sourceparts=- update --error-on=any
+            apt-cache -o Dir::Etc::sourcelist=/tmp/trial.sources -o Dir::Etc::sourceparts=- madison hilltop | grep -F '{self.version} | file:/out'
             hilltop --help > /dev/null
             xvfb-run -s "-screen 0 980x680x24" dbus-run-session -- bash -euc '
                 hilltop-desktop & app=$!
@@ -98,8 +109,25 @@ class Linux(release.Beside):
         say('the finished app installs on Ubuntu and opens')
 
     def offer(self):
+        names = self.stays('apt', 'Hilltop for Ubuntu and Debian', 'APT reads these files. Install the .deb from Hilltop’s website once.')
+        for name in self.debs.values():
+            if name not in names: run('gh', 'release', 'upload', 'apt', '-R', REPO, self.out / name)
+            self.check_apt(name)
+        for name in ('Packages', 'InRelease'):
+            run('gh', 'release', 'upload', 'apt', '-R', REPO, '--clobber', self.out / name)
+            self.check_apt(name)
+        # Keep the preceding release for machines with an older package list.
+        for cpu in CPUS:
+            old = [n for n in names if n.startswith('hilltop_') and n.endswith(f'_{cpu}.deb') and n != self.debs[cpu]]
+            for name in sorted(old, key=lambda n: tuple(map(int, n.split('_')[1].split('.'))))[:-1]:
+                run('gh', 'release', 'delete-asset', 'apt', name, '-R', REPO, '--yes')
+        say('Ubuntu and Debian have it')
         together(**{arch: lambda arch=arch: self.repository(arch) for arch in ARCH})
         say('Omarchy and Arch have it')
+
+    def check_apt(self, name):
+        if fetch(f'https://github.com/{REPO}/releases/download/apt/{name}') != (self.out / name).read_bytes():
+            raise Stop(f'{name} in the APT repository differs from the build.')
 
     def repository(self, arch):
         """Where pacman looks. First the package, then the list that names it."""

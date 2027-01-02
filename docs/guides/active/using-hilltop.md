@@ -200,7 +200,7 @@ sudo sed -i '/hilltop.conf/d' /etc/pacman.conf
 sudo rm -f /etc/pacman.d/hilltop.conf ~/.config/omarchy/hooks/pre-refresh-pacman.d/hilltop
 ```
 
-**Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Your system doesn’t look for newer ones, so get the next one the same way. **Settings → Updates** shows which version you have.
+**Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. If **Settings → Updates** still says to get new versions from the website, do that once more. The new package adds Hilltop’s signed APT repository. From then on, the app and command update with the rest of your system. Removing the package removes the repository too.
 
 On another Linux, use the [command](bring-an-agent.md#on-another-computer).
 

@@ -52,7 +52,7 @@ async function answer<T>(call: Promise<unknown>): Promise<T> {
   return cleaned(out)
 }
 
-export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean; version: string; byHand: boolean; update: Update }>('Begin')
+export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean; version: string; update: Update }>('Begin')
 /** How far along a newer Hilltop is, where Hilltop gets it itself. */
 export interface Update { state: 'off' | 'idle' | 'checking' | 'downloading' | 'ready' | 'current' | 'failed'; version?: string }
 export const onUpdate = (f: (u: Update) => void) => runtime.Events.On('update', e => f(e.data as Update))

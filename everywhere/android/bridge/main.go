@@ -129,7 +129,7 @@ func (r request) start() {
 	case "Begin":
 		r.reply(map[string]any{
 			"kept": shared.Kept(), "look": map[string]any{"theme": "", "dark": false, "round": 1},
-			"link": "", "front": active != nil, "version": appVersion, "byHand": false,
+			"link": "", "front": active != nil, "version": appVersion,
 			"update": updater.State(),
 		})
 		return

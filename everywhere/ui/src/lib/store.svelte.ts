@@ -50,7 +50,6 @@ class Store {
   sound = $state<Sound>('system')
   /** Which one this is. A copy built from source doesn't say. */
   version = ''
-  byHand = false
   readonly isWindows = navigator.userAgent.includes('Windows')
   update = $state.raw<hilltop.Update>({ state: 'off' })
   groups = $state.raw<ChatGroup[]>([])
@@ -219,8 +218,8 @@ class Store {
   #tried = new Promise<void>(done => (this.#hasTried = done))
 
   async begin() {
-    let { look, kept, link, front, version, byHand, update } = await hilltop.begin()
-    this.system = look; this.version = version; this.byHand = byHand; this.update = update
+    let { look, kept, link, front, version, update } = await hilltop.begin()
+    this.system = look; this.version = version; this.update = update
     const night = matchMedia('(prefers-color-scheme: dark)')
     const calm = matchMedia('(prefers-reduced-motion: reduce)')
     this.systemStill = calm.matches; calm.addEventListener('change', e => (this.systemStill = e.matches))
