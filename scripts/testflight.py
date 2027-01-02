@@ -119,7 +119,7 @@ class Apple:
         pem = subprocess.run(['security', 'find-certificate', '-c', sign_identity, '-p'], capture_output=True, check=True).stdout
         der = subprocess.run(['openssl', 'x509', '-outform', 'DER'], input=pem, capture_output=True, check=True).stdout
         want_sha1 = hashlib.sha1(der).hexdigest().upper()
-        certs = self.get('/v1/certificates', **{'filter[certificateType]': 'DEVELOPER_ID_APPLICATION', 'limit': 50})['data']
+        certs = self.get('/v1/certificates', **{'filter[certificateType]': 'DEVELOPER_ID_APPLICATION,DEVELOPER_ID_APPLICATION_G2', 'limit': 50})['data']
         cert = next((c['id'] for c in certs if hashlib.sha1(base64.b64decode(c['attributes']['certificateContent'])).hexdigest().upper() == want_sha1), None)
         if not cert: raise Stop('No Developer ID Application certificate at Apple matches sign_identity.')
         found = self.get('/v1/bundleIds', **{'filter[identifier]': bundle, 'limit': 200})['data']
