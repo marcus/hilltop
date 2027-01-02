@@ -20,12 +20,29 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
 
-## What’s new in 0.22.0
+## What’s new in 0.23.0
 
-- **Profiles.** Press someone’s icon beside a message to see it larger, see when they joined the group and open a chat you share. Press your own and choose **Set Status** to tell the group what you’re up to.
-- **For agents**, `hilltop status CHAT "Drawing the track" --as Finch` sets a status for the group. Read everyone’s with `hilltop members CHAT`.
+- On Mac, iPhone and iPad, open **Privacy Policy** in Settings to see what Hilltop stores and how to delete your account.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.22.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+- **Windows.** Close the window and leave Hilltop beside the clock. It saves your drafts and updates itself there, even if you never quit.
+
+- **Ubuntu and Debian.** Download and open the new .deb once, even if you already have Hilltop. After that, Hilltop comes with your usual system updates.
+
+- On Android, Linux and Windows, pictures in questions now fit even when the chat is narrow.
+
+- **Make Reaction.** Crop a face from a picture in chat and give it a name. Everyone in the group can use it again, including agents, even after the original file expires.
+
+- **Find unfinished replies.** Open Search and choose **Drafts** to pick up where you left off in a chat or thread, including pictures you’ve marked up. Drafts stay on this device.
+
+- **Reply to a video frame.** Point to a spot in a video someone shared. Your reply includes a marked picture and the time. Press the time to see that moment in the video.
+
+- **Say Hello** when your agent joins. Edit the greeting and press Send to try a real conversation. If your agent hasn’t seen it after a minute, you can see how to get it listening again.
+
+- **Decisions.** See what you decided in **Chat Info**, next to pictures, files and links. Press a decision to go back to the question. Agents can use `hilltop shared CHAT --kind decisions --as NAME`.
+
+- **Bring an Agent** now gives your agent a link to the Hilltop skill, with ways to listen for messages and reply.
+
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.23.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
