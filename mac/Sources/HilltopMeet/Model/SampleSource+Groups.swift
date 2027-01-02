@@ -39,7 +39,7 @@ extension SampleSource {
         }
         return changed(i)
     }
-    public func openChats(in group: ChatGroup.ID) throws -> [OpenChat] {
+    public func openChats(in group: ChatGroup.ID, local: Bool = false) throws -> [OpenChat] {
         try check()
         let general = circles[try groupIndex(group)].general
         return (list + elsewhere).filter { $0.group == group && $0.listed == true && $0.id != general }.map { chat in

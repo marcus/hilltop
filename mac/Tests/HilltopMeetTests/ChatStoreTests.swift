@@ -474,7 +474,7 @@ actor SlowList: ChatSource {
     nonisolated func events() -> AsyncStream<ChatEvent> { real.events() }
     func groups() async throws -> [ChatGroup] { let answer = await real.groups(); await wait(.groups); return answer }
     func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat { try await real.start(title, in: place, groupTitle: groupTitle, with: people, open: open) }
-    func openChats(in group: ChatGroup.ID) async throws -> [OpenChat] { try await real.openChats(in: group) }
+    func openChats(in group: ChatGroup.ID, local: Bool) async throws -> [OpenChat] { try await real.openChats(in: group, local: local) }
     func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) async throws -> [Message] { try await real.inside(chat, thread: thread, before: before, after: after, limit: limit) }
     func enter(_ chat: Chat.ID) async throws -> Chat { await wait(.enter); return try await real.enter(chat) }
     func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) async throws -> Chat { try await real.add(people, to: chat, sharingEverything: sharingEverything) }

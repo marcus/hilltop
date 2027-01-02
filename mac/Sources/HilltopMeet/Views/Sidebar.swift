@@ -51,7 +51,11 @@ struct Sidebar: View {
                             for _ in 0..<20 where !searching { searching = true; try? await Task.sleep(for: .milliseconds(10)) }
                             store.wantsSearch = false
                         }
-                    if !store.search.isEmpty {
+                    if store.search.isEmpty, !store.draftPlaces.isEmpty {
+                        Button("Drafts") { store.showsDrafts.toggle() }
+                            .buttonStyle(.plain).foregroundStyle(Color(theme.accent))
+                            .accessibilityValue(store.showsDrafts ? "Expanded" : "Collapsed")
+                    } else if !store.search.isEmpty {
                         Button { store.endSearch() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(theme.secondary)).contentShape(Rectangle()) }
                             .buttonStyle(.plain).help("Clear Search").accessibilityLabel("Clear Search")
                     }
@@ -62,6 +66,9 @@ struct Sidebar: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: collapsed ? 4 : 2) {
+                        if store.showsDrafts, !collapsed, !finds, !store.draftPlaces.isEmpty {
+                            DraftRows(store: store) { searching = false }
+                        }
                         if !finds {
                             ForEach(store.invitations) { asking in
                                 if collapsed { InvitationTile(store: store, invitation: asking) } else { InvitationRow(store: store, invitation: asking).padding(.horizontal, 12).padding(.vertical, 8) }
@@ -111,6 +118,9 @@ struct Sidebar: View {
                     .animation(motion.slide, value: store.invitations.map(\.id)).animation(motion.slide, value: store.asksAboutInvitations)
                     .padding(.horizontal, 8).padding(.bottom, 8)
                 }
+                .onChange(of: store.showsDrafts) { _, shown in if shown { proxy.scrollTo("drafts", anchor: .top) } }
+                .onChange(of: store.draftPlaces.isEmpty || collapsed) { _, hidden in if hidden { store.showsDrafts = false } }
+                .onChange(of: store.search) { _, words in if !words.isEmpty { store.showsDrafts = false } }
                 .focusable(interactions: .edit).focused($listFocused).focusEffectDisabled()
                 .onMoveCommand { way in
                     switch way {
@@ -144,6 +154,7 @@ struct Sidebar: View {
                 }.transition(motion.rise)
             }
         }
+        .task(id: store.missingDraftChats) { await store.findDraftChats() }
         .animation(motion.quick, value: store.update.isReady)
         .modifier(AsksToLeaveGroup(store: store, leaving: $leaving))
         .frame(width: collapsed ? Metrics.sidebarCollapsed : Metrics.sidebar).clipped().background(Color(theme.sidebar))

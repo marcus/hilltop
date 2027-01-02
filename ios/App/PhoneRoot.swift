@@ -62,6 +62,7 @@ private struct ChatList: View {
     /// What is on top of the list. The stack has its own copy. When it was worked out from the store each time, iOS sometimes missed what opened just as the list appeared.
     @State private var steps: [Step] = []
     @FocusState private var searching: Bool
+    @State private var showingSearch = false
     private var open: [Step] {
         guard let chat = store.selection else { return [] }
         return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
@@ -219,6 +220,18 @@ private struct ChatList: View {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     .listRowSeparator(.hidden).listRowBackground(ground)
             }
+            if showingSearch, !store.isSearching, !store.draftPlaces.isEmpty {
+                Button { store.showsDrafts.toggle() } label: {
+                    Label("Drafts", systemImage: "doc.text").foregroundStyle(Color(theme.accent))
+                }
+                .accessibilityValue(store.showsDrafts ? "Expanded" : "Collapsed")
+                .listRowSeparator(.hidden).listRowBackground(ground)
+                if store.showsDrafts {
+                    DraftRows(store: store) { showingSearch = false }
+                        .listRowSeparator(.hidden).listRowBackground(ground)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                }
+            }
             if !store.isSearching {
                 ForEach(store.invitations) { asks(InvitationRow(store: store, invitation: $0)) }
                 if store.asksAboutInvitations { asks(AskAboutInvitations(store: store)) }
@@ -279,7 +292,9 @@ private struct ChatList: View {
         .animation(motion.slide, value: lines.map(\.id)).animation(motion.slide, value: store.invitations.map(\.id)).animation(motion.slide, value: store.asksAboutInvitations)
         .overlay { if nothing { ContentUnavailableView.search(text: store.query) } }
         .navigationTitle("Hilltop").toolbarTitleDisplayMode(.inline)
-        .searchable(text: $store.search).searchFocused($searching)
+        .task(id: store.missingDraftChats) { await store.findDraftChats() }
+        .searchable(text: $store.search, isPresented: $showingSearch).searchFocused($searching)
+        .onChange(of: showingSearch) { _, shown in if !shown { store.showsDrafts = false } }
         .toolbar {
             // iOS shows nothing in the place of an inline large title, so this stands at its leading edge, and the plain title stays for VoiceOver and the way back.
             ToolbarItem(placement: .topBarLeading) { Wordmark().fixedSize().padding(.leading, isWide ? 8 : 0) }.sharedBackgroundVisibility(.hidden)

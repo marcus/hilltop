@@ -840,6 +840,56 @@ public final class ChatStore {
         if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
     }
 
+    // Open group chats can have drafts even if you haven't joined them. Look up only missing
+    // destinations in the local directory. Looking for drafts must never visit a chat.
+    func draftChat(_ id: Chat.ID) -> Chat? {
+        if let chat = chat(id) { return chat }
+        for group in groups where group.isActive {
+            if let open = openChats[group.id]?.first(where: { $0.id == id }) { return open.chat(in: group) }
+        }
+        return nil
+    }
+
+    var missingDraftChats: Set<Chat.ID> {
+        Set(keep.drafts.keys).union(keep.files.keys).reduce(into: Set<Chat.ID>()) { ids, place in
+            let id = Self.parts(place).chat
+            if draftChat(id) == nil, !isBlank(in: place) { ids.insert(id) }
+        }
+    }
+
+    func findDraftChats() async {
+        guard !missingDraftChats.isEmpty else { return }
+        for group in groups where group.isActive && !group.isAlone {
+            let prior = openChats[group.id]
+            let list = try? await source.openChats(in: group.id, local: true)
+            guard !Task.isCancelled else { return }
+            if let list, openChats[group.id] == prior { openChats[group.id] = list }
+            if missingDraftChats.isEmpty { return }
+        }
+    }
+
+    public var showsDrafts = false
+    var draftPlaces: [String] {
+        Set(keep.drafts.keys).union(keep.files.keys).filter { place in
+            draftChat(Self.parts(place).chat)?.canWrite == true && !isBlank(in: place)
+        }.sorted()
+    }
+
+    /// Choosing a chat normally can go to a question or restore another thread.
+    func resumeDraft(_ place: String) {
+        let (id, thread) = Self.parts(place)
+        guard let destination = draftChat(id), destination.canWrite, !isBlank(in: place) else { return }
+        if destination.isOpen { looking = destination }
+        going?.cancel(); goingTo = nil
+        endSearch()
+        showsInfo = false
+        pauseEdit(in: place)
+        // Enter only the requested thread, so another one isn't marked read on the way.
+        if selection != id { keep.threads[id] = thread }
+        show(id)
+        if let thread { openThread(thread) } else { closeThread(); asked += 1 }
+    }
+
     /// Opens a thread beside the chat, with its message box ready.
     public func openThread(_ id: Message.ID) { openThread(id, answering: nil) }
     func openThread(_ id: Message.ID, answering: Author?) {

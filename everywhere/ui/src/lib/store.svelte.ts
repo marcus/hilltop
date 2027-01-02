@@ -5,7 +5,7 @@ import { attachmentOf, sending, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
-import { aloneID, chatsInGroup, chatsOf, directWith, emptyNewChat, emptyNewGroup, everyGroup, isAlone, isGeneral, isNewChatEmpty, isNewChatReady, isNewGroupEmpty, knownPeople, memberAddress, myAgentsOutside, onlyChat, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
+import { aloneID, canWrite, chatsInGroup, chatsOf, directWith, emptyNewChat, emptyNewGroup, everyGroup, isAlone, isGeneral, isNewChatEmpty, isNewChatReady, isNewGroupEmpty, isOpenChat, knownPeople, memberAddress, myAgentsOutside, onlyChat, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
 import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
@@ -648,6 +648,46 @@ class Store {
   #dismissModals() {
     this.startingIn = undefined; this.grouping = false; this.adding = undefined; this.browsingIn = undefined; this.memberPage = undefined; this.leavingGroup = undefined; this.deleting = undefined
     this.helping = false; this.menu = undefined; this.selecting = undefined
+  }
+  draftChat(id: string) {
+    const chat = this.chat(id)
+    if (chat) return chat
+    for (const group of this.groups.filter(isActive)) {
+      const open = this.openChats.get(group.id)?.find(o => o.id === id)
+      if (open) return openChatAsChat(open, group)
+    }
+  }
+
+  // A reply can be waiting in an open chat you haven't joined. Only consult the local directory.
+  async findDraftChats(missing: Set<string>, signal: AbortSignal) {
+    for (const group of this.groups.filter(isActive)) {
+      if (!missing.size || signal.aborted) break
+      const prior = this.openChats.get(group.id)
+      const list = await hilltop.run<OpenChat[]>(['browse', group.id, '--local']).catch(() => undefined)
+      if (list && !signal.aborted && this.openChats.get(group.id) === prior) {
+        this.openChats.set(group.id, list)
+        for (const chat of list) missing.delete(chat.id)
+      }
+    }
+  }
+
+  /** Skip the usual jump to an unanswered question or a different thread. Keep any edit for later. */
+  resumeDraft(place: string) {
+    const [id, thread] = parts(place)
+    const chat = this.draftChat(id)
+    if (!chat || !canWrite(chat) || this.isBlank(place)) return
+    this.#going++
+    delete this.editing[place]
+    if (this.selection !== id) {
+      if (thread) this.threads[id] = thread
+      else delete this.threads[id]
+    }
+    const group = this.groupOf(chat)
+    if (isOpenChat(chat) && group && this.looking?.id !== id) this.visitOpen(chat, group)
+    else this.show(id)
+    if (thread) this.openThread(thread)
+    else { this.closeThread(); this.asked++ }
+    this.keep()
   }
   /** Opens a chat from the list. If it asks you something and nothing else in it is new, that is where it opens. */
   openFromList(id: string) {

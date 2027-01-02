@@ -4,6 +4,48 @@ import XCTest
 @MainActor final class JourneyTests: XCTestCase {
     private lazy var app = XCUIApplication()
 
+    func testFindDrafts() throws {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "waiting-thread"
+        app.launch()
+        let reply = app.textViews["reply"], message = app.textViews["message"]
+        appears(reply, "the thread")
+        appears(element("Remove corner.png"), "the waiting picture")
+        back()
+        tap(message)
+        message.typeText("Try the shorter course")
+        backToList()
+        tap(app.searchFields.firstMatch)
+        tap(app.buttons["Drafts"])
+        let picture = element("4 files")
+        appears(picture, "the picture-only draft")
+        keep("drafts")
+        tap(picture)
+        appears(reply, "the original thread")
+        appears(element("Remove corner.png"), "the picture is still there")
+        tap(reply)
+        reply.typeText("The last bend")
+        back()
+        XCTAssertEqual(message.stringValue, "Try the shorter course")
+        backToList()
+        tap(app.searchFields.firstMatch)
+        tap(app.buttons["Drafts"])
+        tap(element("The last bend"))
+        appears(reply, "the edited reply")
+        XCTAssertEqual(reply.stringValue, "The last bend")
+        keep("resumed")
+        tap(app.buttons["Send"])
+        appears(element("The last bend"), "the sent reply")
+        back()
+        backToList()
+        tap(app.searchFields.firstMatch)
+        tap(app.buttons["Drafts"])
+        XCTAssertFalse(element("The last bend").exists)
+        tap(element("Try the shorter course"))
+        appears(message, "the chat")
+        XCTAssertEqual(message.stringValue, "Try the shorter course")
+    }
+
     func testSayHello() throws {
         continueAfterFailure = false
         app.launchEnvironment["HILLTOP_SCENE"] = "hello"

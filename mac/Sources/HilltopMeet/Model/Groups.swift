@@ -121,7 +121,7 @@ public protocol GroupSource: Sendable {
     /// Starts a chat in a group. In a chat outside any group, that chat becomes one first, and `groupTitle` names it if it has no name.
     /// One person and no title is the direct chat with them, which may be there already.
     func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat
-    func openChats(in group: ChatGroup.ID) async throws -> [OpenChat]
+    func openChats(in group: ChatGroup.ID, local: Bool) async throws -> [OpenChat]
     /// What was said in an open chat you aren't in. It comes from the server each time, and nobody is told.
     func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) async throws -> [Message]
     func enter(_ chat: Chat.ID) async throws -> Chat
@@ -149,7 +149,7 @@ extension CommandSource {
             + people.flatMap { ["--with", $0.address] } + (title.isEmpty ? [] : ["--", title]))
         return chat.printable
     }
-    public func openChats(in group: ChatGroup.ID) async throws -> [OpenChat] { let found: [OpenChat] = try await run(["browse", group]); return found.map(\.printable) }
+    public func openChats(in group: ChatGroup.ID, local: Bool) async throws -> [OpenChat] { let found: [OpenChat] = try await run(["browse", group] + (local ? ["--local"] : [])); return found.map(\.printable) }
     public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, after: Int64?, limit: Int) async throws -> [Message] {
         var args = ["messages", chat, "--limit", "\(limit)"]
         if let thread { args += ["--thread", thread] }

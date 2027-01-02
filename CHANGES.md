@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Find unfinished replies.** Open Search and choose **Drafts** to pick up where you left off in a chat or thread, including pictures you’ve marked up. Drafts stay on this device.
+
 - **Reply to a video frame.** Point to a spot in a video someone shared. Your reply includes a marked picture and the time. Press the time to see that moment in the video.
 
 - **Say Hello** when your agent joins. Edit the greeting and press Send to try a real conversation. If your agent hasn’t seen it after a minute, you can see how to get it listening again.

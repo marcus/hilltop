@@ -256,7 +256,7 @@ extension ChatStore {
     func browse(_ group: ChatGroup.ID) { cover { browsingIn = group } }
     func refreshOpenChats(_ group: ChatGroup.ID) async {
         guard let now = self.group(group), now.isActive, !now.isAlone else { return }
-        do { openChats[group] = try await source.openChats(in: group) } catch { if browsingIn == group || groupPage == group || showsGroup { problem = ChatProblem.of(error).message } }
+        do { openChats[group] = try await source.openChats(in: group, local: false) } catch { if browsingIn == group || groupPage == group || showsGroup { problem = ChatProblem.of(error).message } }
     }
     /// All chats of a group that you can open or join, General first.
     func listed(in group: ChatGroup) -> [GroupRoom] {

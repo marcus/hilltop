@@ -70,3 +70,87 @@ struct FoundNote: View {
         return found.more ? "These are the newest. Add a word to find older ones." : nil
     }
 }
+
+/// Nothing from these rows goes to the search command. Only the thread's author may need a local lookup.
+struct DraftRows: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore
+    let close: () -> Void
+
+    var body: some View {
+        Text("On this device").font(theme.type.detail).foregroundStyle(Color(theme.secondary))
+            .frame(maxWidth: .infinity, alignment: .leading).id("drafts")
+            #if os(macOS)
+            .padding(.horizontal, 12)
+            #endif
+        ForEach(store.draftPlaces, id: \.self) { place in
+            let (id, thread) = ChatStore.parts(place)
+            if let chat = store.draftChat(id) {
+                Button {
+                    close()
+                    store.resumeDraft(place)
+                } label: {
+                    DraftRow(store: store, chat: chat, place: place, thread: thread)
+                        #if os(macOS)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        #endif
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+private struct DraftRow: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, chat: Chat, place: String, thread: String?
+    @State private var author: Author?
+    @State private var thumbnail: CGImage?
+
+    var body: some View {
+        let files = store.waiting(in: place)
+        let line = store.keep.drafts[place]?.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isNewline).first
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text([chat.title, store.groupTitle(beside: chat)].compactMap { $0 }.joined(separator: " · "))
+                    .font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.ink)).lineLimit(2)
+                if thread != nil {
+                    Text(author.map { $0.isMe ? "Your thread" : "Thread with " + $0.name } ?? "Thread")
+                        .font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(2)
+                }
+                if let line {
+                    Text(String(line).printable()).font(theme.type.secondaryText).foregroundStyle(Color(theme.ink)).lineLimit(2)
+                }
+                if let first = files.first {
+                    Label(files.count == 1 ? first.name.printable() : "\(files.count) files", systemImage: "paperclip")
+                        .font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let file = files.first(where: { $0.width != nil }) {
+                Color(theme.code).frame(width: 52, height: 52)
+                    .overlay {
+                        if let picture = store.files.images[file.id] ?? thumbnail {
+                            Image(decorative: picture, scale: 1).resizable().scaledToFit()
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .task(id: file.id) {
+                        thumbnail = nil
+                        let image = await FileShelf.read(store.place(file).path, atMost: 156)
+                        if !Task.isCancelled { thumbnail = image }
+                    }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .task(id: place) {
+            guard let thread else { return }
+            author = store.messages[place]?.first?.from ?? store.messages[chat.id]?.first { $0.id == thread }?.from
+            if author == nil, chat.isActive {
+                let root = try? await store.source.messages(chat.id, thread: thread, before: nil, limit: 1).first
+                if !Task.isCancelled { author = root?.from }
+            }
+        }
+    }
+}

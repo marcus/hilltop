@@ -500,6 +500,17 @@ import Testing
         #expect(none.openChats["g-kart"] == [])
     }
 
+    @Test func draftsInAnOpenChatDoNotJoinIt() async {
+        let store = await loaded(Sample.groups())
+        store.keep.drafts["trailer"] = "Cut before the turn."
+        await store.findDraftChats()
+        #expect(store.draftPlaces.contains("trailer"))
+        #expect(store.looking == nil)
+        store.resumeDraft("trailer")
+        #expect(store.selected?.isOpen == true && store.selected?.id == "trailer")
+        #expect(!store.chats.contains { $0.id == "trailer" })
+    }
+
     @Test func lookingInsideAgainShowsEverythingSince() async throws {
         let source = Sample.groups(), store = await loaded(source)
         store.show("sound"); await store.reload("sound")

@@ -1,6 +1,16 @@
-import { isMe } from './chats.ts'
+import { isBlankDraft, isMe, parts } from './chats.ts'
+import { canWrite } from './groups.ts'
 import { blocks } from './markdown.ts'
 import type { Author, Chat, Message } from './types.ts'
+
+/** Only existing composers on this device. A picture can be the entire draft. */
+export function draftPlaces(drafts: Record<string, string>, named: Record<string, string>, waiting: Record<string, unknown[]>, chat: (id: string) => Chat | undefined) {
+  return [...new Set([...Object.keys(drafts), ...Object.keys(waiting)])].sort().flatMap(place => {
+    const [id, thread] = parts(place), c = chat(id)
+    if (!c || !canWrite(c) || (!waiting[place]?.length && isBlankDraft(drafts[place], named[place]))) return []
+    return [{ place, chat: c, thread }]
+  })
+}
 
 /** What a search found in the messages on this computer, newest first. `more` says there are older ones. */
 export interface Found { messages: FoundMessage[]; more: boolean }

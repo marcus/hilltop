@@ -74,7 +74,7 @@ extension ChatStore {
     }
     /// Clears the field. The keyboard goes back to the message box.
     func endSearch() {
-        search = ""; picked = nil; browsing = false
+        search = ""; picked = nil; showsDrafts = false; browsing = false
         if unfoldedToSearch { unfoldedToSearch = false; keep.sidebarCollapsed = true }
     }
 

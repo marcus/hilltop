@@ -4,12 +4,14 @@
 </script>
 
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
+  import { getAbortSignal, tick, untrack } from 'svelte'
   import { closes } from '../lib/back'
-  import { brief, isActive, isUnread, preview } from '../lib/chats'
+  import { brief, isActive, isUnread, parts, preview, sharePlace } from '../lib/chats'
   import { pulls, type Pull } from '../lib/finger'
   import { said } from '../lib/markdown'
-  import { matching } from '../lib/found'
+  import { draftPlaces, matching } from '../lib/found'
+  import { files } from '../lib/files.svelte'
+  import DraftRow from './DraftRow.svelte'
   import { search } from '../lib/found.svelte'
   import { countLine, groupLetters, isGeneral, isListed, isOpenChat, roomsIn, sidebarLines, type ChatLine } from '../lib/groups'
   import { picture } from '../lib/icons'
@@ -37,6 +39,20 @@
   // While you search, the row Enter goes to is marked, and not the chat that is open.
   const finds = $derived(!!search.query && !small)
   const searchChats = $derived(search.chats)
+  const drafts = $derived(draftPlaces(store.drafts, store.named, files.waiting, id => store.draftChat(id)))
+  const missing = $derived([...new Set([...Object.keys(store.drafts), ...Object.keys(files.waiting)].map(p => parts(p)[0]))]
+    .filter(id => id !== sharePlace && !store.draftChat(id)).sort().join('/'))
+  $effect(() => {
+    if (!missing || !store.groups.length) return
+    const signal = getAbortSignal()
+    untrack(() => void store.findDraftChats(new Set(missing.split('/')), signal))
+  })
+  let expanded = $state(false)
+  $effect(() => { if (small || search.words || !drafts.length) expanded = false })
+  function resume(place: string) {
+    expanded = false; search.clear(); info.close()
+    store.resumeDraft(place)
+  }
   const lines = $derived.by((): ChatLine[] => {
     if (finds) return searchChats.map(chat => ({ kind: 'chat', id: chat.id, chat, group: store.groupOf(chat) }))
     const all = sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking)
@@ -160,7 +176,10 @@
     <div class="find" onpointerdown={e => { if (e.target !== field && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); field?.focus() } }}>
       <Glyph name="search" size={phone ? 18 : 15} />
       <input bind:this={field} bind:value={search.words} onkeydown={typing} placeholder="Search" aria-label="Search" role="searchbox" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-controls="rows" aria-activedescendant={finds && search.pick ? 'row-' + search.pick : undefined} />
-      {#if search.words}<button onclick={leave} aria-label="Clear Search" title="Clear Search"><Glyph name="clear" size={phone ? 20 : 15} /></button>{/if}
+      {#if search.words}<button onclick={leave} aria-label="Clear Search" title="Clear Search"><Glyph name="clear" size={phone ? 20 : 15} /></button>
+      {:else if drafts.length}
+        <button class="drafts" aria-expanded={expanded} onclick={() => { expanded = !expanded; if (expanded && rows) rows.scrollTop = 0 }}>Drafts</button>
+      {/if}
     </div>
 {/snippet}
 <nav aria-label="Chats" class={{ small, alone }} inert={away}>
@@ -175,6 +194,12 @@
   {#if !small}{@render find()}{/if}
   {/if}
   <div class="rows" id="rows" bind:this={rows} onscroll={unname} {@attach phone && pulls('.row, .ghead[data-chat]', pull)}>
+    {#if expanded && !finds && !small && drafts.length}
+      <h2 class="heading">On this device</h2>
+      {#each drafts as draft (draft.place)}
+        <button class="row found" onclick={() => resume(draft.place)}><DraftRow {...draft} /></button>
+      {/each}
+    {/if}
     {#if !finds}
       {#each store.invitations as inv (inv.id)}
         {const title = $derived(invitationTitle(inv))}{const line = $derived(invitationLine(inv))}
@@ -328,6 +353,7 @@
   .top { height: var(--header); flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px; }
   .find { flex: none; min-height: 32px; display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 12px; border-radius: var(--pill); background: var(--field); color: var(--secondary); }
   .you { flex: none; margin-right: auto; border-radius: 50%; } .you img { width: 36px; height: 36px; } .you:active { transform: scale(0.96); }
+  .find button.drafts { width: auto; margin-right: 0; padding: 0 4px; color: var(--accent); font-size: var(--t-control); font-weight: 500; }
   .find:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
   .find input { flex: 1; min-width: 0; height: 32px; color: var(--ink); user-select: text; -webkit-user-select: text; }
   .find button { width: 24px; height: 24px; flex: none; margin-right: -4px; display: grid; place-items: center; } .find button:hover { color: var(--ink); }

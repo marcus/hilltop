@@ -12,6 +12,31 @@ import XCTest
         for _ in 0..<300 where store.found == nil && store.searchProblem == nil { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
+    func testDraftPlacesReopenTheRightBoxWithoutDiscardingAnEdit() async throws {
+        let store = await ready()
+        let root = try XCTUnwrap(store.chat("kart")?.last?.threadID)
+        let place = ChatStore.place("kart", root)
+        store.keep.drafts = ["kart": "One more lap", place: "@Finch ", "Mika": "  ", "gone": "Old"]
+        store.keep.named[place] = "@Finch"
+        XCTAssertEqual(store.draftPlaces, ["kart"])
+        let picture = WaitingFile(name: "Corner.png", size: 10, width: 30, height: 20)
+        store.keep.files[place] = [picture]
+        store.keep.edits[place] = Edit(message: "earlier", text: "Keep my correction")
+        store.selection = "Mika"
+        store.keep.threads["kart"] = "other"
+        XCTAssertEqual(store.draftPlaces, ["kart", place])
+        store.resumeDraft(place)
+        XCTAssertEqual(store.openPlace, place)
+        XCTAssertEqual(store.waiting(in: place), [picture])
+        XCTAssertEqual(store.keep.unsaved[place]?.first?.text, "Keep my correction")
+        store.resumeDraft("kart")
+        XCTAssertEqual(store.selection, "kart")
+        XCTAssertNil(store.thread)
+        XCTAssertEqual(store.keep.drafts["kart"], "One more lap")
+        store.keep.files[place] = nil
+        XCTAssertEqual(store.draftPlaces, ["kart"])
+    }
+
     func testReturnOpensTheChatAndAMessageKeepsTheResults() async throws {
         let store = await ready()
         store.selection = "Mika"
