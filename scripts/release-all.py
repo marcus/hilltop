@@ -33,6 +33,7 @@ def rehearsal(commit):
 
 
 def release_all(how, dry, only):
+    if only == []: raise Stop("Name at least one app to retry.")
     results = {}
     with contextlib.ExitStack() as stack:
         tree = ROOT

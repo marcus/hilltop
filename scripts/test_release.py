@@ -11,6 +11,14 @@ coordinator = importlib.import_module("release-all")
 
 
 class AllApps(unittest.TestCase):
+    def test_empty_retry_never_becomes_a_full_release(self):
+        # Keep --only even with no arguments, so argparse rejects it.
+        cmd = subprocess.check_output(['make', '-n', 'release-all', 'ONLY='], cwd=release.ROOT, text=True)
+        self.assertIn('--only', cmd.split())
+        with patch.object(coordinator, 'launch') as build:
+            with self.assertRaises(release.Stop): coordinator.release_all('patch', False, [])
+            build.assert_not_called()
+
     def test_rehearsal_uses_the_new_version_and_continues_after_a_failure(self):
         calls = []
         def build(tree, platform, how, dry):
@@ -264,6 +272,22 @@ class Linux(unittest.TestCase):
         self.assertEqual(sorted(self.arch['arch-aarch64']), sorted(['hilltop.db', 'hilltop.files', *(f'hilltop-{v}-1-aarch64.pkg.tar.zst{sig}' for v in ('1.2.3.1', '1.3.0') for sig in ('', '.sig'))]))
         self.assertEqual(self.arch['arch-x86_64']['hilltop.db'], b'hilltop.db 1.3.0')
 
+    def test_resuming_an_old_version_leaves_both_repositories_alone(self):
+        old = linux.Linux(self.config, self.release())
+        current = self.release()
+        with self.assertRaisesRegex(release.Stop, 'superseded'): old.publish()
+        self.assertFalse(old.can_resume)
+        self.assertEqual(self.arch['apt']['InRelease'], f'InRelease {current}'.encode())
+        self.assertEqual(self.arch['arch-aarch64']['hilltop.db'], f'hilltop.db {current}'.encode())
+
+    def test_conflict_has_no_resume_hint(self):
+        made = linux.Linux(self.config)
+        made.prepare(None, False)
+        with (self.here / 'everywhere/linux/version.env').open('a') as f: f.write('# changed during build\n')
+        self.commit()
+        with self.assertRaisesRegex(release.Stop, 'main changed'): made.publish()
+        self.assertFalse(made.can_resume)
+
     def test_what_waits_for_the_release_is_out_of_sight(self):
         for page in release.Beside.pages:
             text = (release.ROOT / page).read_text()
@@ -366,6 +390,7 @@ class Android(unittest.TestCase):
         first = android.Android(self.config)
         first.prepare(None, False)
         with self.assertRaisesRegex(release.Stop, 'Network cut'): first.publish()
+        self.assertTrue(first.can_resume)
         self.assertIn('android-v1.2.3', self.releases)
         self.assertNotIn('newest.json', self.releases.get('android', {}))
 

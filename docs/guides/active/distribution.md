@@ -13,7 +13,7 @@ When a public release is approved, `make release-all V=minor` publishes the Mac 
 Progress goes to standard error. Standard output is one JSON object with a result for each attempted platform. The command exits with an error if any failed.
 
 - If a result includes `resume`, run that command to finish publishing the same build. After finishing a stopped Mac release, run `make release-all ONLY="linux windows android testflight"`.
-- To retry a failed build, name just the apps you need, for example `make release-all ONLY="windows android"`. This builds from the current Mac version and leaves completed platforms alone.
+- To retry a failed build, name just the apps you need, for example `make release-all ONLY="windows android"`. This builds from the current Mac version and leaves completed platforms alone. An empty `ONLY` stops before any build starts. Once a newer version of an app has landed, its older releases can no longer replace its update feed.
 
 ## Release
 

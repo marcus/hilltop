@@ -5,7 +5,6 @@
 
   const isAndroid = navigator.userAgent.includes('Android')
 
-  // The same words as AppUpdate.swift, but an update goes in when Hilltop quits.
   const says = $derived.by(() => {
     const { state, version } = store.update
     switch (state) {

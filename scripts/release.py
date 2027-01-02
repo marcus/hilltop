@@ -172,6 +172,8 @@ def android_fingerprints(config):
 class Release:
     """The Mac's release."""
     tags, title, written = 'v', 'Hilltop', WRITTEN
+    system = ''
+    can_resume = False
 
     def __init__(self, config, version=None):
         self.config, self.work = config, Path(config['work_dir']).expanduser()
@@ -307,19 +309,24 @@ class Release:
     def link(self, name): return f'https://github.com/{REPO}/releases/download/{self.tag}/{name}'
 
     def publish(self):
+        self.can_resume = False
         commit, base = self.record['commit'], self.record['base']
         if self.record['dry_run']: raise Stop('That was a dry run. Run a release without --dry-run.')
         run('git', 'fetch', '-q', '--tags', 'origin')
         if not run('git', 'cat-file', '-t', commit, ok=True): raise Stop('The release commit is missing from this checkout.')
         main = self.join_main(commit, base)
+        self.can_resume = True
+        self.distribute(commit, main)
+        self.check()
+        self.drop(f'release/{self.tag}')
+        self.tidy()
+
+    def distribute(self, commit, main):
         self.server(commit)
         self.github(commit)
         if main: run('git', 'push', '-q', 'origin', f'{main}:refs/heads/main'); say('main is up to date')
         self.tap()
         self.website(commit)
-        self.check()
-        self.drop(f'release/{self.tag}')
-        self.tidy()
 
     def tidy(self):
         """Keep the last two."""
@@ -329,7 +336,13 @@ class Release:
     def join_main(self, commit, base):
         """What main should become. Other work may have landed while the tests ran."""
         now = run('git', 'rev-parse', 'origin/main')
-        if not run('git', 'rev-list', '--max-count=1', f'{now}..{commit}'): return None
+        if not run('git', 'rev-list', '--max-count=1', f'{now}..{commit}'):
+            # A previous attempt already merged. Only the current release may replace a feed.
+            path = f'everywhere/{self.system}/version.env' if self.system else 'packaging/macos/version.env'
+            key = f'HILLTOP_{self.system.upper()}_VERSION' if self.system else 'HILLTOP_VERSION'
+            if f'{key}={self.version}' not in run('git', 'show', f'{now}:{path}').splitlines():
+                raise Stop(f'{self.tag} has been superseded. Leave the current release in place.')
+            return None
         if now == base: return commit
         clash = self.written & set(run('git', 'diff', '--name-only', base, now).splitlines())
         if clash: raise Stop(f'main changed {", ".join(sorted(clash))} while this ran. Nothing is public yet. Run the release again to include it.')
@@ -409,7 +422,7 @@ def show(text, system):
 class Beside(Release):
     """The app for another system. It has the Mac's version, so people can compare, and goes out in its own time.
     When that version is already out there, a fourth number counts on: 0.17.0, 0.17.0.1, 0.17.0.2."""
-    system, pages = '', ('README.md', 'docs/guides/active/using-hilltop.md', 'docs/guides/active/bring-an-agent.md')
+    pages = ('README.md', 'docs/guides/active/using-hilltop.md', 'docs/guides/active/bring-an-agent.md')
 
     def __init__(self, config, version=None):
         self.mac = Release(config)
@@ -434,19 +447,11 @@ class Beside(Release):
 
     # Publishing. Each step looks first, so running it again is safe.
 
-    def publish(self):
-        commit, base = self.record['commit'], self.record['base']
-        if self.record['dry_run']: raise Stop('That was a dry run. Run a release without --dry-run.')
-        run('git', 'fetch', '-q', '--tags', 'origin')
-        if not run('git', 'cat-file', '-t', commit, ok=True): raise Stop('The release commit is missing from this checkout.')
-        main = self.join_main(commit, base)
+    def distribute(self, commit, main):
         self.github(commit, '--latest=false')  # GitHub's “latest” stays the Mac's
         if main: run('git', 'push', '-q', 'origin', f'{main}:refs/heads/main'); say('main is up to date')
         self.offer()
         self.website()
-        self.check()
-        self.drop(f'release/{self.tag}')
-        self.tidy()
 
     def stays(self, tag, title, notes):
         """The files in a GitHub release that stays at one address, for programs that look there."""
@@ -477,7 +482,7 @@ def main(kind=Release, about=__doc__):
     ask.add_argument('--dry-run', action='store_true')
     ask.add_argument('--resume', metavar='X.Y.Z')
     a = ask.parse_args()
-    recovery = {}
+    release = None
     if a.how not in ('patch', 'minor', 'major') and not re.fullmatch(r'\d+\.\d+\.\d+', a.how): ask.error('say patch, minor, major or a version such as 0.9.0')
     try:
         if not CONFIG.exists(): raise Stop(f'Put the signing and publishing settings in {CONFIG}. The distribution guide lists them.')
@@ -486,16 +491,16 @@ def main(kind=Release, about=__doc__):
         if a.resume:
             if not (release.dir / 'release.json').exists(): raise Stop(f'There is no finished build of {a.resume} here.')
         else: release.prepare(a.how, a.dry_run)
-        if not a.dry_run:
-            if not release.record['dry_run']:
-                recovery = {'resume': f'python3 -B scripts/{Path(sys.argv[0]).name} --resume {release.version}'}
-            release.publish()
+        if not a.dry_run: release.publish()
         print(json.dumps({'ok': True, 'version': release.version, 'commit': release.record['commit'], 'published': not a.dry_run, 'files': str(release.out),
                           'seconds': int(time.monotonic() - started), **({} if a.dry_run else {'notes': f'https://github.com/{REPO}/releases/tag/{release.tag}'})}))
     except (Stop, KeyboardInterrupt) as e:
         stop_children()
         e = causes[0] if causes else e
-        print(json.dumps({'ok': False, 'problem': str(e) or 'Stopped.', **recovery}, ensure_ascii=False)); sys.exit(1)
+        result = {'ok': False, 'problem': str(e) or 'Stopped.'}
+        if release and release.can_resume:
+            result['resume'] = f'python3 -B scripts/{Path(sys.argv[0]).name} --resume {release.version}'
+        print(json.dumps(result, ensure_ascii=False)); sys.exit(1)
 
 
 if __name__ == '__main__': main()
