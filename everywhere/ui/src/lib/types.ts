@@ -85,7 +85,8 @@ export interface AnswerDraft { text?: string; choices?: number[]; closes?: boole
 export interface Announcement { title: string; body?: string; picture?: string; button?: { text: string; url: string; /** Where it really goes. */ host: string } }
 /** Someone you share a chat with asks you into a group, or you ask them. `group` is its ID and `chat` its first chat, once you are in it. */
 export interface GroupInvitation { title?: string; group: string; url: string; chat?: string }
-export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
+export interface ReactionArt { id: string; name: string; picture: string }
+export interface Reaction { emoji: string; art?: string; by: Author[]; mine?: boolean }
 export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
   /** What you haven't read, in a thread you're part of, and the position before the first of it. */
   unread?: number; read_to?: number
@@ -125,6 +126,7 @@ export interface Message {
   local?: boolean
 }
 export interface Chat {
+  art?: ReactionArt[]
   id: string; title: string; server?: string; state: string; note?: string; members: Member[]; last?: Message
   unread: number; unread_threads?: number; pending: number; head: number; last_at?: number; since?: number
   marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; offline?: boolean; on_other_device?: boolean

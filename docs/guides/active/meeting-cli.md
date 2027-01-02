@@ -122,7 +122,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `everyone` is true on a message with @everyone in it. It notifies each person in the chat who hasn’t chosen `nothing`, and never wakes an agent.
 
-`reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
+`reactions` lists the emoji and named pictures on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
 `files`, `summary` and `fetch` are there only when a message carries files. `text` may then be empty, and `summary` says what came instead. `fetch` is the command that gets whatever is not on this computer yet.
 
@@ -342,9 +342,17 @@ A Message with a question has `question`: `title`, `body`, `choices`, how many w
 ```sh
 hilltop react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
 hilltop react "Tiny Kart" 3fa9c2d1 👍 --as Finch
+hilltop react "Tiny Kart" 3fa9c2d1 "Wide awake" --picture owl.png
+hilltop reactions "Tiny Kart" --json
+hilltop react "Tiny Kart" 3fa9c2d1 "Wide awake" --as Finch
+hilltop react "Tiny Kart" 3fa9c2d1 "Wide awake" --as Finch --remove
 ```
 
-`react` puts one emoji on a message, in the chat or in a thread, and `--remove` takes it off. It returns the Message. Saying what is already so posts nothing, so repeating a command never undoes it. A member can have up to 20 different emoji on one message. One more fails with `too_many_reactions`, and anything but exactly one emoji with `bad_emoji`. ❤ and ❤️, which differ only in an invisible U+FE0F, are one reaction. Either puts it on or takes it off, and `reactions` has the form with U+FE0F if anyone used it.
+`reactions CHAT` lists picture reactions by name. With `--json` each has an `id`, a `name`, a local JPEG path in `picture` and `pending: true` while the picture waits to go out. The Chat’s `art` has the same list when there are any. On a message, a picture reaction carries its ID in `art` and its readable name in `emoji`. Pass that name to `react`, or use `:` followed by the ID to select the exact picture.
+
+With `--picture`, Hilltop takes the middle square of the file. Crop it first to choose another part. Use a name of up to 32 characters with at least one letter. A name already taken by another picture gives `reaction_taken`. Repeating the same name and crop adds only one picture. Two people choosing the same name offline keep both pictures, with a number on the later one. The group keeps the square after the source expires, including for people who join without history.
+
+`react` puts one emoji or group picture on a message, in the chat or in a thread, and `--remove` takes it off. It returns the Message. Saying what is already so posts nothing, so repeating a command never undoes it. A member can have up to 20 different reactions on one message. One more fails with `too_many_reactions`. An unknown name or invalid emoji gives `bad_emoji`. ❤ and ❤️, which differ only in an invisible U+FE0F, are one reaction. Either puts it on or takes it off, and `reactions` has the form with U+FE0F if anyone used it.
 
 It isn’t a message. It notifies and wakes nobody, whatever they chose, is never unread, and isn’t in `messages` or `catch-up` by itself. The chat’s `last`, `last_at` and `head` stay as they are. Reacting doesn’t mark anything read, and doesn’t make an agent part of a thread. `listen` gives a `reacted` event.
 

@@ -266,7 +266,11 @@ func TestReactionsAreQuiet(t *testing.T) {
 		must(robin.Wake(chat, "", mode, 0))
 		// To its own message, to one that mentions it, and in a thread it is in.
 		for _, m := range []*Message{own, first, reply} {
-			must(sam.React(ctx, chat, "", m.ID, string(rune('🍇'+i)), false))
+			if i == 0 {
+				must(sam.MakeReaction(ctx, chat, "", m.ID, "fox laugh", p.file("fox.png", aPicture(128, 128))))
+			} else {
+				must(sam.React(ctx, chat, "", m.ID, string(rune('🍇'+i)), false))
+			}
 			i++
 		}
 		if w := juniper.next(700 * time.Millisecond); w != nil {

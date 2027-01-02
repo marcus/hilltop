@@ -414,7 +414,7 @@ actor SlowList: ChatSource {
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: id, preview: preview) }
     func preview(_ text: String, typing: Bool) async throws -> LinkPreview? { await real.preview(text, typing: typing) }
     func answer(_ answer: Answer) async throws -> Message { try await real.answer(answer) }
-    func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message { try await real.react(emoji, to: message, in: chat, remove: remove) }
+    func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool, picture: URL?) async throws -> Message { try await real.react(emoji, to: message, in: chat, remove: remove, picture: picture) }
     func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message { try await real.answer(question: question, in: chat, with: response) }
     func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message { try await real.close(question: question, in: chat, with: response) }
     func delete(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.delete(message, in: chat) }

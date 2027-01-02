@@ -53,6 +53,11 @@ struct PhonePictures: View {
                 ToolbarItem(placement: .topBarLeading) {
                     if let shown { Button("Share", systemImage: "square.and.arrow.up") { store.share(shown.file, of: shown.message) }.tint(Color(theme.ink)) }
                 }
+                if let shown, store.canMakeReaction(shown.file, of: shown.message) {
+                    ToolbarItem(placement: question == nil ? .bottomBar : .topBarLeading) {
+                        Button("Make Reaction", systemImage: "face.smiling") { store.makeReaction(shown.file, of: shown.message, in: thread) }.tint(Color(theme.ink))
+                    }
+                }
                 if let shown, store.canMarkUp(shown.file, of: shown.message) {
                     // Under a choice is where you choose it.
                     if question == nil { ToolbarSpacer(.flexible, placement: .bottomBar) }
@@ -65,6 +70,7 @@ struct PhonePictures: View {
             }
             .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar, .bottomBar)
         }
+        .fullScreenCover(item: Bindable(store).makingReaction) { PictureCrop(store: store, draft: $0).modifier(Themed()) }
         .statusBarHidden(bare).animation(motion.quick, value: bare)
         .onChange(of: page) { if let page, store.viewing != nil { store.viewing = Viewing(message: page.message, file: page.file, thread: thread, among: question != nil, part: part) } }
         .onChange(of: all.isEmpty) { _, none in if none { store.viewing = nil } }
@@ -208,6 +214,9 @@ struct OpensPictures: ViewModifier {
 
     func body(content: Content) -> some View {
         content.environment(\.picturePlaces, places).environment(\.inThread, thread)
+            .fullScreenCover(item: Binding {
+                store.viewing == nil && store.makingReaction?.thread == thread ? store.makingReaction : nil
+            } set: { store.makingReaction = $0 }) { PictureCrop(store: store, draft: $0).modifier(Themed()) }
             .fullScreenCover(isPresented: isOpen) {
                 PhonePictures(store: store, thread: thread)
                     .navigationTransition(.zoom(sourceID: store.viewing.map { PhonePictures.Page(message: $0.message, file: $0.file) }, in: places))

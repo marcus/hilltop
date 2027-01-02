@@ -32,15 +32,19 @@ export function choices(a: Asked): Item[] {
   ]
 }
 
-function file({ message, on }: Asked): Item[] {
+function file({ chat, message, thread, on }: Asked): Item[] {
   const id = on.closest<HTMLElement>('[data-file]')?.dataset.file, it = message.files?.find(f => f.id === id), tile = on.closest<HTMLElement>('[data-opens]')
-  return it ? files.choices(it, message, tile ? () => tile.click() : undefined) : []
+  if (!it) return []
+  const actions = files.choices(it, message, tile ? () => tile.click() : undefined)
+  if (!reactions.canMake(it, message)) return actions
+  actions.splice(1, 0, { name: 'Make Reaction', go: () => { reactions.making = { file: it, message } } })
+  return [...react({ chat, message, thread, on }), ...actions]
 }
 
 const react = ({ chat, message: m, thread }: Asked): Item[] => canReact(chat, m) ? [{ name: 'React', items: [
   ...quick.map(e => ({ name: e, go: () => reactions.react(e, m, thread) })),
   { name: 'More Emoji…', line: true, go: () => reactions.ask(m, thread, true) },
-] }] : []
+] }, ...(phone && chat.art?.length ? [{ name: 'Group Reactions', go: () => reactions.ask(m, thread, true) }] : [])] : []
 /** Opens the thread of a message. What the server doesn't have yet can't be answered, and in a thread you're there already. */
 export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && isActive(chat) && m.pos !== undefined && !m.deleted ? () => store.replyTo(m) : undefined
 const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answerTo(chat, message, thread); return go ? [{ name: 'Reply in Thread', go }] : [] }

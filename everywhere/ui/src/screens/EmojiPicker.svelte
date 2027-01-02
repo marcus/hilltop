@@ -1,5 +1,6 @@
 <script lang="ts">
   import { find, toned, type Emoji, type Group } from '../lib/emoji'
+  import { photoAt } from '../lib/icons'
   import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
@@ -12,12 +13,14 @@
   let groups = $state.raw<Group[]>([]), typed = $state('')
   void import('../lib/emoji.json').then(m => (groups = m.default as unknown as Group[]))
 
-  interface Shown { emoji: string; name: string }
+  interface Shown { emoji: string; name: string; picture?: string }
   interface Row { top: number; tall: number; name?: string; list: Shown[] }
   const plain = (s: string) => s.replace(/[\ufe0f\u{1f3fb}-\u{1f3ff}]/gu, '')
   const names = $derived(new Map(groups.flatMap(g => g.list.map(e => [plain(e[0]), e[1]] as const))))
   const look = (e: Emoji): Shown => ({ emoji: e[3] ? toned(e[0], store.tone) : e[0], name: e[1] })
-  const kinds = $derived(typed.trim() ? [{ name: '', list: find(groups, typed).map(look) }] : [
+  const art = $derived((store.selected?.art ?? []).map(a => ({ emoji: ':' + a.id, name: a.name, picture: a.picture })))
+  const kinds = $derived(typed.trim() ? [{ name: '', list: [...art.filter(a => a.name.toLowerCase().includes(typed.trim().toLowerCase())), ...find(groups, typed).map(look)] }] : [
+    ...(art.length ? [{ name: 'Group Reactions', list: art }] : []),
     ...(store.emoji.length && groups.length ? [{ name: 'Recent', list: store.emoji.map(emoji => ({ emoji, name: names.get(plain(emoji)) ?? '' })) }] : []),
     ...groups.map(g => ({ name: g.name, list: g.list.map(look) })),
   ])
@@ -60,7 +63,7 @@
     else return
     e.preventDefault()
   }
-  function take(e: Shown) { const on = list?.querySelector('.chosen'); reactions.used(e.emoji); reactions.chose(e.emoji, on) }
+  function take(e: Shown) { const on = list?.querySelector('.chosen'); if (!e.picture) reactions.used(e.emoji); reactions.chose(e.emoji, on) }
   const put = (el: HTMLElement) => { if (!phone) el.focus({ preventScroll: true }) }
 
   const tones = ['Yellow', 'Light', 'Medium Light', 'Medium', 'Medium Dark', 'Dark']
@@ -80,7 +83,7 @@
       <div class="row" role="presentation" style:top="{r.top}px" style:height="{r.tall}px">
         {#if r.name}<h3>{r.name}</h3>{/if}
         {#each r.list as e, c}
-          <button class={{ chosen: r.i === row && c === col }} id={r.i === row && c === col ? 'emoji-chosen' : undefined} role="option" aria-selected={r.i === row && c === col} tabindex="-1" title={e.name} aria-label={e.name} style:width="{cell}px" onmousedown={stays} onpointermove={() => { if (!phone) { row = r.i; col = c } }} onclick={() => take(e)}>{e.emoji}</button>
+          <button class={{ chosen: r.i === row && c === col }} id={r.i === row && c === col ? 'emoji-chosen' : undefined} role="option" aria-selected={r.i === row && c === col} tabindex="-1" title={e.name} aria-label={e.name} style:width="{cell}px" onmousedown={stays} onpointermove={() => { if (!phone) { row = r.i; col = c } }} onclick={() => take(e)}>{#if e.picture}<img src={photoAt(e.picture)} alt="" />{:else}{e.emoji}{/if}</button>
         {/each}
       </div>
     {/each}
@@ -90,7 +93,7 @@
 <div class="kinds" role="toolbar" aria-label="Kinds of Emoji">
   {#each typed.trim() ? groups : kinds as k (k.name)}
     <button class={{ on: !typed.trim() && k.name === here }} title={k.name} aria-label={k.name} onmousedown={stays} onclick={() => { typed = ''; requestAnimationFrame(() => { list!.scrollTop = rows.find(r => r.name === k.name)?.top ?? 0 }) }}>
-      {#if k.name === 'Recent'}<Glyph name="clock" size={16} />{:else}<span>{marks[k.name]}</span>{/if}
+      {#if k.name === 'Group Reactions'}<Glyph name="smile" size={16} />{:else if k.name === 'Recent'}<Glyph name="clock" size={16} />{:else}<span>{marks[k.name]}</span>{/if}
     </button>
   {/each}
 </div>
@@ -108,6 +111,7 @@
   .list > div { position: relative; }
   .row { position: absolute; inset: 0 0 auto; display: flex; }
   h3 { align-self: end; padding: 0 4px 5px; font-size: var(--t-second); font-weight: 500; color: var(--secondary); }
+  img { width: 80%; aspect-ratio: 1; border-radius: calc(28% * var(--round)); }
   .row button { height: 100%; display: grid; place-items: center; font-size: calc(22px * var(--chrome)); line-height: 1; }
   p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--secondary); }
   .kinds { display: flex; padding: 6px 8px; border-top: 1px solid var(--divider); }

@@ -123,7 +123,8 @@ public actor SampleSource: ShareSource {
         let i = try index(chat)
         guard var m = talk[chat]?.first(where: { $0.id == message }), let k = talk[chat]?.firstIndex(where: { $0.id == message }) else { throw ChatProblem(code: "no_message", message: "No message here has that ID.") }
         var all = m.reactions ?? []
-        let at = all.firstIndex { $0.emoji == emoji } ?? { all.append(.init(emoji: emoji, by: [])); return all.count - 1 }()
+        let art = list[i].art?.first { $0.name == emoji || $0.choice == emoji }
+        let at = all.firstIndex { $0.id == (art?.choice ?? emoji) } ?? { all.append(.init(emoji: art?.name ?? emoji, by: [], art: art?.id)); return all.count - 1 }()
         all[at].by.removeAll { $0.id == member.id && remove }
         if !remove, !all[at].by.contains(where: { $0.id == member.id }) {
             all[at].by.append(Author(seat: member.seat, agent: member.agent, name: member.name, label: member.label, icon: member.icon, mine: member.mine))
@@ -135,8 +136,13 @@ public actor SampleSource: ShareSource {
         emit(.reacted(summed(m))); _ = changed(i)
         return summed(m)
     }
-    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message {
+    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool, picture: URL?) async throws -> Message {
         try check()
+        if let picture {
+            let i = try index(chat)
+            let art = ReactionArt(id: UUID().uuidString, name: emoji, picture: try keep(picture))
+            list[i].art = (list[i].art ?? []) + [art]
+        }
         let answer = try react(emoji, to: message, in: chat, as: list[try index(chat)].me!, remove: remove, pending: held != nil)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return answer

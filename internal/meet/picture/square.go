@@ -14,7 +14,12 @@ import (
 const SquareSide = 512
 
 // Square gives a fresh JPEG of the middle of a picture, for someone's icon.
-func Square(b []byte) (out Copy, err error) {
+func Square(b []byte) (Copy, error) { return square(b, SquareSide) }
+
+// Reaction fits a 32 point button on the sharpest phone.
+func Reaction(b []byte) (Copy, error) { return square(b, 96) }
+
+func square(b []byte, limit int) (out Copy, err error) {
 	defer func() {
 		if recover() != nil {
 			out, err = Copy{}, errNot
@@ -33,7 +38,7 @@ func Square(b []byte) (out Copy, err error) {
 	all := src.Bounds()
 	side := min(all.Dx(), all.Dy())
 	from := image.Rect(0, 0, side, side).Add(all.Min).Add(image.Pt((all.Dx()-side)/2, (all.Dy()-side)/2))
-	to := min(side, SquareSide)
+	to := min(side, limit)
 	dst := shrink(src, from, to, to)
 	if convert := toSRGB(notes(b, info.Type, colorNote)); convert != nil {
 		convert(dst)

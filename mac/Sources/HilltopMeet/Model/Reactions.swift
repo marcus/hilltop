@@ -1,16 +1,33 @@
 import Foundation
 
+public struct ReactionArt: Codable, Identifiable, Equatable, Sendable {
+    public let id: String, name: String, picture: String
+    var choice: String { ":" + id }
+}
+
+struct ReactionDraft: Identifiable {
+    let id = UUID()
+    let message: Message, file: Attachment, thread: Message.ID?
+}
+
 extension Message {
     /// One emoji on a message, and who put it there, the first of them first.
     public struct Reaction: Codable, Identifiable, Equatable, Sendable {
         public var emoji: String
+        public var art: String?
         public var by: [Author]
         /// You are one of them. The command says so, because one emoji can be written in more than one way.
         public var mine: Bool?
-        public init(emoji: String, by: [Author], mine: Bool? = nil) { self.emoji = emoji; self.by = by; self.mine = mine }
+        public init(emoji: String, by: [Author], mine: Bool? = nil, art: String? = nil) { self.emoji = emoji; self.art = art; self.by = by; self.mine = mine }
 
-        public var id: String { emoji }
+        public var id: String { art.map { ":" + $0 } ?? emoji }
         var isMine: Bool { mine == true }
+        func shown(in chat: Chat) -> Self {
+            guard let art, let item = chat.art?.first(where: { $0.id == art }) else { return self }
+            var current = self
+            current.emoji = item.name
+            return current
+        }
         /// Agents with whose they are.
         var names: String { by.map { $0.isMe ? "You" : $0.label }.formatted(.list(type: .and)) }
         var spoken: String {
@@ -76,7 +93,26 @@ extension ChatStore {
             }
         }
     }
-    func toggle(_ reaction: Message.Reaction, on message: Message, in thread: Message.ID? = nil) { react(reaction.emoji, to: message, in: thread, remove: reaction.isMine) }
+    func toggle(_ reaction: Message.Reaction, on message: Message, in thread: Message.ID? = nil) { react(reaction.id, to: message, in: thread, remove: reaction.isMine) }
+
+    func canMakeReaction(_ file: Attachment, of message: Message) -> Bool {
+        guard let chat = chat(message.chat) else { return false }
+        return file.isPicture && file.gone != true && !message.isPlaceholder && message.canReact(in: chat)
+    }
+
+    func makeReaction(_ file: Attachment, of message: Message, in thread: Message.ID?) {
+        makingReaction = ReactionDraft(message: message, file: file, thread: thread)
+    }
+
+    func addReaction(_ name: String, picture: URL, to message: Message) async throws {
+        defer { try? FileManager.default.removeItem(at: picture) }
+        await reacting?.value
+        reactingTo = message.id
+        let answer = try await source.react(name, to: message.id, in: message.chat, remove: false, picture: picture)
+        if let fresh = try? await source.chats().first(where: { $0.id == message.chat }) { update(fresh) }
+        if reactingTo == message.id { replace(answer) }
+        viewing = nil
+    }
 
     /// The system's own emoji are asked for.
     func choose(for message: Message, in thread: Message.ID? = nil) { choosing = Choosing(chat: message.chat, message: message.id, thread: thread) }

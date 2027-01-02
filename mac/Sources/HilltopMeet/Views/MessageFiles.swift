@@ -300,6 +300,9 @@ struct FileChoices: View {
     let store: ChatStore, file: Attachment, message: Message
     var body: some View {
         Button("Open") { if file.isPicture { store.view(file, of: message, in: thread) } else { store.openFile(file, of: message) } }
+        if store.canMakeReaction(file, of: message) {
+            Button("Make Reaction", systemImage: "face.smiling") { store.makeReaction(file, of: message, in: thread) }
+        }
         Button("Save to Downloads") { store.saveToDownloads(file, of: message) }
         Button("Copy") { store.copy(file, of: message) }
     }

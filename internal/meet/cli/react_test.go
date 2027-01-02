@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -128,6 +131,29 @@ func TestReactCommand(t *testing.T) {
 	}
 	if code, out := run("sam", "react", "--help"); code != 0 || !strings.Contains(out, "Usage: hilltop react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]") {
 		t.Errorf("help: %s", out)
+	}
+
+	// The same name goes to the command, the picker and an agent's transcript.
+	picture := filepath.Join(dir, "fox.png")
+	f, err := os.Create(picture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	says("Your fox laugh is on that message.", "sam", "react", "Maps", m.ID, "fox laugh", "--picture", picture)
+	says("fox laugh", "rover", "reactions", "Maps")
+	var art []client.Artwork
+	get(&art, "rover", "reactions", "Maps")
+	if len(art) != 1 || art[0].Name != "fox laugh" || art[0].ID == "" {
+		t.Fatal(art)
+	}
+	var answer client.Message
+	get(&answer, "rover", "react", "Maps", m.ID, "fox laugh")
+	if last := answer.Reactions[len(answer.Reactions)-1]; last.Art != art[0].ID || !last.Mine || len(last.By) != 2 {
+		t.Fatal(last)
 	}
 
 	// With --local or without a server it waits, and says so.

@@ -8,19 +8,20 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/marcus/hilltop/internal/meet/picture"
+	"github.com/marcus/hilltop/internal/meet/proto"
 	"github.com/rivo/uniseg"
 )
 
-// A member can put an emoji on a message, and everyone sees who did. Each one
-// put on or taken off is an entry in the log, so it is there after a restore and
-// for whoever may read the message. It is quiet: it is no message, wakes and
-// notifies nobody, is never unread and leaves the chat where it was in the list.
+// Everyone who can read a message sees who put a group picture or an emoji
+// on it. Each change is an entry in the log. It survives a restore, wakes
+// and notifies nobody, and leaves the chat where it was in the list.
 
 const (
 	reactAdded   = "added"
 	reactRemoved = "removed"
 
-	// maxReactions is how many different emoji one member can have on one message.
+	// maxReactions is how many different reactions one member can have on one message.
 	maxReactions = 20
 
 	// emojiBytes is more than the longest emoji there is, a couple or a flag of
@@ -36,10 +37,11 @@ const silentKinds = `('react','edit','delete')`
 // that happened, and deleted messages that nobody answered.
 const quietSQL = `AND kind NOT IN ` + silentKinds + ` AND (kind<>'deleted' OR EXISTS (SELECT 1 FROM entries d WHERE d.chat=entries.chat AND d.thread=entries.id AND d.id<>entries.id AND d.kind='message')) `
 
-// Reaction is one emoji on a message and who put it there, the first of them
-// first. Mine is true when the member asking is one of them.
+// Reaction lists who put it on a message, the first of them first. Emoji is
+// the readable name when Art gives the ID of a group picture.
 type Reaction struct {
 	Emoji string   `json:"emoji"`
+	Art   string   `json:"art,omitempty"`
 	By    []Author `json:"by"`
 	Mine  bool     `json:"mine"`
 }
@@ -74,8 +76,15 @@ func sameEmoji(s string) string { return strings.ReplaceAll(s, colored, "") }
 // first way it was written that asks for color, or else the first way of all,
 // for as long as anyone has it there.
 type onMessage struct {
-	emoji string
-	by    []Ref
+	emoji, art string
+	by         []Ref
+}
+
+func (x onMessage) same(emoji, art string) bool {
+	if x.art != "" || art != "" {
+		return x.art == art
+	}
+	return sameEmoji(x.emoji) == sameEmoji(emoji)
 }
 
 // reactionsOn works out what is on a message from its entries in the log's
@@ -98,15 +107,22 @@ func reactionsOn(tx *sql.Tx, chat, id string) (on []onMessage, waiting bool, err
 		}
 		var b Body
 		// What others wrote is checked as what is written here is.
-		if json.Unmarshal([]byte(body), &b) != nil || !oneEmoji(b.Emoji) {
+		if json.Unmarshal([]byte(body), &b) != nil {
+			continue
+		}
+		if b.Art != "" {
+			if !proto.ValidID(b.Art, 16) || artName(b.Emoji) == "" {
+				continue
+			}
+		} else if !oneEmoji(b.Emoji) {
 			continue
 		}
 		waiting = waiting || unsent
-		i := slices.IndexFunc(on, func(x onMessage) bool { return sameEmoji(x.emoji) == sameEmoji(b.Emoji) })
+		i := slices.IndexFunc(on, func(x onMessage) bool { return x.same(b.Emoji, b.Art) })
 		switch b.Action {
 		case reactAdded:
 			if i < 0 {
-				on = append(on, onMessage{emoji: b.Emoji})
+				on = append(on, onMessage{emoji: b.Emoji, art: b.Art})
 				i = len(on) - 1
 			} else if !strings.Contains(on[i].emoji, colored) && strings.Contains(b.Emoji, colored) {
 				on[i].emoji = b.Emoji
@@ -137,7 +153,23 @@ func (r *roster) react(tx *sql.Tx, m *Message) {
 	}
 	m.ReactionsPending = waiting
 	for _, x := range on {
-		re := Reaction{Emoji: x.emoji, Mine: slices.Contains(x.by, Ref{Seat: r.ch.Seat, Agent: r.asking})}
+		if x.art != "" {
+			if r.artNames == nil {
+				all, err := r.c.artwork(tx, r.ch.first())
+				if err != nil {
+					r.err = err
+					return
+				}
+				r.artNames = map[string]string{}
+				for _, a := range all {
+					r.artNames[a.ID] = a.Name
+				}
+			}
+			if current := r.artNames[x.art]; current != "" {
+				x.emoji = current
+			}
+		}
+		re := Reaction{Emoji: x.emoji, Art: x.art, Mine: slices.Contains(x.by, Ref{Seat: r.ch.Seat, Agent: r.asking})}
 		for _, who := range x.by {
 			re.By = append(re.By, *r.author(who.Seat, who.Agent))
 		}
@@ -149,18 +181,46 @@ func (r *roster) react(tx *sql.Tx, m *Message) {
 // this seat's agents. Saying what is already so posts nothing, so repeating a
 // command never undoes it.
 func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remove bool) (*Message, error) {
-	if !oneEmoji(emoji) {
-		return nil, fail("bad_emoji", "A reaction is exactly one emoji, such as 👍.")
+	return c.react(ctx, ref, as, message, emoji, remove, "")
+}
+
+// MakeReaction adds a square to the group and puts it on the message in
+// one local transaction. A repeated command does neither twice.
+func (c *Client) MakeReaction(ctx context.Context, ref, as, message, name, path string) (*Message, error) {
+	if name = artName(name); name == "" || len([]rune(name)) > 32 {
+		return nil, fail("bad_reaction_name", "Use a short name with letters, like fox laugh (up to 32 characters).")
+	}
+	hash, err := c.takeSquare(path, picture.Reaction)
+	if err != nil {
+		return nil, err
+	}
+	return c.react(ctx, ref, as, message, name, false, hash)
+}
+
+func (c *Client) react(ctx context.Context, ref, as, message, emoji string, remove bool, hash string) (*Message, error) {
+	custom := !oneEmoji(emoji)
+	if custom {
+		if ch, err := c.Find(ref); err == nil && ch.Group != "" {
+			c.Sync(ctx, ch.Group)
+		}
 	}
 	return c.say(ctx, ref, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {
 		on, _, err := reactionsOn(tx, ch.ID, id)
 		if err != nil {
 			return nil, err
 		}
+		var art string
+		if custom {
+			a, err := c.chooseArt(tx, ch, who, emoji, hash, on)
+			if err != nil {
+				return nil, err
+			}
+			art, emoji = a.ID, a.Name
+		}
 		has, n := false, 0
 		for _, x := range on {
 			if slices.Contains(x.by, Ref{Seat: ch.Seat, Agent: who}) {
-				has, n = has || sameEmoji(x.emoji) == sameEmoji(emoji), n+1
+				has, n = has || x.same(emoji, art), n+1
 			}
 		}
 		if has != remove {
@@ -169,10 +229,10 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 		action := reactRemoved
 		if !remove {
 			if action = reactAdded; n >= maxReactions {
-				return nil, fail("too_many_reactions", fmt.Sprintf("You already have %d different emoji on this message. Take one off first.", maxReactions))
+				return nil, fail("too_many_reactions", fmt.Sprintf("You already have %d different reactions on this message. Take one off first.", maxReactions))
 			}
 		}
-		return &Body{Kind: "react", Emoji: emoji, Action: action}, nil
+		return &Body{Kind: "react", Emoji: emoji, Art: art, Action: action}, nil
 	})
 }
 

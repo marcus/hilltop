@@ -682,7 +682,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				var queued int
 				c.Store.View(func(tx *sql.Tx) error {
-					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent') + (SELECT COUNT(*) FROM chats WHERE id=?1 AND `+iconBehindSQL+`)`, ch.Chat).Scan(&queued)
+					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent') + (SELECT COUNT(*) FROM chats WHERE id=?1 AND (`+iconBehindSQL+` OR `+artBehindSQL+`))`, ch.Chat).Scan(&queued)
 				})
 				if ch.Chats != 0 && ch.Chats != local.GroupRev {
 					ch.Rev = -1 // the state says which chats there are now
@@ -861,7 +861,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					if tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM outbox WHERE hold>?)`, c.now()).Scan(&held); held {
 						version = -1 // look again, in case whoever makes its preview is gone
 					}
-					rows, err := tx.Query(`SELECT chat FROM outbox UNION SELECT chat FROM uploads WHERE state='sent'`)
+					rows, err := tx.Query(`SELECT chat FROM outbox UNION SELECT chat FROM uploads WHERE state='sent' UNION SELECT chat FROM group_art WHERE pos IS NULL`)
 					if err != nil {
 						return err
 					}
@@ -874,7 +874,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					return nil
 				})
 				for _, id := range ids {
-					if _, _, _, ok := c.nextToSend(id); !ok {
+					if _, _, _, ok := c.nextToSend(id); !ok && !c.hasPendingArt(id) {
 						continue // it waits for files another process is sending
 					}
 					if ch, err := c.Store.Chat(id); err == nil && online[ch.Server] {

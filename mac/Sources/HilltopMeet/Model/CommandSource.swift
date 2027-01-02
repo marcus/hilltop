@@ -62,10 +62,13 @@ public struct CommandSource: ShareSource {
     public func markUnread(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["unread", chat]) }
     public func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pin" : "unpin", chat]) }
     // Written here at once. The running listener sends it, now or when there is a connection.
-    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message {
-        // Words never become an argument. The command says the same of what gets this far.
-        guard emoji.isOneEmoji else { throw ChatProblem(code: "bad_emoji", message: "A reaction is exactly one emoji, such as 👍.") }
-        let after: Message = try await run(["react", chat, message, "--local"] + (remove ? ["--remove"] : []) + ["--", emoji])
+    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool, picture: URL?) async throws -> Message {
+        // A group picture is chosen by ID. Words from the emoji keyboard stay out.
+        guard picture != nil || emoji.isOneEmoji || emoji.hasPrefix(":") && emoji.count == 33 else { throw ChatProblem(code: "bad_emoji", message: "A reaction is exactly one emoji, such as 👍.") }
+        var args = ["react", chat, message, "--local"]
+        if let picture { args.append("--picture=" + picture.path) }
+        if remove { args.append("--remove") }
+        let after: Message = try await run(args + ["--", emoji])
         return after.printable
     }
     public func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message {

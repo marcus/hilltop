@@ -7,6 +7,7 @@
   import { Pair } from '../lib/finger'
   import { said } from '../lib/markdown'
   import * as hilltop from '../lib/hilltop'
+  import { reactions } from '../lib/reactions.svelte'
   import { markup } from '../lib/markup.svelte'
   import { grown, still } from '../lib/motion'
   import { android, phone } from '../lib/phone'
@@ -189,6 +190,7 @@
     <header>
       <div class="about"><b class="line">{choice ? said(choice.text) : it.file.name}</b>{#if state?.kind === 'failed' && src}<small class="line failed" role="alert">{state.why}</small>{:else if choice}<small class="line">{at + 1} of {all.length}</small>{:else}<small class="line">{[it.message.from && (isMe(it.message.from) ? 'You' : it.message.from.name), brief(it.message.at, store.now)].filter(Boolean).join(', ')}</small>{/if}</div>
       <div class="tools">
+        {#if reactions.canMake(it.file, it.message)}<button class="tool" aria-label="Make Reaction" title="Make Reaction" onclick={() => { if (it) { reactions.making = it; files.viewing = undefined } }}><Glyph name="smile" /></button>{/if}
         {#if markup.canMarkUp(it.file, it.message)}<button class="tool" aria-label="Mark Up" title="Mark Up (Ctrl Shift M)" onclick={markUp}><Glyph name="markUp" /></button>{/if}
         {#if android}<button class="tool" aria-label="Share" title="Share" onclick={() => files.share(it.file, it.message)}><Glyph name="share" /></button>{/if}
         <button class="tool" aria-label="Copy" title="Copy" onclick={() => files.copy(it.file, it.message)}><Glyph name="copy" /></button>
@@ -216,8 +218,8 @@
   .picture { display: grid; place-items: center; background: var(--code); will-change: transform; }
   img { width: 100%; height: 100%; } p { padding: 16px; color: var(--secondary); text-align: center; }
   header { position: absolute; inset: 0 0 auto; height: 56px; pointer-events: none; }
-  .about { height: 100%; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 0 190px; }
-  .narrow .about { justify-items: start; padding: 0 172px 0 16px; }
+  .about { height: 100%; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 0 216px; }
+  .narrow .about { justify-items: start; padding: 0 212px 0 16px; }
   .about > * { max-width: 100%; } b { font-weight: 500; } small { font-size: var(--t-detail); color: var(--secondary); } .failed { color: var(--alert); }
   .tools { position: absolute; right: 16px; top: 10px; display: flex; gap: 4px; pointer-events: auto; } .narrow .tools { right: 10px; }
   .tool { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--pill); } .tool:hover { background: var(--control); }

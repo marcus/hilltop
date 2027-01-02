@@ -106,9 +106,10 @@ type Body struct {
 	Sent        int64             `json:"sent,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Name        string            `json:"name,omitempty"`
-	Action      string            `json:"action,omitempty"`   // brought, dismissed or added, paused or resumed, added or removed
-	Seat        string            `json:"seat,omitempty"`     // whose agent Name is, when it was added
-	ID          string            `json:"id,omitempty"`       // which of that person's agents, when they added it themselves
+	Action      string            `json:"action,omitempty"` // brought, dismissed or added, paused or resumed, added or removed
+	Seat        string            `json:"seat,omitempty"`   // whose agent Name is, when it was added
+	ID          string            `json:"id,omitempty"`     // which of that person's agents, when they added it themselves
+	Art         string            `json:"art,omitempty"`
 	Emoji       string            `json:"emoji,omitempty"`    // what is put on the message in ReplyTo, or taken off
 	Chat        string            `json:"chat,omitempty"`     // the one that was started, called Title
 	Everyone    bool              `json:"everyone,omitempty"` // Text has @everyone in it
@@ -1092,7 +1093,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 					return err
 				}
 				defer forgetFiles(folders)
-				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM pictures WHERE chat=?`, `DELETE FROM group_icons WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM pictures WHERE chat=?`, `DELETE FROM group_icons WHERE chat=?`, `DELETE FROM group_art WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
 			}

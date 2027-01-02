@@ -31,7 +31,7 @@ extension Message {
         m.from = from?.printable; m.text = isTalk ? text.printable(lines: true) : text.label; m.mentions = mentions?.map(\.printable)
         m.replyTo?.from = replyTo?.from?.label; m.replyTo?.excerpt = replyTo?.excerpt?.printable()
         m.replies?.from = replies?.from.map(\.printable) ?? []
-        m.reactions = reactions?.map { .init(emoji: $0.emoji.printable(), by: $0.by.map(\.printable), mine: $0.mine) }
+        m.reactions = reactions?.map { .init(emoji: $0.emoji.printable(), by: $0.by.map(\.printable), mine: $0.mine, art: $0.art) }
         m.failed = failed?.printable(); m.seenBy = seenBy?.map(\.label)
         m.preview = preview?.printable; m.summary = summary?.printable(); m.files = files?.map { var f = $0; f.name = f.name.printable(); return f }
         m.opened?.title = opened?.title.printable() ?? ""; m.question = question?.printable; m.announcement = announcement?.printable; m.invitation?.title = invitation?.title.printable() ?? ""

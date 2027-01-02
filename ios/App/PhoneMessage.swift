@@ -92,6 +92,9 @@ struct PhoneMessage: View {
         if let store, !message.isPlaceholder {
             ForEach((message.files ?? []).filter { $0.gone != true }) { file in
                 if let frame = file.frame { ShowInVideo(store: store, message: message, frame: frame) }
+                if store.canMakeReaction(file, of: message) {
+                    Button("Make Reaction from \(file.name)") { store.makeReaction(file, of: message, in: thread) }
+                }
                 Button("Open \(file.name)") { open(file) }
                 Button("Share \(file.name)") { store.share(file, of: message) }
             }

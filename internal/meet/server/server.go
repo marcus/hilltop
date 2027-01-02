@@ -81,7 +81,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Deletes: 1, Pictures: 1, Icons: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Deletes: 1, Pictures: 1, Icons: 1, Art: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -142,6 +142,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chats/{chat}/places", s.givePlaces)
 	mux.HandleFunc("PUT /v1/chats/{chat}/about", s.putAbout)
 	mux.HandleFunc("PUT /v1/chats/{chat}/icon", s.putIcon)
+	mux.HandleFunc("PUT /v1/chats/{chat}/art", s.addArt)
 	mux.HandleFunc("POST /v1/usernames/find", s.findUser)
 	mux.HandleFunc("POST /v1/chats/{chat}/invitations", s.sendInvitation)
 	mux.HandleFunc("GET /v1/invitations", s.invitations)
@@ -414,7 +415,11 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	res, err := s.Store.State(r.PathValue("chat"), credential(r), s.now())
+	after, err := strconv.ParseInt(r.URL.Query().Get("art"), 10, 64)
+	if err != nil {
+		after = -1
+	}
+	res, err := s.Store.State(r.PathValue("chat"), credential(r), s.now(), after)
 	s.reply(w, res, err)
 }
 

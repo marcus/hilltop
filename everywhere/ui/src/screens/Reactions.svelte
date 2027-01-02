@@ -2,7 +2,8 @@
   import { canReact, isActive, isMe, list } from '../lib/chats'
   import { fly, still } from '../lib/motion'
   import { stays } from '../lib/press'
-  import { reactions } from '../lib/reactions.svelte'
+  import { photoHere } from '../lib/icons'
+  import { choice, reactions } from '../lib/reactions.svelte'
   import type { Chat, Message, Reaction } from '../lib/types'
 
   /** The emoji under a message, with how many put each there when that is more than one. Pressing one adds yours or takes it off. */
@@ -14,18 +15,20 @@
   $effect(() => { if (!waits) return; const t = setTimeout(() => (slow = true), 600); return () => { clearTimeout(t); slow = false } })
   /** Agents with whose they are. */
   const names = (r: Reaction) => list(r.by.map(a => isMe(a) ? 'You' : a.label))
-  const spoken = (r: Reaction) => r.by.length === 1 ? `${r.emoji}, ${r.mine ? 'you' : names(r)}` : `${r.emoji}, ${r.by.length} people${r.mine ? ', including you' : ''}`
+  const art = (r: Reaction) => chat.art?.find(a => a.id === r.art)
+  const label = (r: Reaction) => art(r)?.name ?? r.emoji
+  const spoken = (r: Reaction) => r.by.length === 1 ? `${label(r)}, ${r.mine ? 'you' : names(r)}` : `${label(r)}, ${r.by.length} people${r.mine ? ', including you' : ''}`
 
   // History is already there. After that, one that was picked flies to its place, any other grows in it, and a number goes up or down.
   let row = $state<HTMLElement>(), had: Map<string, number> | undefined
   $effect(() => {
     const was = had
-    had = new Map(all.map(r => [r.emoji, r.by.length]))
+    had = new Map(all.map(r => [choice(r), r.by.length]))
     if (!was || still()) return
     for (const [i, r] of all.entries()) {
-      const before = was.get(r.emoji), now = r.by.length, pill = row?.children[i], emoji = pill?.firstElementChild as HTMLElement | undefined
+      const before = was.get(choice(r)), now = r.by.length, pill = row?.children[i], emoji = pill?.firstElementChild as HTMLElement | undefined
       if (before === now || !pill || !emoji) continue
-      const from = reactions.caught(message, thread, r.emoji), up = before === undefined || now > before
+      const from = reactions.caught(message, thread, choice(r)), up = before === undefined || now > before
       if (before === undefined) pill.animate([{ opacity: 0, transform: 'scale(0.6)', transformOrigin: 'left' }, { transformOrigin: 'left' }], { duration: 240, easing: 'ease-out' })
       else pill.querySelector('b')?.animate([{ opacity: 0, transform: `translateY(${up ? 8 : -8}px)` }, {}], { duration: 160, easing: 'ease-out' })
       if (!from) continue
@@ -39,8 +42,8 @@
 
 {#if all.length || waits && slow}
   <div class="reactions" bind:this={row}>
-    {#each all as r (r.emoji)}
-      <button class={{ mine: r.mine }} title={names(r)} aria-label={spoken(r)} aria-pressed={r.mine === true} aria-disabled={!can} onmousedown={stays} onclick={() => { if (can) reactions.toggle(r, message, thread) }}><span>{r.emoji}</span>{#if r.by.length > 1}<b>{r.by.length}</b>{/if}</button>
+    {#each all as r (choice(r))}
+      <button class={{ mine: r.mine }} title={r.art ? label(r) + ", " + names(r) : names(r)} aria-label={spoken(r)} aria-pressed={r.mine === true} aria-disabled={!can} onmousedown={stays} onclick={() => { if (can) reactions.toggle(r, message, thread) }}>{#if r.art && photoHere(art(r)?.picture)}<img src={photoHere(art(r)?.picture)} alt="" />{:else}<span>{r.emoji}</span>{/if}{#if r.by.length > 1}<b>{r.by.length}</b>{/if}</button>
     {/each}
     {#if waits && slow}<span>Waiting to send</span>{/if}
   </div>
@@ -54,6 +57,9 @@
   .mine { background: var(--selection); box-shadow: inset 0 0 0 1px var(--accent); }
   /* The part to press is higher than what you see. */
   :global(.phone) .reactions { gap: 6px; margin: 0; } :global(.phone) button { position: relative; min-width: 44px; min-height: 34px; padding: 4px 12px; justify-content: center; border-radius: calc(17px * var(--round)); } :global(.phone) button::after { content: ''; position: absolute; inset: -7px -3px; }
+  img { width: 20px; height: 20px; border-radius: calc(28% * var(--round)); }
+  :global(.phone) img { width: 28px; height: 28px; }
+  button span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
   b { font-size: var(--t-second); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--secondary); } .mine b { font-weight: 600; color: var(--selection-accent); }
   .reactions > span { padding-left: 4px; font-size: var(--t-second); color: var(--secondary); }
 </style>

@@ -24,6 +24,7 @@ type GroupStore interface {
 	StartChat(group, cred string, r proto.StartChat, now int64) (Change, error)
 	GivePlaces(chat, cred string, places []proto.Place, now int64) (Change, error)
 	PutAbout(chat, cred string, about proto.Sealed) (Change, error)
+	AddArt(chat, cred string, a proto.Artwork) (Change, error)
 	PutIcon(chat, cred string, r proto.PutIcon, now int64) (at int64, c Change, err error)
 	GroupChats(group, cred string) (proto.GroupChats, error)
 	// Read is Watch for someone who may also be only looking into an open chat.
@@ -32,6 +33,7 @@ type GroupStore interface {
 
 func migrateGroups(db *sql.DB) error {
 	for _, stmt := range append([]string{
+		`CREATE TABLE IF NOT EXISTS group_art(chat TEXT NOT NULL, pos INTEGER NOT NULL, id TEXT NOT NULL, body BLOB NOT NULL, PRIMARY KEY(chat,pos), UNIQUE(chat,id))`,
 		`ALTER TABLE chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`,

@@ -68,38 +68,91 @@ struct ChosenPicture: Identifiable {
 struct PictureCrop: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    let chosen: ChosenPicture
-    var shape = IconShape.person
-    let use: (URL) -> Void
+    private let chosen: ChosenPicture, shape: IconShape
+    private let reaction: (store: ChatStore, draft: ReactionDraft)?
+    private let use: ((URL) -> Void)?
+
+    init(chosen: ChosenPicture, shape: IconShape = .person, use: @escaping (URL) -> Void) {
+        self.chosen = chosen; self.shape = shape; self.use = use; reaction = nil
+    }
+
+    init(store: ChatStore, draft: ReactionDraft) {
+        chosen = ChosenPicture { try await store.files.large(draft.file, of: draft.message) }
+        shape = .group; reaction = (store, draft); use = nil
+    }
+
+    private var chat: Chat? { reaction.flatMap { $0.store.chat($0.draft.message.chat) } }
+    @State private var name = ""
+    @State private var saving = false
     @State private var image: CGImage?
     @State private var crop = Crop(CGSize(width: 1, height: 1))
     @State private var problem: String?
 
+    private var title: String { reaction == nil ? "Move and Zoom" : "Make Reaction" }
+    private var action: String { reaction == nil ? "Use Picture" : "Add and React" }
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var taken: Bool { chat?.art?.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame } == true }
+    private var disabled: Bool { saving || image == nil || reaction != nil && (trimmed.isEmpty || taken) }
+
+    @ViewBuilder private var naming: some View {
+        if let reaction, let chat {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("For everyone in \(reaction.store.group(of: chat)?.title ?? chat.title)").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).lineLimit(2)
+                TextField("Reaction name", text: $name).accessibilityLabel("Reaction name").textFieldStyle(.roundedBorder)
+                    .disabled(image == nil || saving).autocorrectionDisabled().onChange(of: name) { problem = nil }.onSubmit(finish)
+                if image != nil, let why = taken ? "That name is already in use." : problem {
+                    Text(why).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
     var body: some View {
         #if os(macOS)
         VStack(spacing: 16) {
-            Text("Move and Zoom").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-            stage.frame(width: 320, height: 320).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(title).font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
+            stage.frame(width: reaction == nil ? 320 : 256, height: reaction == nil ? 320 : 256).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             slider.frame(width: 240)
+            if reaction != nil { naming.frame(width: 296) }
             HStack(spacing: 8) {
                 Button("Cancel") { dismiss() }.buttonStyle(ActionButton(primary: false)).keyboardShortcut(.cancelAction)
-                Button("Use Picture", action: finish).buttonStyle(ActionButton()).keyboardShortcut(.defaultAction).disabled(image == nil)
+                Button(action, action: finish).buttonStyle(ActionButton()).keyboardShortcut(.defaultAction).disabled(disabled)
             }
         }
         .padding(20).background(Color(theme.page)).task { await load() }
         #else
         NavigationStack {
-            VStack(spacing: 24) {
-                Spacer(minLength: 0)
-                stage.aspectRatio(1, contentMode: .fit).frame(maxWidth: 520)
-                slider.frame(maxWidth: 320).padding(.horizontal, 32)
-                Spacer(minLength: 0)
+            Group {
+                if reaction != nil {
+                    GeometryReader { room in
+                        ScrollView {
+                            VStack(spacing: 12) {
+                                stage.aspectRatio(1, contentMode: .fit).frame(maxWidth: min(520, max(168, room.size.height - 176)))
+                                slider.frame(maxWidth: 320).padding(.horizontal, 32)
+                                naming.padding(.horizontal, 24)
+                            }.padding(.vertical, 12)
+                        }.scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
+                    }
+                    .safeAreaInset(edge: .bottom) {
+                        Button(action, action: finish).buttonStyle(.borderedProminent).controlSize(.large).tint(Color(theme.button))
+                            .disabled(disabled).padding(.vertical, 8)
+                    }
+                } else {
+                    VStack(spacing: 24) {
+                        Spacer(minLength: 0)
+                        stage.aspectRatio(1, contentMode: .fit).frame(maxWidth: 520)
+                        slider.frame(maxWidth: 320).padding(.horizontal, 32)
+                        Spacer(minLength: 0)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(theme.page))
-            .navigationTitle("Move and Zoom").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) }
-                ToolbarItem(placement: .confirmationAction) { Button("Use Picture", action: finish).fontWeight(.semibold).buttonStyle(.glassProminent).tint(Color(theme.button)).disabled(image == nil) }
+                if reaction == nil {
+                    ToolbarItem(placement: .confirmationAction) { Button("Use Picture", action: finish).fontWeight(.semibold).buttonStyle(.glassProminent).tint(Color(theme.button)).disabled(disabled) }
+                }
             }
         }
         .task { await load() }
@@ -134,9 +187,17 @@ struct PictureCrop: View {
     }
 
     private func finish() {
-        guard let image else { return }
-        do { let file = try ChosenPicture.cut(image, crop); dismiss(); use(file) }
-        catch { self.image = nil; problem = "Hilltop couldn’t save this picture. Check that there is room for it and try again." }
+        guard let image, !disabled else { return }
+        do {
+            let file = try ChosenPicture.cut(image, crop)
+            guard let reaction else { dismiss(); use?(file); return }
+            saving = true
+            Task {
+                defer { saving = false }
+                do { try await reaction.store.addReaction(trimmed, picture: file, to: reaction.draft.message); dismiss() }
+                catch { problem = ChatProblem.of(error).message }
+            }
+        } catch { if reaction == nil { self.image = nil }; problem = "Hilltop couldn’t save this picture. Check that there is room for it and try again." }
     }
 }
 

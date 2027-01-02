@@ -28,8 +28,8 @@ export function comes(el: Element, x: number, y: number, more: Keyframe = {}, ti
 
 /** An emoji flies from where it was picked to its place, over everything. It was larger there. */
 export function fly(to: HTMLElement, from: { x: number; y: number }) {
-  const r = to.getBoundingClientRect(), it = document.createElement('span'), { font } = getComputedStyle(to)
-  it.textContent = to.textContent; it.ariaHidden = 'true'
+  const r = to.getBoundingClientRect(), it = to.cloneNode(true) as HTMLElement, { font } = getComputedStyle(to)
+  it.ariaHidden = 'true'
   Object.assign(it.style, { position: 'fixed', zIndex: '35', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', font, pointerEvents: 'none' })
   document.body.append(it)
   const going = it.animate([{ transform: `translate(${from.x - r.left - r.width / 2}px, ${from.y - r.top - r.height / 2}px) scale(1.4)` }, { transform: 'none' }], { duration: 320, easing: curve(0.32) })

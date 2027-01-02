@@ -4,16 +4,23 @@
   import { newID, ready } from '../lib/files.svelte'
   import { Pair } from '../lib/finger'
   import * as hilltop from '../lib/hilltop'
+  import { reactions, type Making } from '../lib/reactions.svelte'
+  import { store } from '../lib/store.svelte'
   import type { WaitingFile } from '../lib/types'
   import Glyph from './Glyph.svelte'
   import Panel from './Panel.svelte'
   import Wait from './Wait.svelte'
 
   /** Move and zoom a picture in the shape others will see it in: a circle for a person, and a `square` like its letters for a group. */
-  let { path, square = false, use, close }: { path: string; square?: boolean; use: (path: string) => Promise<unknown>; close: () => void } = $props()
+  type Source = { path: string; use: (path: string) => Promise<unknown>; making?: never } | { making: Making; path?: never; use?: never }
+  let { path, making, square = false, use, close }: Source & { square?: boolean; close: () => void } = $props()
   const id = newID(), pair = new Pair()
   let file: WaitingFile | undefined, gone = false
   let url = $state(''), crop = $state.raw<Crop>(whole(1, 1)), problem = $state(''), busy = $state(false), wide = $state(0)
+  let name = $state('')
+  const chat = $derived(store.chats.find(c => c.id === making?.message.chat))
+  const taken = $derived(chat?.art?.some(a => a.name.toLowerCase() === name.trim().toLowerCase()))
+  const disabled = $derived(!url || busy || !!making && (!name.trim() || taken))
   const shown = $derived(Math.max(wide - 32, 1)), scale = $derived(shown / sideOf(crop))
   const clip = $derived.by(() => {
     const x = crop.x * scale, y = crop.y * scale, r = shown / 2
@@ -22,7 +29,7 @@
 
   async function load() {
     try {
-      file = await hilltop.takeIn(id, path)
+      file = making ? await hilltop.takeSent(id, making.message.chat, making.message.id, making.file.id) : await hilltop.takeIn(id, path!)
       if (!file.width) throw new hilltop.Problem('no_picture', 'Hilltop can’t use this picture. Try another one.')
       const seen = await hilltop.markUp(file)
       await ready(seen.url)
@@ -35,13 +42,15 @@
   onDestroy(() => { gone = true; done() })
 
   async function finish() {
-    if (!url || busy) return
+    if (disabled) return
     busy = true
     try {
       const { x, y, side } = squareOf(crop)
-      await use(await hilltop.cutPicture(id, x, y, side))
+      const cut = await hilltop.cutPicture(id, x, y, side)
+      if (making) await reactions.add(making, name.trim(), cut)
+      else await use!(cut)
       close()
-    } catch (e) { problem = hilltop.problemOf(e).message; url = '' }
+    } catch (e) { problem = hilltop.problemOf(e).message }
     busy = false
   }
 
@@ -72,7 +81,7 @@
   }
 </script>
 
-<Panel title="Move and Zoom" onclose={close} compact onkey={e => { if (e.key === 'Enter' && !(e.target as Element).closest('button')) { e.preventDefault(); void finish() } }}>
+<Panel title={making ? 'Make Reaction' : 'Move and Zoom'} onclose={close} compact onkey={e => { if (e.key === 'Enter' && !(e.target as Element).closest('button')) { e.preventDefault(); void finish() } }}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div class="stage" role="application" aria-label="Picture" tabindex="0" bind:clientWidth={wide} {@attach own} onpointerdown={press} onpointermove={drag} onpointerup={lift} onpointercancel={lift} onkeydown={key}
     onwheel={e => { e.preventDefault(); crop = zoomed(crop, crop.zoom * Math.exp(-e.deltaY / 300)) }}>
@@ -87,7 +96,13 @@
     {:else}<Wait />{/if}
   </div>
   <label class="zoom"><Glyph name="minus" size={16} /><input type="range" aria-label="Zoom" min="1" max={closest} step="0.01" value={crop.zoom} disabled={!url} oninput={e => (crop = zoomed(crop, +e.currentTarget.value))} /><Glyph name="plus" size={16} /></label>
-  <div class="acts"><button class="act" onclick={close}>Cancel</button><button class="act first" disabled={!url || busy} onclick={finish}>Use Picture</button></div>
+  {#if making}
+    <div class="entry naming"><label for="reaction-name">For everyone in {chat?.group_title || chat?.title}</label>
+      <input id="reaction-name" disabled={!url || busy} aria-label="Reaction name" placeholder="Reaction name" bind:value={name} oninput={() => (problem = '')} autocapitalize="off" autocomplete="off" spellcheck="false" />
+    </div>
+  {/if}
+  {#if url && (problem || taken)}<small role="alert">{taken ? 'That name is already in use.' : problem}</small>{/if}
+  <div class="acts"><button class="act" onclick={close}>Cancel</button><button class="act first" {disabled} onclick={finish}>{making ? 'Add and React' : 'Use Picture'}</button></div>
 </Panel>
 
 <style>
@@ -100,9 +115,13 @@
   p { padding: 24px; text-align: center; color: var(--secondary); }
   .zoom { display: flex; align-items: center; gap: 12px; color: var(--secondary); padding: 0 16px; }
   /* A bare line and a knob, the same in every browser that Hilltop draws in. */
-  input { flex: 1; min-width: 0; height: 28px; margin: 0; appearance: none; background: none; border-radius: var(--pill); cursor: pointer; }
-  input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--outline); }
-  input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--button); }
-  input:disabled { opacity: 0.5; }
-  :global(.phone) input { height: 48px; } :global(.phone) input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
+  .naming { flex-direction: column; align-items: stretch; gap: 4px; flex: none; }
+  .naming label { width: 100%; font-size: var(--t-second); overflow-wrap: anywhere; }
+  .naming input { flex: none; width: 100%; }
+  small { color: var(--alert); }
+  .zoom input { flex: 1; min-width: 0; height: 28px; margin: 0; appearance: none; background: none; border-radius: var(--pill); cursor: pointer; }
+  .zoom input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--outline); }
+  .zoom input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--button); }
+  .zoom input:disabled { opacity: 0.5; }
+  :global(.phone) .zoom input { height: 48px; } :global(.phone) .zoom input::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
 </style>

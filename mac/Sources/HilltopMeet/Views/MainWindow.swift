@@ -25,6 +25,7 @@ public struct MainWindow: View {
                 .animation(motion.quick, value: store.joining != nil)
                 .animation(motion.quick, value: store.arrivalMode != nil)
                 .animation(motion.quick, value: store.isNew)
+                .sheet(item: $store.makingReaction) { PictureCrop(store: store, draft: $0).modifier(Themed()) }
                 .sheet(item: $store.memberPage) { page in
                     MemberProfile(store: store, page: page).modifier(Themed()).environment(\.textStep, store.keep.textStep)
                 }
@@ -137,10 +138,14 @@ public struct ChatCommands: Commands {
             Button("Go To…") { search() }.keyboardShortcut(store.formatting?.takesLink == true ? nil : KeyboardShortcut("k")).disabled(!canSearch)
             Divider()
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
+            Button("Make Reaction…") {
+                if let (message, file) = store.viewed { store.makeReaction(file, of: message, in: store.viewing?.thread) }
+            }.disabled(store.viewed.map { !store.canMakeReaction($0.file, of: $0.message) } ?? true)
             Button("Mark Up Picture") { openWindow(id: "main"); store.markUpPicture() }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!store.canMarkUpPicture)
             Button("Reply in Thread") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
             Button("Edit Last Message") { openWindow(id: "main"); store.editLast(in: store.thread) }.disabled(!active || !store.canEditLast)
             Menu("React to Newest Message") {
+                if let newest = store.newest { ArtChoices(store: store, message: newest, thread: store.thread) }
                 ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { openWindow(id: "main"); if let newest = store.newest { store.react(emoji, to: newest, in: store.thread) } } }
             }.disabled(!active || store.newest == nil)
             Button("Go to New Replies") { openWindow(id: "main"); Task { await store.openNewReplies() } }

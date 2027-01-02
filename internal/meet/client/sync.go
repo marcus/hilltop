@@ -273,7 +273,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	// The group itself comes before the chats in it, and so does what a restored
 	// server forgot of it.
 	if ch.Group != "" {
-		if first, err := c.Store.Chat(ch.Group); err == nil && (first.Epoch != c.epoch(ch.Server) || starting(first.ID)) {
+		if first, err := c.Store.Chat(ch.Group); err == nil && (first.Epoch != c.epoch(ch.Server) || starting(first.ID) || c.hasPendingArt(first.ID)) {
 			if err := c.syncChat(ctx, first.ID, -1); err != nil {
 				return err
 			}
@@ -340,11 +340,28 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
 	}
+	if sent, err := c.sendArt(ctx, ch); err != nil {
+		return err
+	} else if sent {
+		rev = -1
+	}
 	looked := true
-	c.Store.View(func(tx *sql.Tx) error { looked = ch.Group != "" || iconTx(tx, ch.ID).rev >= ch.Rev; return nil })
+	state := "/state"
+	if ch.Group == "" {
+		if err := c.Store.View(func(tx *sql.Tx) error {
+			var pos int64
+			if err := tx.QueryRow(`SELECT COALESCE(MAX(pos),0) FROM group_art WHERE chat=? AND id<>''`, ch.ID).Scan(&pos); err != nil {
+				return err
+			}
+			state += "?art=" + strconv.FormatInt(pos, 10)
+			return tx.QueryRow(`SELECT NOT (`+iconBehindSQL+` OR `+artBehindSQL+`) FROM chats WHERE id=?`, ch.ID).Scan(&looked)
+		}); err != nil {
+			return err
+		}
+	}
 	if rev < 0 || rev != ch.Rev || !looked || (ch.Person == "" && c.loadAccount() != nil) {
 		var st proto.StateResponse
-		if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
+		if err := c.in(ctx, ch, "GET", state, nil, &st); err != nil {
 			if refusal(err) == proto.ErrDeviceRemoved {
 				return err
 			}
@@ -516,6 +533,9 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			return err
 		}
 		if epoch == "" || st.Epoch == epoch {
+			if err := c.hearArt(tx, ch, st, rev); err != nil {
+				return err
+			}
 			if err := c.hearIcon(tx, ch, st, rev); err != nil {
 				return err
 			}
@@ -1404,6 +1424,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 			}
 		}
 		if err := c.pictureAgain(tx, ch.ID, false); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE group_art SET pos=CASE WHEN id='' THEN -1 END WHERE chat=?`, ch.ID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE group_icons SET rev=-1, again=1 WHERE chat=?`, ch.ID); err != nil {

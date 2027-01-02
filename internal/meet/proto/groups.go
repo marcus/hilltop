@@ -166,3 +166,15 @@ func SeatKey(seatPrivate []byte) (private, public []byte) {
 
 // PlaceBox is the context in which a chat's key is sealed to one seat.
 func PlaceBox(chat, seat string) string { return "hilltop/m1/place-box\n" + chat + "\n" + seat }
+
+const ForArt = "reaction-art"
+const MaxArt = 512 // even the entire set of sealed notes fits one state response
+
+// Artwork is one square and its name, sealed together for the group's first chat.
+// Pos orders independent additions, including two that picked the same name.
+type Artwork struct {
+	ID   string `json:"id"`
+	By   string `json:"by,omitempty"`
+	Pos  int64  `json:"pos,omitempty"`
+	Note Sealed `json:"note"`
+}

@@ -1,5 +1,5 @@
 import AppKit
-import HilltopMeet
+@testable import HilltopMeet
 import SwiftUI
 
 /// `HilltopProofs DIR --reacting`: emoji on messages, in the chat and in a thread, and the ways to put one there.
@@ -15,6 +15,26 @@ import SwiftUI
     }
     try await react("👍", "k5", "Robin")
     try await shoot("one")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let corner = try Drawings.track("corner.png", 1200, 800, in: folder)
+    let sourceWithArt = Sample.sharing(corner: corner, three: [corner])
+    let gallery = await store(sourceWithArt)
+    if let m = gallery.messages["kart"]?.first, let file = m.files?.first {
+        let draft = ReactionDraft(message: m, file: file, thread: nil)
+        try await HilltopProofs.shoot(PictureCrop(store: gallery, draft: draft).modifier(Themed()), "make-reaction", to: out, size: NSSize(width: 336, height: 504))
+    }
+    for name in ["Flying", "Tight corner", "New route", "Build landed"] {
+        let url = name == "Tight corner" ? corner.url : try ChosenPicture.cut(PretendPlayground.next()!, Crop(CGSize(width: 1024, height: 1024)))
+        _ = try await source.react(name, to: "k5", in: "kart", remove: false, picture: url)
+        if url != corner.url { try? FileManager.default.removeItem(at: url) }
+    }
+    try await react("Flying", "k5", "Robin", "Lee")
+    try await shoot("group-reactions")
+    try await shoot("group-reactions-minimum", small)
+    try await shoot("group-reactions-large", NSSize(width: 1728, height: 1117), text: .accessibility5)
+    try await HilltopProofs.shoot(QuickReactions(art: s.selected?.art ?? []) { _, _ in }.background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), "group-picker", to: out, size: NSSize(width: 244, height: 112))
     try await react("👍", "k4", "Robin", "Sam", "Lee"); try await react("🎉", "k4", "Juniper"); try await react("👀", "k4", "Sam"); try await react("❤️", "k4", "Lee", "Wren")
     try await react("👍", "k1", "Lee", "Finch"); try await react("😂", "k7", "Sam"); try await react("👀", "k7", "Robin", "Juniper")
     try await shoot("several")

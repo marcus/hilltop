@@ -24,8 +24,8 @@ struct ReactionPills: View {
         if !reactions.isEmpty || waits {
             Wrapping(gap: Self.gap, between: Self.between) {
                 ForEach(reactions) { one in
-                    pill(one).anchorPreference(key: ReactionPlaces.self, value: .bounds) { [one.emoji: $0] }
-                        .transition(.asymmetric(insertion: appears(thrown(one.emoji)), removal: .identity))
+                    pill(one.shown(in: chat)).anchorPreference(key: ReactionPlaces.self, value: .bounds) { [one.id: $0] }
+                        .transition(.asymmetric(insertion: appears(thrown(one.id)), removal: .identity))
                 }
                 if waits, slow || offscreen {
                     Text("Waiting to send").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).padding(.leading, 4).frame(minHeight: Self.target)
@@ -42,7 +42,7 @@ struct ReactionPills: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 if !Task.isCancelled { slow = true }
             }
-            .transition(.asymmetric(insertion: appears(reactions.lazy.compactMap { thrown($0.emoji) }.first), removal: .identity))
+            .transition(.asymmetric(insertion: appears(reactions.lazy.compactMap { thrown($0.id) }.first), removal: .identity))
         }
     }
 
@@ -58,7 +58,7 @@ struct ReactionPills: View {
             } else { face(one) }
         }
         #if os(macOS)
-        .help(one.names)
+        .help(one.art == nil ? one.names : one.emoji + ", " + one.names)
         #else
         .contentShape(.contextMenuPreview, Capsule())
         .contextMenu {
@@ -71,7 +71,7 @@ struct ReactionPills: View {
 
     private func face(_ one: Message.Reaction) -> some View {
         HStack(spacing: 4) {
-            Lands(emoji: one.emoji, by: one.by.count, thrown: thrown(one.emoji))
+            Lands(emoji: one.emoji, art: chat.art?.first { $0.id == one.art }, by: one.by.count, thrown: thrown(one.id))
             if one.by.count > 1 {
                 Text("\(one.by.count)").font(theme.type.secondaryText.weight(one.isMine ? .semibold : .medium)).monospacedDigit()
                     .foregroundStyle(Color(one.isMine ? theme.accent : theme.secondary)).contentTransition(motion.reduced ? .identity : .numericText(value: Double(one.by.count)))
@@ -83,7 +83,7 @@ struct ReactionPills: View {
                 Capsule().fill(Color(one.isMine ? theme.selection : theme.code))
                 Capsule().strokeBorder(Color(theme.accent)).opacity(one.isMine ? 1 : 0)
             }
-            .modifier(Awaits(waits: one.by.count == 1 && thrown(one.emoji) != nil))
+            .modifier(Awaits(waits: one.by.count == 1 && thrown(one.id) != nil))
         }
         // On an iPhone the room for a finger keeps the lines apart, and in very large text this does.
         .padding(.vertical, (4 - Self.between) / 2).frame(minHeight: Self.target).contentShape(Rectangle())
@@ -94,13 +94,25 @@ struct ReactionPills: View {
 private struct Lands: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
+    let art: ReactionArt?
     let emoji: String, by: Int, thrown: Thrown?
     @State private var flies: Thrown?
     @State private var there = false
-    init(emoji: String, by: Int, thrown: Thrown?) { self.emoji = emoji; self.by = by; self.thrown = thrown; _flies = State(initialValue: thrown) }
+    init(emoji: String, art: ReactionArt?, by: Int, thrown: Thrown?) { self.art = art; self.emoji = emoji; self.by = by; self.thrown = thrown; _flies = State(initialValue: thrown) }
+
+    @ViewBuilder private var words: some View {
+        #if os(macOS)
+        let size: CGFloat = 20
+        #else
+        let size: CGFloat = 28
+        #endif
+        if let art, let image = Portraits.at(art.picture, size: size) {
+            Image(decorative: image, scale: 1).resizable().frame(width: size, height: size).modifier(PictureEdge(shape: IconShape.group, size: size))
+        } else { Text(emoji).font(theme.type.control).frame(maxWidth: 160) }
+    }
 
     var body: some View {
-        let words = Text(emoji).font(theme.type.control), flying = flies != nil && !motion.reduced
+        let flying = flies != nil && !motion.reduced
         // Nothing waits here for the first one.
         words.opacity(flying && by == 1 ? 0 : 1)
             .overlay {
@@ -169,16 +181,16 @@ struct SpokenReactions: ViewModifier {
         content.overlayPreferenceValue(ReactionPlaces.self) { places in
             GeometryReader { space in
                 ForEach(message.reactions ?? []) { one in
-                    if let place = places[one.emoji].map({ space[$0] }) {
+                    if let place = places[one.id].map({ space[$0] }) {
                         let can = message.canReact(in: chat)
                         Color.clear.frame(width: place.width, height: place.height)
-                            .accessibilityElement().accessibilityLabel(one.spoken).accessibilityAddTraits(can ? .isButton : .isStaticText)
+                            .accessibilityElement().accessibilityLabel(one.shown(in: chat).spoken).accessibilityAddTraits(can ? .isButton : .isStaticText)
                             .accessibilityAddTraits(one.isMine ? .isSelected : [])
                             // After the message, also while it makes room for them.
                             .accessibilitySortPriority(-1)
                             .accessibilityAction { if can { store?.toggle(one, on: message, in: thread) } }
                             #if os(macOS)
-                            .help(one.names)
+                            .help(one.art == nil ? one.names : one.emoji + ", " + one.names)
                             #else
                             .accessibilityCustomContent("From", one.names, importance: .high)
                             #endif
@@ -191,11 +203,31 @@ struct SpokenReactions: ViewModifier {
     }
 }
 
+struct ArtChoices: View {
+    let store: ChatStore, message: Message, thread: Message.ID?
+    var body: some View {
+        ForEach(store.chat(message.chat)?.art ?? []) { art in
+            Button { store.react(art.choice, to: message, in: thread) } label: {
+                Label { Text(art.name) } icon: {
+                    if let image = Portraits.at(art.picture, size: 24) {
+                        #if os(iOS)
+                        Image(uiImage: UIImage(cgImage: image, scale: CGFloat(image.width) / 24, orientation: .up).withRenderingMode(.alwaysOriginal))
+                        #else
+                        Image(nsImage: NSImage(cgImage: image, size: NSSize(width: 20, height: 20)))
+                        #endif
+                    }
+                }
+            }.accessibilityLabel("React \(art.name)")
+        }
+    }
+}
+
 /// The same choices for VoiceOver as in the menu.
 struct SpokenReact: View {
     let store: ChatStore, message: Message, thread: Message.ID?
     var body: some View {
         ForEach(Message.quickEmoji, id: \.self) { emoji in Button("React \(emoji)") { store.react(emoji, to: message, in: thread) } }
+        ArtChoices(store: store, message: message, thread: thread)
         if SystemEmoji.isThere { Button("More Emoji") { store.choose(for: message, in: thread) } }
     }
 }
@@ -206,6 +238,7 @@ struct ReactMenu: View {
     let store: ChatStore, message: Message, thread: Message.ID?
     var body: some View {
         Menu("React") {
+            ArtChoices(store: store, message: message, thread: thread)
             ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { store.react(emoji, to: message, in: thread) } }
             Divider()
             Button("More Emoji…") { store.choose(for: message, in: thread) }
@@ -218,12 +251,29 @@ public struct QuickReactions: View {
     @Environment(\.theme) private var theme
     /// Nil for more. With where the emoji is on the screen.
     let chose: (String?, CGPoint?) -> Void
-    public init(chose: @escaping (String?, CGPoint?) -> Void) { self.chose = chose }
+    let art: [ReactionArt]
+    public init(art: [ReactionArt] = [], chose: @escaping (String?, CGPoint?) -> Void) { self.art = art; self.chose = chose }
 
     public var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Message.quickEmoji, id: \.self) { emoji in Choice(name: "React \(emoji)", action: { chose(emoji, $0) }) { Text(emoji).font(theme.type.panelTitle) } }
-            Choice(name: "More Emoji", action: { chose(nil, $0) }) { Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)) }
+        VStack(alignment: .leading, spacing: 4) {
+            if !art.isEmpty {
+                Text("Group Reactions").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).padding(.leading, 4)
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(32), spacing: 4), count: 6), alignment: .leading, spacing: 4) {
+                        ForEach(art) { item in
+                            Choice(name: item.name, action: { chose(item.choice, $0) }) {
+                                if let image = Portraits.at(item.picture, size: 28) {
+                                    Image(decorative: image, scale: 1).resizable().frame(width: 28, height: 28).modifier(PictureEdge(shape: IconShape.group, size: 28))
+                                } else { Text(item.name).lineLimit(1).font(theme.type.detail) }
+                            }
+                        }
+                    }
+                }.frame(width: 212, height: CGFloat(min((art.count + 5) / 6, 4) * 36 - 4))
+            }
+            HStack(spacing: 4) {
+                ForEach(Message.quickEmoji, id: \.self) { emoji in Choice(name: "React \(emoji)", action: { chose(emoji, $0) }) { Text(emoji).font(theme.type.panelTitle) } }
+                Choice(name: "More Emoji", action: { chose(nil, $0) }) { Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)) }
+            }
         }.padding(8)
     }
 

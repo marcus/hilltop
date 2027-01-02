@@ -79,7 +79,7 @@ func memoryStore(dir string) (Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // each connection has a memory of its own
-	if _, err := db.Exec(schema + uploadSchema + previewSchema + questionSchema + pictureSchema + iconSchema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema + previewSchema + questionSchema + pictureSchema + iconSchema + artSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func OpenProfile(dir string) (Store, error) {
 		return nil, errors.New("cannot open the profile")
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + uploadSchema + previewSchema + questionSchema + pictureSchema + iconSchema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema + previewSchema + questionSchema + pictureSchema + iconSchema + artSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
@@ -330,7 +330,7 @@ func enqueueCardSeat(tx *sql.Tx, chat string) error {
 }
 
 // chatTables have what a profile keeps of a chat besides its row in chats.
-var chatTables = []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "pictures", "group_icons"}
+var chatTables = []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "pictures", "group_icons", "group_art"}
 
 // dropTx deletes what this profile has of a chat, and with a group's first chat
 // that of the others. The folders with their files are for the caller to delete.

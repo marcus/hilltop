@@ -50,6 +50,9 @@ struct ReactRow: View {
         }
         // Left alone, a row like this stays open for another choice.
         .controlGroupStyle(.palette).menuActionDismissBehavior(.enabled)
+        if store.chat(message.chat)?.art?.isEmpty == false {
+            Menu("Group Reactions", systemImage: "face.smiling") { ArtChoices(store: store, message: message, thread: thread) }
+        }
         if SystemEmoji.isThere { Button("More Emoji", systemImage: "face.smiling") { store.choose(for: message, in: thread) } }
         Divider()
     }

@@ -95,7 +95,9 @@ type Health struct {
 	// Pictures means a card can carry files, which stay as long as it has them.
 	Pictures int `json:"pictures,omitempty"`
 	// Icons means it keeps an icon for a group.
-	Icons int  `json:"icons,omitempty"`
+	Icons int `json:"icons,omitempty"`
+	// Art means the group keeps picture reactions.
+	Art   int  `json:"art,omitempty"`
 	Email bool `json:"email,omitempty"`
 	// Push lists the push environments it can send to: production or sandbox.
 	Push []string `json:"push,omitempty"`

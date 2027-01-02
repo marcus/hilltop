@@ -16,6 +16,7 @@
   import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
   import { android, phone } from './lib/phone'
+  import Crop from './screens/Crop.svelte'
   import { reactions } from './lib/reactions.svelte'
   import { room } from './lib/room.svelte'
   import { sharing } from './lib/share.svelte'
@@ -118,7 +119,7 @@
       if (!allowsKeyBehindModal(e.key, e.ctrlKey && !e.altKey && !e.shiftKey)) return
     }
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
-    if (files.viewing || markup.open) return
+    if (files.viewing || markup.open || reactions.making) return
     if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) { if (store.selected && isActive(store.selected) && !store.joining) store.addTo(store.selected, k.toLowerCase() === 'b') }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'n') { if (!isNew) store.beginGroup() }
@@ -187,6 +188,7 @@
   {/if}
   {#if info.of}{const c = $derived(store.chat(info.of))}{#if c}<Side chat={c} narrow done={() => info.close()} />{/if}{/if}
   {#if files.viewing}<Pictures />{/if}
+  {#if reactions.making}<Crop making={reactions.making} square close={() => (reactions.making = undefined)} />{/if}
   {#if files.movie}{#key files.movie}<Movie {...files.movie} />{/key}{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
   {#if store.grouping}<NewGroup />{/if}

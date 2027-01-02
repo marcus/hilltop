@@ -620,13 +620,21 @@ connects. Where someone answered it, "Message deleted" stays above the answers.
 It wakes and notifies nobody. Only whoever wrote a message can delete it, so an
 agent passes --as. Offline or with --local it waits in the profile to be sent.`,
 	},
-	"react": {
-		flags: []string{"remove"},
-		help: `Usage: PROG react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
+	"reactions": {
+		help: `Usage: PROG reactions CHAT
 
-Put one emoji on a message, in the chat or in a thread. --remove takes it off
+List the picture reactions you can use by name anywhere in this group.`,
+	},
+	"react": {
+		flags: []string{"remove", "picture"},
+		help: `Usage: PROG react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
+       PROG react CHAT MESSAGE_ID NAME [--picture FILE | --remove] [--as AGENT]
+
+Use one emoji or a name from "reactions CHAT". With --picture, add the middle
+square of a picture under a new name for everyone in the group and react with
+it. Pass a cropped file to choose the square yourself. --remove takes it off
 again. Everyone sees who reacted. It is not a message: it wakes and notifies
-nobody and leaves nothing to read. You can have up to 20 different emoji on one
+nobody and leaves nothing to read. You can have up to 20 different reactions on one
 message. Repeating a command changes nothing. Offline or with --local it waits
 in the profile to be sent.`,
 	},

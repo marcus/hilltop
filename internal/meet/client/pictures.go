@@ -244,6 +244,10 @@ func (c *Client) keepPicture(sent []byte) (hash string, err error) {
 // takePicture makes a member's picture of a file: its middle, small, and with
 // nothing in it but the pixels.
 func (c *Client) takePicture(path string) (hash string, err error) {
+	return c.takeSquare(path, picture.Square)
+}
+
+func (c *Client) takeSquare(path string, makeCopy func([]byte) (picture.Copy, error)) (hash string, err error) {
 	name := FileName(filepath.Base(path), "")
 	noFile := fail("no_file", "Hilltop can’t read "+name+".")
 	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
@@ -255,7 +259,7 @@ func (c *Client) takePicture(path string) (hash string, err error) {
 	if err != nil {
 		return "", noFile
 	}
-	small, err := picture.Square(b)
+	small, err := makeCopy(b)
 	if err != nil {
 		return "", fail("no_picture", "Hilltop can’t show "+name+". Choose a JPEG, PNG, WebP or GIF.")
 	}
@@ -543,6 +547,13 @@ func (c *Client) dropPictures() {
 	needed := map[string]bool{c.Store.Config("picture"): true}
 	if c.eachPicture("", func(_ string, p *Picture) { needed[p.hash()] = true }) != nil ||
 		c.Store.View(func(tx *sql.Tx) error {
+			art, err := idsOf(tx, `SELECT hash FROM group_art`)
+			if err != nil {
+				return err
+			}
+			for _, hash := range art {
+				needed[hash] = true
+			}
 			coming, err := idsOf(tx, `SELECT coming FROM group_icons WHERE coming<>''`)
 			if err != nil {
 				return err

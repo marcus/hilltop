@@ -27,6 +27,9 @@ struct FileChoices: View {
     let store: ChatStore, file: Attachment, message: Message
     var body: some View {
         if let chat = store.selected, message.canReact(in: chat) { ReactRow(store: store, message: message, thread: thread) }
+        if store.canMakeReaction(file, of: message) {
+            Button("Make Reaction", systemImage: "face.smiling") { store.makeReaction(file, of: message, in: thread) }
+        }
         if thread == nil, message.pos != nil, store.selected?.isActive == true {
             Button("Reply in Thread", systemImage: "arrowshape.turn.up.left") { store.reply(to: message.id) }
         }

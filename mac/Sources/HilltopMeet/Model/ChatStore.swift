@@ -195,6 +195,7 @@ public final class ChatStore {
     public var isWatching = false { didSet { if isWatching { markRead(); markThreadRead(); looked() } } }
     /// The message an emoji is being chosen for.
     var choosing: Choosing?
+    var makingReaction: ReactionDraft?
     /// Long blocks of code someone asked to see all of. They stay that way until Hilltop closes.
     var unfolded: Set<String> = []
     /// The latest reaction on its way to the command.

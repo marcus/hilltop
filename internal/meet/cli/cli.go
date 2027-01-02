@@ -68,7 +68,8 @@ Talking
   shared CHAT                  Pictures, files, links and decisions, newest first.
   search WORDS                 Find what was said, in all your chats.
   fetch CHAT MESSAGE           Get the files a message carries.
-  react CHAT MESSAGE EMOJI     Answer without words. It wakes nobody.
+  react CHAT MESSAGE EMOJI     Answer with an emoji or a group reaction.
+  reactions CHAT               List the group’s reactions.
   ask CHAT QUESTION [--to NAME]... [--choice TEXT]...
                                Ask for a decision, on a card with choices and
                                pictures. An agent wakes when someone answers.
@@ -366,7 +367,7 @@ func usualProfile() string {
 }
 
 // onChat are the commands whose first argument is a chat or a group.
-var onChat = strings.Fields("add announce answer ask bring browse catch-up chat close delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared status take-back threads unpin unread wake")
+var onChat = strings.Fields("add announce answer ask bring browse catch-up chat close delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react reactions read remove rename replying resume retry revoke send shared status take-back threads unpin unread wake")
 
 func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.Writer) error {
 	cmd := a.pos[0]
@@ -980,12 +981,33 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(m, func() { fmt.Fprintln(stdout, "That message is deleted.") })
+	case "reactions":
+		if len(a.pos) != 2 {
+			return usage("Usage: reactions CHAT.")
+		}
+		art, err := c.Reactions(ctx, a.pos[1])
+		if err != nil {
+			return err
+		}
+		return show(art, func() {
+			for _, x := range art {
+				fmt.Fprintln(stdout, x.Name)
+			}
+		})
 	case "react":
-		if len(a.pos) != 4 {
-			return usage("Usage: react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove].")
+		if len(a.pos) != 4 || a.seen["picture"] && a.flags["picture"] == "" {
+			return usage("Usage: react CHAT MESSAGE_ID EMOJI_OR_NAME [--picture FILE | --remove] [--as NAME].")
 		}
 		off := a.flags["remove"] != ""
-		m, err := c.React(ctx, a.pos[1], as, a.pos[2], a.pos[3], off)
+		var m *client.Message
+		if path := a.flags["picture"]; path != "" {
+			if off {
+				return usage("Use --picture to add a reaction or --remove to take one off.")
+			}
+			m, err = c.MakeReaction(ctx, a.pos[1], as, a.pos[2], a.pos[3], path)
+		} else {
+			m, err = c.React(ctx, a.pos[1], as, a.pos[2], a.pos[3], off)
+		}
 		if err != nil {
 			return err
 		}

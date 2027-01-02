@@ -251,6 +251,14 @@ import XCTest
         await wait("and the list says so") { sam.selected?.preview == "2 files" } // The command tells the list just after the message.
         sam.files.show(picture, of: message)
         await wait("the picture shows") { sam.files.images[picture.id]?.width == 320 }
+        let image = try await sam.files.large(picture, of: message)
+        let square = try ChosenPicture.cut(image, Crop(picture.shape))
+        try await sam.addReaction("Drift", picture: square, to: message)
+        await wait("the group has the reaction") { robin.selected?.art?.first?.name == "Drift" && self.talk(robin).last?.reactions?.first?.emoji == "Drift" }
+        let on = try XCTUnwrap(talk(robin).last?.reactions?.first)
+        XCTAssertEqual(on.art, robin.selected?.art?.first?.id)
+        robin.toggle(on, on: message)
+        await wait("Sam sees both") { self.talk(sam).last?.reactions?.first?.by.count == 2 }
         let saved = folder.appendingPathComponent("saved"); try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
         let copy = await sam.files.save(table, of: message, to: saved)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copy)), try Data(contentsOf: laps))

@@ -100,6 +100,9 @@ struct MessageRow: View {
         if let store, !message.isPlaceholder {
             ForEach((message.files ?? []).filter { $0.gone != true }) { file in
                 if let frame = file.frame { ShowInVideo(store: store, message: message, frame: frame) }
+                if store.canMakeReaction(file, of: message) {
+                    Button("Make Reaction from \(file.name)") { store.makeReaction(file, of: message, in: thread) }
+                }
                 Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { store.openFile(file, of: message) } }
                 #if os(macOS)
                 Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
@@ -119,7 +122,7 @@ struct MessageRow: View {
             if canReact, let store {
                 ToolButton("React", symbol: "face.smiling") { reacting = true }
                     .popover(isPresented: $reacting, arrowEdge: .bottom) {
-                        QuickReactions { emoji, place in
+                        QuickReactions(art: chat.art ?? []) { emoji, place in
                             reacting = false
                             if let emoji { store.react(emoji, to: message, in: thread, from: place.flatMap { edges?.flight(message.id, $0) }) } else { store.choose(for: message, in: thread) }
                         }.modifier(Themed())

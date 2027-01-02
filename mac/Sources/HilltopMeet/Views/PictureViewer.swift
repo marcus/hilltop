@@ -103,8 +103,11 @@ struct PictureViewer: View {
                 Text(choice.map { place($0) } ?? [message.from?.isMe == true ? "You" : message.from?.name, ChatTime.brief(message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
                     .font(theme.type.detail).foregroundStyle(Color(theme.secondary))
             }
-            .lineLimit(1).padding(.horizontal, 150).frame(height: 56).frame(maxHeight: .infinity, alignment: .top)
+            .lineLimit(1).padding(.horizontal, 188).frame(height: 56).frame(maxHeight: .infinity, alignment: .top)
             HStack(spacing: 4) {
+                if store.canMakeReaction(file, of: message) {
+                    ToolButton("Make Reaction", symbol: "face.smiling") { store.makeReaction(file, of: message, in: store.viewing?.thread) }
+                }
                 if store.canMarkUp(file, of: message) { ToolButton("Mark Up", symbol: "pencil.tip.crop.circle", action: markUp) }
                 ToolButton("Copy", symbol: "doc.on.doc") { store.copy(file, of: message) }
                 SaveButton(store: store, file: file, message: message)

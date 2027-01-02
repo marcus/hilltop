@@ -51,6 +51,8 @@ type ChatView struct {
 	// Icon is on the first chat of a group, and on a chat by itself, once someone
 	// has chosen one in place of its letters.
 	Icon *IconView `json:"icon,omitempty"`
+	// Art lists the pictures available throughout this group.
+	Art []Artwork `json:"art,omitempty"`
 	// Asks is the newest question that waits for this person's answer.
 	Asks *Asks `json:"asks,omitempty"`
 	// Hello is an editable greeting beside the arrival of this person's agent.
@@ -197,6 +199,7 @@ type roster struct {
 	waiting      map[Ref]string       // agents whose computers have yet to answer, and where, if it is known
 	replying     map[Ref][]Replying
 	group        bool // whether other chats stand beside this one
+	artNames     map[string]string
 	contacts     map[string][]byte
 	worn         []worn // the pictures at this seat, also those others can't see yet
 	asking       string // the member of this seat who looks, empty for the person
@@ -929,6 +932,9 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		}
 		r, err := c.loadRoster(tx, ch)
 		if err != nil {
+			return err
+		}
+		if v.Art, err = c.artwork(tx, ch.first()); err != nil {
 			return err
 		}
 		v.Title, v.AgentsPaused = r.displayTitle(), agentsPaused(tx, ch.ID)

@@ -27,7 +27,7 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     /// Sends what was written in a notification, and marks what it answers read. Asking again sends nothing twice.
     func answer(_ answer: Answer) async throws -> Message
     /// Puts an emoji on a message as you, or takes yours off. It gives back the whole message as it is then.
-    func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message
+    func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool, picture: URL?) async throws -> Message
     /// Your whole answer to a question, in place of the one before. Nothing at all takes it back.
     func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message
     /// Ends a question that you or your agent asked, and says how.
@@ -100,6 +100,10 @@ public protocol ShareSource: ChatSource {
 }
 
 public extension ChatSource {
+    func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message {
+        try await react(emoji, to: message, in: chat, remove: remove, picture: nil)
+    }
+
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
         try await send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil, preview: true)
     }

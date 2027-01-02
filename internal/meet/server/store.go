@@ -33,7 +33,7 @@ type Store interface {
 	Join(link string, r proto.JoinRequest, now int64) (proto.JoinResponse, Change, error)
 	Log(chat, cred string, after int64) (proto.LogResponse, error)
 	Post(chat, cred string, r proto.PostRequest, now int64) (int64, Change, error)
-	State(chat, cred string, now int64) (proto.StateResponse, error)
+	State(chat, cred string, now, afterArt int64) (proto.StateResponse, error)
 	PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error)
 	EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (Change, error)
 	Replay(chat, cred string, r proto.ReplayRequest, now int64) (Change, error)
@@ -674,7 +674,7 @@ func eldest(tx *sql.Tx, chat string) (id string) {
 	return
 }
 
-func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err error) {
+func (d *DB) State(chat, cred string, now, afterArt int64) (r proto.StateResponse, err error) {
 	r.Seats, r.Links = []proto.Seat{}, []proto.Link{}
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := reader(tx, chat, cred)
@@ -705,6 +705,11 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		} else {
 			tx.QueryRow(`SELECT chats, agent FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats, &r.Agent)
 			var err error
+			if afterArt >= 0 {
+				if r.Art, err = artSince(tx, chat, afterArt); err != nil {
+					return err
+				}
+			}
 			if r.Icon, err = iconOf(tx, chat); err != nil {
 				return err
 			}
@@ -920,7 +925,7 @@ func endOne(tx *sql.Tx, x groupChat, target, by, after string, sig []byte, at in
 			c.Ended = append(c.Ended, id)
 		}
 		rows.Close()
-		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM chat_push WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
+		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM group_art WHERE chat=?`, `DELETE FROM chat_push WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
 			if _, err := tx.Exec(q, chat); err != nil {
 				return c, err
 			}

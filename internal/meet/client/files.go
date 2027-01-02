@@ -616,7 +616,7 @@ func (c *Client) health(ctx context.Context, server string) (h proto.Health, err
 		return proto.Health{}, errOffline
 	}
 	c.learnDeletes(server, h)
-	if h.Files > 0 && h.Straight && h.Groups > 0 && h.Invitations > 0 && h.Deletes > 0 && h.Pictures > 0 && h.Icons > 0 { // otherwise look again next time, as it may be updated
+	if h.Files > 0 && h.Straight && h.Groups > 0 && h.Invitations > 0 && h.Deletes > 0 && h.Pictures > 0 && h.Icons > 0 && h.Art > 0 { // otherwise look again next time, as it may be updated
 		c.mu.Lock()
 		c.takes[server] = h
 		c.mu.Unlock()

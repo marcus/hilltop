@@ -182,6 +182,8 @@ type StateResponse struct {
 	// Agent is what the server has been told of the caller's seat, as in
 	// JoinRequest. A server from before that leaves it out.
 	Agent *bool `json:"agent,omitempty"`
+	// Art includes only the group reactions after the requested position.
+	Art []Artwork `json:"art,omitempty"`
 	// Icon is the group's, for its first chat or a chat by itself. It is missing
 	// until someone has chosen one.
 	Icon *GroupIcon `json:"icon,omitempty"`

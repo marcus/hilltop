@@ -817,6 +817,35 @@ import XCTest
         XCTAssertTrue(juniper.waitForNonExistence(timeout: 12), "the time is up"); XCTAssertEqual(reading.frame.minY, before.minY, accuracy: 1, "the chat moved")
     }
 
+    func testMakeReaction() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "picture"
+        app.launch()
+        tap(app.buttons["Make Reaction"])
+        let field = app.textFields["Reaction name"], add = app.buttons["Add and React"]
+        appears(field, "the name")
+        XCTAssertFalse(add.isEnabled)
+        keep("art-make")
+        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.2)
+        tap(field); field.typeText("Drift")
+        XCTAssertTrue(add.isHittable)
+        keep("art-crop")
+        tap(add)
+        let pill = app.buttons["Drift, you"].firstMatch
+        appears(pill, "the reaction under the picture")
+        keep("art-added")
+        pill.tap()
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
+        element("Three ways the corner").coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.1)).press(forDuration: 1)
+        tap(app.buttons["Group Reactions"].firstMatch)
+        let drift = element("Drift")
+        appears(drift, "the group’s picker")
+        keep("art-picker", of: XCUIScreen.main.screenshot())
+        drift.tap()
+        appears(pill, "the reaction on another message")
+        keep("art-reused")
+    }
+
     /// One press on an emoji adds yours or takes it off. Holding it says whose it is, and holding the message offers more.
     func testReacting() throws {
         XCUIDevice.shared.orientation = .portrait

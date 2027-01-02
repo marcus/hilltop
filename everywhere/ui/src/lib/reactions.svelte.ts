@@ -1,12 +1,32 @@
 import { canReact, placeOf } from './chats'
 import * as hilltop from './hilltop'
 import { store } from './store.svelte'
-import type { Message, Reaction } from './types'
+import { isPicture } from './files'
+import type { Attachment, Chat, Message, Reaction } from './types'
 
 /** The row of emoji beside a message, or all of them. */
 export interface Asking { chat: string; message: string; thread?: string; all: boolean }
 
+export interface Making { file: Attachment; message: Message }
+export const choice = (r: Reaction) => r.art ? ':' + r.art : r.emoji
+
 class Reactions {
+  making = $state.raw<Making>()
+  canMake(file: Attachment, message: Message) {
+    const c = store.selected
+    return c && c.id === message.chat && isPicture(file) && !file.gone && !message.local && canReact(c, message)
+  }
+
+  async add({ message }: Making, name: string, picture: string) {
+    await this.#last
+    store.reactingTo = message.id
+    const m = await hilltop.run<Message>(['react', message.chat, message.id, '--local', '--picture=' + picture, '--', name])
+    // The listener also brings the new picker to the other chats in the group.
+    const c = await hilltop.run<Chat>(['chat', message.chat, '--local']).catch(() => undefined)
+    if (c) store.take(c)
+    if (store.reactingTo === m.id) store.replace(m)
+  }
+
   asking = $state.raw<Asking>()
   /** The button it opens from. */
   anchor = $state.raw<HTMLElement>()
@@ -47,7 +67,7 @@ class Reactions {
       } catch (e) { if (store.selection === c.id) store.wrong(hilltop.problemOf(e).message, thread) }
     })
   }
-  toggle(one: Reaction, message: Message, thread?: string) { this.react(one.emoji, message, thread, one.mine) }
+  toggle(one: Reaction, message: Message, thread?: string) { this.react(choice(one), message, thread, one.mine) }
 
   /** The last ones chosen from all of them, and the color of skin they were in. */
   used(emoji: string) { store.emoji = [emoji, ...store.emoji.filter(e => e !== emoji)].slice(0, 16); store.keep() }
