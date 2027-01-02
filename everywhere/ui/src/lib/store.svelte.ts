@@ -1272,8 +1272,8 @@ class Store {
 
   /** Nothing is there to send. The name alone isn't, as long as it is the one that was put there. */
   isBlank(place: string) { return isBlankDraft(this.drafts[place], this.named[place]) && !files.has(place) && !files.adding.get(place) }
-  /** One that was put there earlier and left alone makes way for whoever spoke last. */
-  #forgetName(place: string) { if (isUntouchedName(this.drafts[place], this.named[place])) { delete this.drafts[place]; delete this.named[place] } }
+  /** Once a file is attached the name addresses that reply, even without more words. */
+  #forgetName(place: string) { if (isUntouchedName(this.drafts[place], this.named[place]) && this.isBlank(place)) { delete this.drafts[place]; delete this.named[place] } }
   /** Only in an empty box, and only once for each answer. */
   #putName(place: string, answering?: Author) {
     const chat = this.selected

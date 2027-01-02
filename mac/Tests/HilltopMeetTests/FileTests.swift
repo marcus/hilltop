@@ -296,6 +296,21 @@ import XCTest
 
     // MARK: Sending
 
+    func testResumingAPictureReplyKeepsTheAgentItAddresses() async throws {
+        let source = Sample.source(), store = await ready(source)
+        store.reply(to: "k4")
+        store.attach([.picture(data(image(80, 50), .png))], in: "k4")
+        await store.attached()
+        store.closeThread()
+        store.resumeDraft("kart/k4")
+        await store.send(in: store.thread)
+        let replies = try await source.messages("kart", thread: "k4", before: nil, limit: 2)
+        let sent = try XCTUnwrap(replies.last)
+        XCTAssertEqual(sent.text.trimmingCharacters(in: .whitespaces), "@Finch")
+        XCTAssertEqual(sent.files?.count, 1)
+        XCTAssertFalse(store.draftPlaces.contains("kart/k4"))
+    }
+
     func testAPictureWithoutWordsShowsAtOnceAndStaysPut() async throws {
         let source = Sample.source(), store = await ready(source)
         store.attach([.file(try write("corner.png", data(image(80, 50), .png)))])

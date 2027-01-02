@@ -407,7 +407,9 @@
     .you { width: 48px; height: 48px; display: grid; place-items: center; }
     .rows { padding: 4px 8px 12px; touch-action: pan-y; overscroll-behavior: contain; }
     .dock { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px var(--side) calc(8px + var(--foot)); }
-    .find { flex: 1; min-width: 0; min-height: 48px; background: var(--control); margin: 0; padding: 0 16px; } .find input { height: 48px; } .find button { width: 48px; height: 48px; margin-right: -14px; }
+    .find { flex: 1; min-width: 0; min-height: 48px; background: var(--control); margin: 0; padding: 0 16px; }
+    .find input, .find button { height: 48px; }
+    .find button:not(.drafts) { width: 48px; margin-right: -14px; }
     .row { min-height: 76px; gap: 14px; padding: 10px 8px; } .row:active { background: var(--hover); }
     .both { align-items: flex-start; } .title-wrap b { font-size: var(--t-large); } .both > :global(svg) { margin-top: 5px; } time { margin-top: 3px; }
     .last { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } i { width: 10px; height: 10px; margin-top: 6px; }

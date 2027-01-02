@@ -31,8 +31,8 @@ extension ChatStore {
         keep.drafts[place] = words.isEmpty || isUntouched(in: place) && words == keep.named[place] ? nil : words
     }
 
-    /// One that was put there earlier and left alone makes way for whoever spoke last.
-    func forgetName(in place: String) { if isUntouched(in: place) { keep.drafts[place] = nil; keep.named[place] = nil } }
+    /// Once a file is attached the name addresses that reply, even without more words.
+    func forgetName(in place: String) { if isUntouched(in: place), isBlank(in: place) { keep.drafts[place] = nil; keep.named[place] = nil } }
 
     /// Only in an empty box, and only once for each answer.
     func putName(in place: String, answering: Author? = nil) {
