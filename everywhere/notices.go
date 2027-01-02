@@ -43,6 +43,9 @@ func (h *Hilltop) notices() *application.Service {
 		seen, _ := r.Response.UserInfo["seen"].(string)
 		p := press{place{r.Response.ID, thread, seen}, strings.TrimSpace(r.Response.UserText)}
 		h.mu.Lock()
+		if h.traySince.Load() != 0 {
+			h.toTray()
+		} // give an inline reply time to send
 		h.presses = append(h.presses, p)
 		h.mu.Unlock()
 		h.send("pressed", nil)

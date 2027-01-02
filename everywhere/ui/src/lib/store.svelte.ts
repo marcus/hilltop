@@ -1551,6 +1551,9 @@ class Store {
   /** Quits once what was typed is safe. */
   async quit() { await markup.leave(); await this.#save(); await hilltop.quit() }
   async restartToUpdate() { await markup.leave(); await this.#save(); await hilltop.restartToUpdate() }
+  async updateInTray(since: number, idle: () => boolean) {
+    if (idle() && await this.#save() && idle()) await hilltop.updateInTray(since)
+  }
   #save() {
     clearTimeout(this.#saving)
     this.#noteOpenFiles()
@@ -1558,7 +1561,7 @@ class Store {
     const answers = $state.snapshot(this.answers), named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
     const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, answers: Object.keys(answers).length ? answers : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, newGroup: isNewGroupEmpty(this.newGroup) ? undefined : this.newGroup, lastGroup: this.lastGroup, names: $state.snapshot(this.names), statusDrafts: $state.snapshot(this.statusDrafts), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
     if (Object.keys(this.greeted).length) kept.greeted = $state.snapshot(this.greeted)
-    return hilltop.keep(kept).catch(() => {})
+    return hilltop.keep(kept).then(() => true, () => false)
   }
 }
 

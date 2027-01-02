@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOnlyASignedOfferIsBelieved(t *testing.T) {
@@ -44,5 +45,28 @@ func TestWhichVersionIsNewer(t *testing.T) {
 				t.Errorf("newer(%s, %s) is %v", a, b, !(i > j))
 			}
 		}
+	}
+}
+
+func TestTrayRestartRequiresTheSameHiddenWindow(t *testing.T) {
+	visible := false
+	h := &Hilltop{visible: func() bool { return visible }}
+	h.toTray()
+	if h.stillInTray(h.traySince.Load()) {
+		t.Fatal("did not wait for idle")
+	}
+	since := time.Now().Add(-2 * time.Minute).UnixMilli()
+	h.traySince.Store(since)
+	if !h.stillInTray(since) {
+		t.Fatal("hidden window did not qualify")
+	}
+	visible = true
+	if h.stillInTray(since) {
+		t.Fatal("visible window qualified")
+	}
+	visible = false
+	h.toTray()
+	if h.stillInTray(since) {
+		t.Fatal("stale answer after reopening")
 	}
 }

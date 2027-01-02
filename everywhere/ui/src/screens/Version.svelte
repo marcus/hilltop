@@ -13,7 +13,7 @@
       case 'current': return 'You have the newest Hilltop.'
       case 'failed': return 'Hilltop couldn’t get the update. It will try again by itself.'
       case 'downloading': return `Downloading Hilltop ${version}…`
-      case 'ready': return isAndroid ? `Hilltop ${version} is ready. Restart to use it now.` : `Hilltop ${version} is ready. Restart to use it now, or it goes in when you quit Hilltop.`
+      case 'ready': return isAndroid ? `Hilltop ${version} is ready. Restart to use it now.` : `Hilltop ${version} is ready. Restart now, or Hilltop will update while its window is closed.`
       default: return 'Hilltop keeps itself up to date.'
     }
   })

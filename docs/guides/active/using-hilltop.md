@@ -224,7 +224,7 @@ For Windows 10 and 11. Open Start, type **PowerShell** and press Enter. Then pas
 irm https://hilltop.opentangle.com/windows.ps1 | iex
 ```
 
-[The script](../../../site/windows.ps1) downloads the installer, checks it and runs it. Hilltop goes into your own folder, so nobody asks for an administrator, and opens by itself. It [updates itself](#updates) from then on.
+[The script](../../../site/windows.ps1) downloads the installer, checks it and runs it. Hilltop goes into your own folder, so nobody asks for an administrator, and opens by itself. It [updates itself](#updates) from then on. Closing the window leaves Hilltop beside the clock. After a minute there, Hilltop can save your drafts, update and start listening again without opening a window. It waits for file transfers to finish.
 
 **Or download it** from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). Windows warns about programs few people have downloaded, and Hilltop is new there. If your browser asks, keep the file. When you open it, choose **More info**, then **Run anyway**. If Windows says that **Smart App Control** blocked it, there is no such button: that setting only lets known programs run, and Hilltop can’t be used beside it yet.
 

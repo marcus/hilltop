@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/marcus/hilltop/everywhere/shared"
 )
@@ -44,14 +45,52 @@ func (h *Hilltop) updater() *shared.Updater {
 func (h *Hilltop) Updating() Update { return h.updater().State() }
 
 // keepUpdated looks when Hilltop opens and then once a day.
-func (h *Hilltop) keepUpdated(ctx context.Context) { h.updater().KeepUpdated(ctx) }
+func (h *Hilltop) keepUpdated(ctx context.Context) {
+	if h.Updating().State == "off" {
+		return
+	}
+	go h.updater().KeepUpdated(ctx)
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if since := h.traySince.Load(); h.canRestart(since) {
+				h.send("trayUpdate", since)
+			}
+		}
+	}
+}
+
+func (h *Hilltop) toTray() { h.traySince.Store(time.Now().UnixMilli()) }
+
+// The screens have to save first. A return to the window, even briefly,
+// invalidates their answer. A minimised window is still visible to Windows.
+func (h *Hilltop) canRestart(since int64) bool {
+	return h.stillInTray(since) && h.Updating().State == "ready"
+}
+
+func (h *Hilltop) stillInTray(since int64) bool {
+	return since > 0 && time.Since(time.UnixMilli(since)) >= time.Minute &&
+		!h.leaving.Load() && !h.visible() && h.traySince.Load() == since
+}
+
+func (h *Hilltop) UpdateInTray(since int64) {
+	if h.canRestart(since) {
+		h.restart("/TRAY")
+	}
+}
 
 // CheckForUpdate looks for a newer version and gets it. One at a time.
 func (h *Hilltop) CheckForUpdate() { h.updater().Check(context.Background()) }
 
 // RestartToUpdate puts the newer one in and opens it.
-func (h *Hilltop) RestartToUpdate() {
-	if h.install("/OPEN") {
+func (h *Hilltop) RestartToUpdate() { h.restart("/OPEN") }
+
+func (h *Hilltop) restart(mode string) {
+	if h.install(mode) {
 		h.Quit()
 	} else if !h.leaving.Load() { // something took the installer away
 		h.updater().SetFailed()

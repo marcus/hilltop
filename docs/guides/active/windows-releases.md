@@ -29,7 +29,7 @@ It needs `makensis` (`brew install makensis`), pnpm, Go, Python, `gh` signed in 
 
 Hilltop looks at `newest.json` in the GitHub release `windows`, which stays, when it opens and once a day. The file names the newest version, where its installer is and its SHA-256. It is signed with the Mac's Sparkle key, whose public half the build puts into the app. So whoever can write to GitHub but doesn't have that key can't give anyone a program.
 
-A new installer is downloaded in the background and runs the next time someone quits or chooses **Restart**. `Hilltop-Setup-X.exe /S /OPEN` installs without a window and opens Hilltop. An agent may be listening with the command at that moment, and Windows won't replace a program that runs. The installer gives the old one another name, so the agent carries on with it, and deletes it the next time.
+A new installer downloads in the background. It runs on **Restart**, on quit, or after at least a minute hidden in the tray. Opening Hilltop cancels the pending tray restart. The app waits for transfers and saves drafts first. `Hilltop-Setup-X.exe /S /TRAY` reopens it with `--in-bar` so the window stays closed. `Hilltop-Setup-X.exe /S /OPEN` installs without a window and opens Hilltop. An agent may be listening with the command at that moment, and Windows won't replace a program that runs. The installer gives the old one another name, so the agent carries on with it, and deletes it the next time.
 
 ## The installer
 

@@ -20,7 +20,13 @@ export class Problem extends Error {
 }
 export const problemOf = (e: unknown) => e instanceof Problem ? e : new Problem('unknown', 'Hilltop couldn’t finish that. Try again.')
 
-const ask = <T>(name: string, ...args: unknown[]) => runtime.Call.ByName('main.Hilltop.' + name, ...args) as Promise<T>
+let active = 0
+export const busy = () => active > 0
+async function ask<T>(name: string, ...args: unknown[]): Promise<T> {
+  active++
+  try { return await runtime.Call.ByName('main.Hilltop.' + name, ...args) as T }
+  finally { active-- }
+}
 
 /** Every string in it, safe to show. */
 function cleaned<T>(value: T): T {
@@ -56,6 +62,8 @@ export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: s
 /** How far along a newer Hilltop is, where Hilltop gets it itself. */
 export interface Update { state: 'off' | 'idle' | 'checking' | 'downloading' | 'ready' | 'current' | 'failed'; version?: string }
 export const onUpdate = (f: (u: Update) => void) => runtime.Events.On('update', e => f(e.data as Update))
+export const onTrayUpdate = (f: (since: number) => void) => runtime.Events.On('trayUpdate', e => f(e.data as number))
+export const updateInTray = (since: number) => ask<void>('UpdateInTray', since)
 export const checkForUpdate = () => ask<void>('CheckForUpdate')
 export const restartToUpdate = () => ask<void>('RestartToUpdate')
 /** This computer, as your other devices will list it. */

@@ -62,6 +62,7 @@ func main() {
 	now := look.Now()
 	var window *application.WebviewWindow
 	come := func() {
+		h.traySince.Store(0)
 		window.Show()
 		if runtime.GOOS != "windows" || window.IsMinimised() { // there it would also undo a window that fills the screen
 			window.Restore()
@@ -102,7 +103,7 @@ func main() {
 	if slices.Contains(os.Args[1:], leave) {
 		return // none was running
 	}
-	h.app, h.come, h.away = app, come, func() { window.Hide() }
+	h.app, h.come = app, come
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Hilltop", Width: 980, Height: 680, MinWidth: 320, MinHeight: 320, URL: "/", BackgroundColour: h.behind(now),
 		Hidden: hidden,
@@ -110,10 +111,18 @@ func main() {
 		Frameless: now.Theme != "", DefaultContextMenuDisabled: true, EnableFileDrop: runtime.GOOS == "windows",
 		Linux: application.LinuxWindow{Icon: icon},
 	})
+	h.visible = window.IsVisible
+	h.away = func() {
+		window.Hide()
+		h.toTray()
+	}
+	if hidden {
+		h.toTray()
+	}
 	// It goes on listening from the bar.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !h.leaving.Load() {
-			window.Hide()
+			h.away()
 			e.Cancel()
 		}
 	})

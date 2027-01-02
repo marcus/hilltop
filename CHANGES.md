@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Windows.** Close the window and leave Hilltop beside the clock. It saves your drafts and updates itself there, even if you never quit.
+
 - **Ubuntu and Debian.** Download and open the new .deb once, even if you already have Hilltop. After that, Hilltop comes with your usual system updates.
 
 - On Android, Linux and Windows, pictures in questions now fit even when the chat is narrow.

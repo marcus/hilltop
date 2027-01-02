@@ -12,7 +12,7 @@
   import { allowsKeyBehindModal } from './lib/live'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
-  import { closeWindow, noticeChats } from './lib/hilltop'
+  import { busy, closeWindow, noticeChats, onTrayUpdate } from './lib/hilltop'
   import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
   import { android, phone } from './lib/phone'
@@ -54,6 +54,12 @@
   let over = $state(phone || cramped.matches)
   if (!phone) cramped.addEventListener('change', e => (over = e.matches))
   $effect.pre(() => wear(store.look, store.dark, phone ? room.scale : 1.1 ** store.step, store.still))
+  // Windows asks again a minute later if a transfer or a draft save is still in progress.
+  if (store.isWindows) onTrayUpdate(since => void store.updateInTray(since, () =>
+    store.phase === 'ready' && !busy() && !store.hasModal && !store.joining && !you.sheet && !you.busy &&
+    !sharing.showing && !markup.open && !reactions.making && !files.choosing.size &&
+    !store.chats.some(c => c.pending > 0) && !files.sending.size && ![...files.adding.values()].some(n => n > 0) &&
+    ![...files.states.values()].some(s => s.kind === 'loading')))
   void store.begin()
   if (android) $effect(() => {
     if (store.phase !== 'ready') return

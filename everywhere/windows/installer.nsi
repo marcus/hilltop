@@ -2,6 +2,7 @@
 ;
 ;   Hilltop-Setup-X.exe           installs or updates, then opens Hilltop
 ;   Hilltop-Setup-X.exe /S        the same without a window, and opens nothing
+;   Hilltop-Setup-X.exe /S /TRAY  starts Hilltop again in the tray
 ;   Hilltop-Setup-X.exe /S /OPEN  and opens it: what Hilltop does to update itself
 ;
 ; Everything is one person's own. Nobody is asked for an administrator.
@@ -168,6 +169,12 @@ Section
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   ${GetParameters} $0
+  ${GetOptions} $0 "/TRAY" $1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\Hilltop.exe" --in-bar'
+    Return
+  ${EndIf}
+  ClearErrors
   ${GetOptions} $0 "/OPEN" $1
   ${IfNot} ${Errors}
   ${OrIfNot} ${Silent}

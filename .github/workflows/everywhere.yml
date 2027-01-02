@@ -70,11 +70,25 @@ jobs:
         run: |
           sudo apt-get install -y nsis
           SCREENS=ready windows/build.sh "$RUNNER_TEMP/windows"
+          # A copy one version behind, trusting only this job's loopback feed.
+          out="$RUNNER_TEMP/windows"
+          openssl genpkey -algorithm Ed25519 -out "$RUNNER_TEMP/key"
+          key=$(openssl pkey -in "$RUNNER_TEMP/key" -pubout -outform DER | tail -c32 | base64)
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.0.1 -X main.updateKey=$key -X main.newest=http://127.0.0.1:7498/newest.json" -o "$out/older.exe" .
+          source ../packaging/macos/version.env
+          cd "$out"
+          setup="Hilltop-Setup-$HILLTOP_VERSION.exe"
+          printf '{"version":"%s","url":"http://127.0.0.1:7498/%s","sha256":"%s"}' "$HILLTOP_VERSION" "$setup" "$(sha256sum "$setup" | cut -d' ' -f1)" > offer
+          sig=$(openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key" -in offer | base64 -w0)
+          jq -n --rawfile signed offer --arg signature "$sig" '{signed:$signed,signature:$signature}' > newest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: runner.os == 'Linux'
         with:
           name: windows-installer
-          path: ${{ runner.temp }}/windows/Hilltop-Setup-*.exe
+          path: |
+            ${{ runner.temp }}/windows/Hilltop-Setup-*.exe
+            ${{ runner.temp }}/windows/older.exe
+            ${{ runner.temp }}/windows/newest.json
           retention-days: 7
       - name: Open the window on Windows, with a new profile
         if: runner.os == 'Windows'
@@ -111,9 +125,35 @@ jobs:
         with:
           name: windows-installer
           path: installer
-      - name: Install Hilltop, open it, install over it, and take it off again
+      - name: Update a hidden copy and leave it in the tray
         run: |
-          $setup = (Get-Item installer\*.exe).FullName
+          $env:HILLTOP_HOME = "$env:RUNNER_TEMP\tray"
+          New-Item -ItemType Directory $env:HILLTOP_HOME | Out-Null
+          $saved = "$env:HILLTOP_HOME\desktop.json"
+          '{"drafts":{"kart":"Try blue"}}' | Set-Content $saved
+          $server = Start-Process python '-m http.server 7498 --bind 127.0.0.1 --directory installer' -PassThru
+          try {
+            curl.exe --fail --retry 5 --retry-connrefused http://127.0.0.1:7498/newest.json -o NUL
+            if ($LASTEXITCODE) { throw "The local feed did not start" }
+            $old = Start-Process .\installer\older.exe '--in-bar' -PassThru
+            if (!$old.WaitForExit(175000) -or $old.ExitCode) { throw 'The old copy did not update' }
+            $until = (Get-Date).AddMinutes(1)
+            do {
+              Start-Sleep 2
+              $app = Get-CimInstance Win32_Process -Filter "Name='Hilltop.exe'" | Where-Object CommandLine -like '*--in-bar*'
+              if ((Get-Date) -gt $until) { throw 'No replacement in the tray' }
+            } until ($app)
+            Start-Sleep 4
+            $tray = Get-Process -Id $app.ProcessId
+            if ($tray.MainWindowHandle -ne [IntPtr]::Zero) { throw 'Hilltop did not stay hidden' }
+            $kept = Get-Content $saved -Raw | ConvertFrom-Json
+            if ($kept.drafts.kart -ne 'Try blue' -or $null -eq $kept.step) { throw 'The draft was not saved' }
+            Start-Process $tray.Path '--quit' -Wait
+            if (!$tray.WaitForExit(15000)) { throw 'The new copy did not respond' }
+          } finally { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }
+      - name: Open Hilltop, install over it, and take it off again
+        run: |
+          $setup = (Get-Item installer\Hilltop-Setup-*.exe).FullName
           $home_ = "$env:LOCALAPPDATA\Programs\Hilltop"
           foreach ($time in 1, 2) {
             $p = Start-Process $setup '/S /OPEN' -PassThru; $null = $p.Handle; $p.WaitForExit()

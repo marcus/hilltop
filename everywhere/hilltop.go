@@ -15,13 +15,15 @@ import (
 
 // Hilltop is everything the screens can ask for.
 type Hilltop struct {
-	app     *application.App
-	come    func()
-	away    func()
-	inFront func() bool
-	recolor func(look.Look)
-	hands   func() // lets files be dragged in and out
-	leaving atomic.Bool
+	app       *application.App
+	come      func()
+	away      func()
+	inFront   func() bool
+	recolor   func(look.Look)
+	hands     func() // lets files be dragged in and out
+	leaving   atomic.Bool
+	traySince atomic.Int64 // milliseconds, zero while the window is open
+	visible   func() bool
 
 	mu      sync.Mutex
 	link    string   // an invitation it was opened with, until the screens take it
